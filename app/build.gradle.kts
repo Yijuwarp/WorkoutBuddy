@@ -27,8 +27,8 @@ android {
         applicationId = "com.venkatchait.workoutbuddy"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 11
+        versionName = "2.0"
     }
 
     signingConfigs {

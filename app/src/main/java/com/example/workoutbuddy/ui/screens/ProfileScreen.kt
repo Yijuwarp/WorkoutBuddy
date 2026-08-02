@@ -29,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -56,6 +57,7 @@ fun ProfileScreen(
     var showDifficultyDialog by remember { mutableStateOf(false) }
     var showWorkoutLengthDialog by remember { mutableStateOf(false) }
     var showManageExercises by remember { mutableStateOf(false) }
+    var showPermissionsScreen by remember { mutableStateOf(false) }
 
     // Sync input states once profile is loaded
     LaunchedEffect(profileState) {
@@ -66,6 +68,14 @@ fun ProfileScreen(
             heightText = p.height.toInt().toString()
             weightText = String.format("%.1f", p.weight)
         }
+    }
+
+    if (showPermissionsScreen) {
+        PermissionsScreen(
+            onBack = { showPermissionsScreen = false },
+            modifier = modifier
+        )
+        return
     }
 
     if (showManageExercises) {
@@ -405,6 +415,28 @@ fun ProfileScreen(
                     }
                     Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showPermissionsScreen = true }
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("App Permissions", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text(
+                            "Manage background battery, notifications & exact timers",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+                }
             }
         } ?: Box(
             modifier = Modifier.fillMaxWidth().height(200.dp),
@@ -528,7 +560,6 @@ fun ProfileScreen(
         }
     }
 }
-
 /**
  * Rank badge, nickname, and strength/stamina score circles. Shared between [ProfileScreen]
  * and the Body tab's Results view so both render the same "who am I" header.
@@ -584,7 +615,7 @@ fun ProfileScoresCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -613,20 +644,22 @@ fun ProfileScoresCard(
                         Image(
                             painter = painterResource(id = WorkoutViewModel.rankBadgeRes(rankTier)),
                             contentDescription = "$rankTier rank badge",
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(36.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = nickname,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = (-0.5).sp
                             ),
-                            color = TextDark
+                            color = TextDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
@@ -636,21 +669,24 @@ fun ProfileScoresCard(
                         ) {
                             Text(
                                 text = "LEVEL: ${rankTier.uppercase()}",
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Black,
                                 color = TextBlue,
-                                letterSpacing = 0.5.sp,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                letterSpacing = 0.2.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 // 2 Scores on the right
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Strength Score Group
@@ -659,7 +695,7 @@ fun ProfileScoresCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(56.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.verticalGradient(
@@ -683,18 +719,18 @@ fun ProfileScoresCard(
                                     imageVector = Icons.Default.FitnessCenter,
                                     contentDescription = null,
                                     tint = StrengthRoseLight,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "${strengthScore.toInt()}",
-                                    fontSize = 22.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Black,
                                     color = Color.White,
-                                    lineHeight = 22.sp
+                                    lineHeight = 20.sp
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -708,9 +744,9 @@ fun ProfileScoresCard(
                             Text(
                                 text = "STRENGTH",
                                 fontSize = 9.sp,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Bold,
                                 color = StrengthRoseLight,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.5.sp
                             )
                         }
                     }
@@ -721,12 +757,12 @@ fun ProfileScoresCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(64.dp)
+                                .size(56.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            Color(0xFF0F3843),
+                                            Color(0xFF143B45),
                                             StaminaCyanBg
                                         )
                                     )
@@ -742,21 +778,21 @@ fun ProfileScoresCard(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.FlashOn,
+                                    imageVector = Icons.Default.Bolt,
                                     contentDescription = null,
                                     tint = StaminaCyanLight,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "${staminaScore.toInt()}",
-                                    fontSize = 22.sp,
+                                    fontSize = 20.sp,
                                     fontWeight = FontWeight.Black,
                                     color = Color.White,
-                                    lineHeight = 22.sp
+                                    lineHeight = 20.sp
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(5.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -770,9 +806,9 @@ fun ProfileScoresCard(
                             Text(
                                 text = "STAMINA",
                                 fontSize = 9.sp,
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Bold,
                                 color = StaminaCyanLight,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.5.sp
                             )
                         }
                     }

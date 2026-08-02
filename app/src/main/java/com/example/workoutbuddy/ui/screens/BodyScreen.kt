@@ -180,19 +180,29 @@ private fun RecoveryTab(viewModel: WorkoutViewModel) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            group.replace("_", " "),
-                            fontWeight = FontWeight.Bold,
-                            color = TextDark,
-                            fontSize = 14.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            com.example.workoutbuddy.ui.components.MuscleGroupAnatomicalIcon(
+                                muscleGroup = group,
+                                size = 40.dp
+                            )
+                            Text(
+                                group.replace("_", " "),
+                                fontWeight = FontWeight.Bold,
+                                color = TextDark,
+                                fontSize = 15.sp
+                            )
+                        }
                         Text(
                             "${recoveryPct.toInt()}%",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Black,
                             color = barColor,
-                            fontSize = 14.sp
+                            fontSize = 15.sp
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))

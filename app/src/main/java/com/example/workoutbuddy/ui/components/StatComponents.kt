@@ -181,7 +181,7 @@ fun CalendarWidget(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .aspectRatio(1f)
+                                .height(44.dp)
                                 .padding(2.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -205,7 +205,7 @@ fun CalendarWidget(
                                 )
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxSize()
+                                        .size(38.dp)
                                         .clip(CircleShape)
                                         .background(animatedBgColor)
                                         .clickable {

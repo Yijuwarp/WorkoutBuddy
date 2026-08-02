@@ -101,7 +101,7 @@ fun OnboardingScreen(
         modifier = modifier
             .fillMaxSize()
             .background(gradientBg)
-            .padding(24.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         val isKeyboardOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
@@ -118,7 +118,7 @@ fun OnboardingScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(bottom = 24.dp)
+                    modifier = Modifier.padding(bottom = 16.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -150,14 +150,14 @@ fun OnboardingScreen(
                 colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.05f))
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(28.dp),
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // Step Indicator (1 to 5)
                     Row(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
                     ) {
                         for (i in 1..9) {
                             Box(
@@ -240,7 +240,7 @@ fun OnboardingScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     // Action buttons
                     val nextButtonContent: @Composable RowScope.() -> Unit = {
@@ -406,7 +406,34 @@ fun OnboardingPermissionsStep(onDone: () -> Unit) {
 
     // Battery-optimization exemption is the second popup in the sequence; it fires after
     // the notification permission dialog resolves (or immediately if that isn't needed).
-    val requestBatteryThenFinish: () -> Unit = {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    var isNotificationGranted by remember {
+        mutableStateOf(
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            } else true
+        )
+    }
+
+    var isBatteryUnrestricted by remember {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
+    }
+
+    var isExactAlarmGranted by remember {
+        mutableStateOf(
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                alarmManager?.canScheduleExactAlarms() ?: true
+            } else true
+        )
+    }
+
+    // Chain step: 0 = idle, 1 = processing notification, 2 = processing battery, 3 = processing alarm, 4 = done
+    var chainStep by remember { mutableStateOf(0) }
+
+    val requestBattery: () -> Unit = {
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         if (!powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
             try {
@@ -415,25 +442,107 @@ fun OnboardingPermissionsStep(onDone: () -> Unit) {
                         data = Uri.parse("package:${context.packageName}")
                     }
                 )
-            } catch (_: Exception) {
-                // Some OEMs don't ship this settings screen; don't block onboarding on it.
+            } catch (_: Exception) {}
+        }
+    }
+
+    val requestAlarm: () -> Unit = {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    val runNextChainStep: () -> Unit = {
+        when (chainStep) {
+            1 -> {
+                // Notifications step just completed -> Move to Battery
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                val batteryOk = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+                if (!batteryOk) {
+                    chainStep = 2
+                    requestBattery()
+                } else {
+                    // Battery already granted -> Move to Alarm
+                    val alarmOk = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                        alarmManager?.canScheduleExactAlarms() ?: true
+                    } else true
+                    if (!alarmOk) {
+                        chainStep = 3
+                        requestAlarm()
+                    } else {
+                        chainStep = 4
+                    }
+                }
+            }
+            2 -> {
+                // Battery step just completed -> Move to Alarm
+                val alarmOk = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                    alarmManager?.canScheduleExactAlarms() ?: true
+                } else true
+                if (!alarmOk) {
+                    chainStep = 3
+                    requestAlarm()
+                } else {
+                    chainStep = 4
+                }
+            }
+            3 -> {
+                // Alarm step just completed -> Done
+                chainStep = 4
             }
         }
-        requestExactAlarmsThenFinish()
+    }
+
+    // Refresh permission statuses live on RESUME and advance chain step
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    isNotificationGranted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                }
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                isBatteryUnrestricted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                    isExactAlarmGranted = alarmManager?.canScheduleExactAlarms() ?: true
+                }
+
+                if (chainStep in 1..3) {
+                    runNextChainStep()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { requestBatteryThenFinish() }
+    ) { granted ->
+        isNotificationGranted = granted
+        if (chainStep == 1) {
+            runNextChainStep()
+        }
+    }
+
+    val allGranted = isNotificationGranted && isBatteryUnrestricted && isExactAlarmGranted
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = "A couple of permissions",
+            text = "App Permissions",
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
             textAlign = TextAlign.Center
         )
         Text(
-            text = "To keep your workout reminders and rest timers reliable, we need the following:",
+            text = "Grant permissions below to enable reliable workout reminders and rest-timer alerts:",
             style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
@@ -442,41 +551,54 @@ fun OnboardingPermissionsStep(onDone: () -> Unit) {
         PermissionRow(
             icon = Icons.Default.Notifications,
             title = "Notifications",
-            description = "Daily workout reminders and rest-timer alerts."
+            description = "Daily workout reminders and rest-timer alerts.",
+            isGranted = isNotificationGranted,
+            onGrantClick = {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
         )
         Spacer(modifier = Modifier.height(12.dp))
         PermissionRow(
             icon = Icons.Default.BatteryChargingFull,
             title = "Unrestricted battery",
-            description = "So timers and reminders still fire when the app is in the background."
+            description = "Prevents system background killer from stopping active rest timers.",
+            isGranted = isBatteryUnrestricted,
+            onGrantClick = requestBattery
         )
         Spacer(modifier = Modifier.height(12.dp))
         PermissionRow(
             icon = Icons.Default.Alarm,
             title = "Alarms & reminders",
-            description = "Lets rest timers and workout reminders fire exactly on time."
+            description = "Guarantees rest timers fire precisely to the exact second.",
+            isGranted = isExactAlarmGranted,
+            onGrantClick = requestAlarm
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
         Button(
             onClick = {
-                val needsNotificationRequest = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
-                    context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                if (needsNotificationRequest) {
-                    notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                if (allGranted) {
+                    onDone()
                 } else {
-                    requestBatteryThenFinish()
+                    chainStep = 1
+                    if (!isNotificationGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        runNextChainStep()
+                    }
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+            colors = ButtonDefaults.buttonColors(containerColor = if (allGranted) GreenSuccess else BluePrimary),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text("Grant Permissions", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+            val buttonText = if (allGranted) "Continue to App" else "Grant All Permissions"
+            Text(buttonText, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
         }
 
         TextButton(onClick = onDone, modifier = Modifier.padding(top = 8.dp)) {
@@ -489,32 +611,89 @@ fun OnboardingPermissionsStep(onDone: () -> Unit) {
 private fun PermissionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    description: String
+    description: String,
+    isGranted: Boolean,
+    onGrantClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable(enabled = !isGranted) { onGrantClick() }
             .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = BlueSecondary,
-            modifier = Modifier.size(28.dp)
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = Color.White)
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.7f))
-            )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(if (isGranted) GreenSuccess.copy(alpha = 0.2f) else BlueSecondary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isGranted) GreenSuccess else BlueSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = Color.White)
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.7f)),
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        if (isGranted) {
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = GreenSuccess.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, GreenSuccess.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = GreenSuccess,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Granted",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GreenSuccess
+                    )
+                }
+            }
+        } else {
+            OutlinedButton(
+                onClick = onGrantClick,
+                shape = MaterialTheme.shapes.extraSmall,
+                border = BorderStroke(1.dp, BlueSecondary),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Text("Grant", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BlueSecondary)
+            }
         }
     }
 }
@@ -1126,6 +1305,7 @@ private fun MetricStepButton(label: String, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingStep5(
     nickname: String,
@@ -1136,9 +1316,6 @@ fun OnboardingStep5(
     gymExperience: String,
     onComplete: () -> Unit
 ) {
-    // Live estimate strength & stamina scores — delegates to the same formulas used when
-    // the profile is actually saved (WorkoutViewModel.calculateInitial*Score), so this
-    // preview can never drift out of sync with the real saved values.
     val strengthScore = remember(age, height, weight, gender, gymExperience) {
         WorkoutViewModel.calculateInitialStrengthScore(age, height, weight, gender, gymExperience)
     }
@@ -1149,78 +1326,60 @@ fun OnboardingStep5(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "Your Fitness Profile",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            textAlign = TextAlign.Center
         )
         Text(
-            text = "Based on your body parameters, we have initialized your personal strength and cardiovascular stamina scores:",
+            text = "Your personalized profile and starting scores are ready!",
             style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 12.dp)
+            modifier = Modifier.padding(vertical = 8.dp)
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
+        // Hero Glass Profile Header Card (identical to ProfileScreen)
+        ProfileScoresCard(
+            nickname = nickname.ifBlank { "Athlete" },
+            strengthScore = strengthScore,
+            staminaScore = staminaScore,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // User Parameters Glass Summary Grid
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.05f)),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
         ) {
-            // Strength Score Badge — Rose Pink to match ProfileScreen
-            Box(
-                modifier = Modifier
-                    .size(110.dp)
-                    .clip(CircleShape)
-                    .background(StrengthRoseBg)
-                    .border(BorderStroke(2.dp, StrengthRoseBorder.copy(alpha = 0.7f)), CircleShape),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "${strengthScore.toInt()}",
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        lineHeight = 36.sp
-                    )
-                    Text(
-                        text = "STRENGTH",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
-                        color = StrengthRoseLight,
-                        letterSpacing = 0.5.sp
-                    )
-                }
-            }
+                Text(
+                    text = "Profile Parameters",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White.copy(alpha = 0.7f)
+                )
 
-            // Stamina Score Badge — Cyan/Mint to match ProfileScreen
-            Box(
-                modifier = Modifier
-                    .size(110.dp)
-                    .clip(CircleShape)
-                    .background(StaminaCyanBg)
-                    .border(BorderStroke(2.dp, StaminaCyanBorder.copy(alpha = 0.7f)), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "${staminaScore.toInt()}",
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        lineHeight = 36.sp
-                    )
-                    Text(
-                        text = "STAMINA",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
-                        color = StaminaCyanLight,
-                        letterSpacing = 0.5.sp
-                    )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ParamChip(icon = Icons.Default.Person, label = "Gender", value = gender.ifBlank { "Male" })
+                    ParamChip(icon = Icons.Default.Cake, label = "Age", value = "$age yrs")
+                    ParamChip(icon = Icons.Default.Height, label = "Height", value = "${height.toInt()} cm")
+                    ParamChip(icon = Icons.Default.MonitorWeight, label = "Weight", value = "${String.format("%.1f", weight)} kg")
+                    ParamChip(icon = Icons.Default.FitnessCenter, label = "Level", value = gymExperience)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Button(
             onClick = onComplete,
@@ -1230,7 +1389,44 @@ fun OnboardingStep5(
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text("Let's Begin!", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+            Text("Continue to App", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ParamChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = Color.White.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = BlueSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "$label: ",
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.6f)
+            )
+            Text(
+                text = value,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
         }
     }
 }

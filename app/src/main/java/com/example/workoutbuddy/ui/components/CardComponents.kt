@@ -243,7 +243,8 @@ fun SetRowItem(
     isWorkoutStarted: Boolean,
     onStartCountdown: (Long, String, Int) -> Unit,
     onValuesChanged: (Double?, Int?, Int?, Double?, Double?) -> Unit,
-    onCompleteToggled: (Boolean, Double?, Int?, Int?, Double?, Double?) -> Unit
+    onCompleteToggled: (Boolean, Double?, Int?, Int?, Double?, Double?) -> Unit,
+    category: String? = null
 ) {
     var weightInput by remember(set.id) {
         val initialText = set.weight?.toString() ?: set.recommendedWeight?.toString() ?: ""
@@ -423,8 +424,8 @@ fun SetRowItem(
                         )
                     }
                     "CARDIO" -> {
-                        val isJumpRope = exerciseName.contains("Jump Rope", ignoreCase = true)
-                        val isIncline = !isJumpRope && (exerciseName.contains("Walking", ignoreCase = true) ||
+                        val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseName, category)
+                        val isIncline = !isTimeOnly && (exerciseName.contains("Walking", ignoreCase = true) ||
                                         exerciseName.contains("Running", ignoreCase = true) ||
                                         exerciseName.contains("Cycling", ignoreCase = true))
                         
@@ -433,14 +434,14 @@ fun SetRowItem(
                             initialSeconds = set.time ?: set.recommendedTime,
                             onSecondsChanged = { t ->
                                 localTime = t
-                                val d = if (isJumpRope) null else distanceInput.text.toDoubleOrNull()
+                                val d = if (isTimeOnly) null else distanceInput.text.toDoubleOrNull()
                                 val inc = if (isIncline) inclineInput.text.toDoubleOrNull() else null
                                 onValuesChanged(null, null, t, d, inc)
                             },
-                            modifier = Modifier.width(if (isJumpRope) 180.dp else if (isIncline) 80.dp else 100.dp).height(50.dp)
+                            modifier = Modifier.width(if (isTimeOnly) 180.dp else if (isIncline) 80.dp else 100.dp).height(50.dp)
                         )
                         
-                        if (!isJumpRope) {
+                        if (!isTimeOnly) {
                             Spacer(modifier = Modifier.width(8.dp))
                             
                             // Distance input (km)
@@ -507,7 +508,7 @@ fun SetRowItem(
                         }
  
                         Spacer(modifier = Modifier.weight(1f))
- 
+
                         IconButton(onClick = {
                             val seconds = localTime ?: 60
                             onStartCountdown(set.id, exerciseName, seconds)
@@ -527,7 +528,7 @@ fun SetRowItem(
                         )
  
                         Spacer(modifier = Modifier.weight(1f))
- 
+
                         IconButton(onClick = {
                             val seconds = localTime ?: 60
                             onStartCountdown(set.id, exerciseName, seconds)
@@ -546,11 +547,12 @@ fun SetRowItem(
             modifier = Modifier
                 .width(48.dp)
                 .clickable(enabled = isWorkoutStarted) {
+                    val isTimeOnlyCardio = type == "CARDIO" && com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseName, category)
                     val w = if (type == "LIFT") weightInput.text.toDoubleOrNull() else null
                     val r = if (type == "LIFT") repsInput.text.toIntOrNull() else null
                     val t = if (type == "CARDIO" || type == "HOLD") (set.time ?: set.recommendedTime) else null
-                    val d = if (type == "CARDIO" && !exerciseName.contains("Jump Rope", ignoreCase = true)) distanceInput.text.toDoubleOrNull() else null
-                    val inc = if (type == "CARDIO" && (exerciseName.contains("Walking", ignoreCase = true) || exerciseName.contains("Running", ignoreCase = true) || exerciseName.contains("Cycling", ignoreCase = true))) inclineInput.text.toDoubleOrNull() else null
+                    val d = if (type == "CARDIO" && !isTimeOnlyCardio) distanceInput.text.toDoubleOrNull() else null
+                    val inc = if (type == "CARDIO" && !isTimeOnlyCardio && (exerciseName.contains("Walking", ignoreCase = true) || exerciseName.contains("Running", ignoreCase = true) || exerciseName.contains("Cycling", ignoreCase = true))) inclineInput.text.toDoubleOrNull() else null
                     onCompleteToggled(!set.isCompleted, w, r, t, d, inc)
                 },
             contentAlignment = Alignment.Center

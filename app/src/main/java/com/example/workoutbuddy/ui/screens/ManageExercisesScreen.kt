@@ -179,15 +179,21 @@ fun ManageExercisesScreen(
                             colors = CardDefaults.cardColors(containerColor = LightBlueContainer.copy(alpha = 0.5f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                                modifier = Modifier.padding(12.dp).fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = muscle,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = TextDark
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    com.example.workoutbuddy.ui.components.MuscleGroupAnatomicalIcon(muscleGroup = muscle, size = 44.dp)
+                                    Text(
+                                        text = muscle,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = TextDark
+                                    )
+                                }
                                 Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = BluePrimary)
                             }
                         }
