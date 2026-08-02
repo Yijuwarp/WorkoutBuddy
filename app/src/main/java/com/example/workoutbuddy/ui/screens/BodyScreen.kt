@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -96,7 +97,7 @@ private fun ResultsTab(viewModel: WorkoutViewModel) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             profile?.let { p ->
@@ -104,7 +105,7 @@ private fun ResultsTab(viewModel: WorkoutViewModel) {
                     nickname = p.nickname,
                     strengthScore = p.strengthScore,
                     staminaScore = p.staminaScore,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 4.dp)
                 )
             }
         }
@@ -112,7 +113,9 @@ private fun ResultsTab(viewModel: WorkoutViewModel) {
         if (summaries.isEmpty()) {
             item {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -124,35 +127,137 @@ private fun ResultsTab(viewModel: WorkoutViewModel) {
             }
         } else {
             items(summaries) { summary ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ExerciseResultCard(summary = summary)
+            }
+        }
+    }
+}
+@Composable
+private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.ExerciseResultSummary) {
+    val (trendIcon, trendText, trendColor, trendBg) = when (summary.trend) {
+        ExerciseTrend.UP -> Triple4(
+            Icons.AutoMirrored.Filled.TrendingUp,
+            "Improving",
+            GreenSuccess,
+            GreenSuccess.copy(alpha = 0.15f)
+        )
+        ExerciseTrend.DOWN -> Triple4(
+            Icons.AutoMirrored.Filled.TrendingDown,
+            "Declining",
+            RedDanger,
+            RedDanger.copy(alpha = 0.15f)
+        )
+        ExerciseTrend.FLAT -> Triple4(
+            Icons.AutoMirrored.Filled.TrendingFlat,
+            "Steady",
+            TextMuted,
+            TextMuted.copy(alpha = 0.12f)
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Header Row: Exercise Name & Trend Pill Badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summary.name,
+                    fontWeight = FontWeight.Bold,
+                    color = TextDark,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                // Clear Trend Badge (Icon + Text)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(trendBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(summary.name, fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                            Text(summary.prLabel, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-                        val (icon, tint) = when (summary.trend) {
-                            ExerciseTrend.UP -> Icons.Default.TrendingUp to GreenSuccess
-                            ExerciseTrend.DOWN -> Icons.Default.TrendingDown to RedDanger
-                            ExerciseTrend.FLAT -> Icons.Default.TrendingFlat to TextMuted
-                        }
-                        Icon(icon, contentDescription = "Trend " + summary.trend.name.lowercase(), tint = tint)
-                    }
+                    Icon(
+                        imageVector = trendIcon,
+                        contentDescription = "Trend " + summary.trend.name.lowercase(),
+                        tint = trendColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = trendText,
+                        color = trendColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Divider Line
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                thickness = 1.dp
+            )
+
+            // PR Row: Personal Record Header + Prominent Highlight Badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.EmojiEvents,
+                        contentDescription = "Personal Record",
+                        tint = GoldPR,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "PERSONAL RECORD",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    )
+                }
+
+                // Highlighted PR Value Badge
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = BluePrimary.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = summary.prLabel,
+                        color = BluePrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
         }
     }
 }
+
+private data class Triple4<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun RecoveryTab(viewModel: WorkoutViewModel) {
