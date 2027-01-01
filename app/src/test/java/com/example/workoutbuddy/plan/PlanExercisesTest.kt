@@ -89,7 +89,8 @@ class PlanExercisesTest {
                     val (lifts, cardio) = WorkoutProgressionHelper.workoutSizing(minutes)
                     val wanted = if (goal == PlanGoal.LOSE_FAT) lifts else lifts + cardio
                     // Without equipment there aren't enough exercises to fill the longest workouts.
-                    val possible = if (equipment.isEmpty()) minOf(wanted, 5) else wanted
+                    // Easy has one fewer, as burpees are hard.
+                    val possible = if (equipment.isEmpty()) minOf(wanted, if (difficulty == Difficulty.EASY) 4 else 5) else wanted
                     assertTrue("$what ${picked.map { it.name }}", picked.count { it.type != "CARDIO" } in possible..wanted)
                     val main = kind.mainLifts.mapNotNull { lifts(rules)[it] }.take(wanted)
                     assertEquals(what, main, picked.take(main.size))

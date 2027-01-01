@@ -158,7 +158,7 @@ private fun RecoveryTab(viewModel: WorkoutViewModel) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MuscleGroupAnatomicalIcon(muscleGroup = group, size = 40.dp)
+                    MuscleGroupAnatomicalIcon(muscleGroup = group)
                     Text(
                         group.replace("_", " "),
                         modifier = Modifier.weight(1f),

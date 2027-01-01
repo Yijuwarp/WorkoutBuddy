@@ -216,7 +216,7 @@ object DatabaseInitializer {
                 description = "Targets the anterior deltoid by raising dumbbells forward to shoulder height.",
                 howToSteps = "Stand with dumbbells in front of thighs.\nRaise one or both arms forward to shoulder height.\nKeep a slight bend in the elbows.\nLower with control.",
                 impactLevel = "LOW",
-                youtubeUrl = "https://www.youtube.com/watch?v=soxrZlIl35U"
+                youtubeUrl = "https://www.youtube.com/watch?v=O_nYMwWzo2I"
             ),
             ExerciseEntity(
                 name = "Arnold Press",
@@ -327,7 +327,7 @@ object DatabaseInitializer {
                 bodyPart = "Back & Hamstrings",
                 calorieBurnRate = 0.42,
                 description = "A conventional-stance deadlift using dumbbells, ideal for beginners learning the hip hinge with a lighter, more forgiving load.",
-                howToSteps = "Stand with feet hip-width, a dumbbell in each hand in front of your thighs.\nHinge at the hips, pushing them back as you lower the dumbbells down the front of your legs.\nKeep your back flat and dumbbells close to your body.\nDrive through your heels and squeeze your glutes to stand back up.\nLock out at the top without leaning back.",
+                howToSteps = "Stand with feet hip-width, a dumbbell in each hand in front of your thighs.\nPush your hips back and bend your knees to lower the dumbbells to about mid-shin.\nKeep your back flat and the dumbbells close to your legs.\nDrive through your heels and squeeze your glutes to stand back up.\nLock out at the top without leaning back.",
                 impactLevel = "HIGH",
                 youtubeUrl = "https://www.youtube.com/watch?v=Ipi8_vz8_z0"
             ),
@@ -340,7 +340,7 @@ object DatabaseInitializer {
                 description = "Hip-hinge dominant deadlift variation that maximally targets hamstrings and glutes through a long range of motion.",
                 howToSteps = "Hold barbell at hip level, feet hip-width.\nKeeping knees slightly bent, hinge at hips pushing them back.\nSlide bar down your legs, keeping back flat.\nFeel a deep hamstring stretch at the bottom.\nDrive hips forward to return to standing.",
                 impactLevel = "HIGH",
-                youtubeUrl = "https://www.youtube.com/watch?v=hCDzSR6bW10"
+                youtubeUrl = "https://www.youtube.com/watch?v=7j-2w4-P14I"
             ),
             ExerciseEntity(
                 name = "Barbell Row",
@@ -448,7 +448,7 @@ object DatabaseInitializer {
                 bodyPart = "Biceps",
                 calorieBurnRate = 0.18,
                 description = "The classic bicep isolation exercise using dumbbells with a supinating grip for a full contraction.",
-                howToSteps = "Stand holding dumbbells at your sides, palms facing forward.\nCurl the weights up toward your shoulders, rotating palms as you lift.\nSqueeze biceps at the top.\nLower slowly.",
+                howToSteps = "Stand holding dumbbells at your sides, palms facing your body.\nCurl the weights up toward your shoulders, turning your palms up as you lift.\nSqueeze biceps at the top.\nLower slowly, turning your palms back in.",
                 impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=ykJmrZ5v0Oo"
             ),
@@ -516,7 +516,7 @@ object DatabaseInitializer {
                 description = "Row performed lying face-down on an incline bench, eliminating lower back stress and isolating the upper back.",
                 howToSteps = "Set an incline bench to 45 degrees.\nLie face-down with chest on the pad.\nGrip dumbbells and let arms hang.\nRow both dumbbells up toward your hips.\nSqueeze shoulder blades, lower slowly.",
                 impactLevel = "MEDIUM",
-                youtubeUrl = "https://www.youtube.com/watch?v=FTwvmczf7bE"
+                youtubeUrl = "https://www.youtube.com/watch?v=tvk5Fb2K0Ns"
             ),
             ExerciseEntity(
                 name = "Hollow Body Hold",
@@ -538,7 +538,7 @@ object DatabaseInitializer {
                 description = "Bent-over dumbbell fly that targets the rear deltoids and upper back for better posture.",
                 howToSteps = "Hinge forward at hips until torso is nearly horizontal.\nHold dumbbells hanging below chest.\nWith slight bend in elbows, raise arms out to sides.\nSqueeze rear delts at the top.\nLower with control.",
                 impactLevel = "LOW",
-                youtubeUrl = "https://www.youtube.com/watch?v=shYSBJOFBeM"
+                youtubeUrl = "https://www.youtube.com/watch?v=kFbx_KdzUKY"
             ),
             ExerciseEntity(
                 name = "Shrugs",
@@ -547,7 +547,7 @@ object DatabaseInitializer {
                 bodyPart = "Traps",
                 calorieBurnRate = 0.15,
                 description = "Shoulder shrug with a barbell or dumbbells to build the upper trapezius muscle.",
-                howToSteps = "Hold barbell or dumbbells at arms' length in front of body.\nRaise shoulders directly upward as high as possible.\nHold briefly at the top.\nLower with control. Do not roll shoulders.",
+                howToSteps = "Hold a barbell in front of your thighs, or dumbbells at your sides, arms straight.\nRaise shoulders directly upward as high as possible.\nHold briefly at the top.\nLower with control. Do not roll shoulders.",
                 impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=cJRVVxmytaM"
             ),
@@ -558,7 +558,7 @@ object DatabaseInitializer {
                 bodyPart = "Traps & Shoulders",
                 calorieBurnRate = 0.18,
                 description = "A vertical pulling movement with dumbbells that builds the traps and side delts.",
-                howToSteps = "Stand holding a dumbbell in each hand in front of your thighs, palms facing you.\nKeeping the dumbbells close to your body, pull them straight up toward chest height.\nLead with your elbows, keeping them higher than the wrists.\nStop when your upper arms reach parallel; don't shrug past that.\nLower the dumbbells under control.",
+                howToSteps = "Stand holding a dumbbell in each hand in front of your thighs, palms facing you.\nKeeping the dumbbells close to your body, pull them straight up toward chest height.\nLead with your elbows, keeping them higher than the wrists.\nStop when your elbows reach shoulder height.\nLower the dumbbells under control.",
                 impactLevel = "MEDIUM",
                 youtubeUrl = "https://www.youtube.com/watch?v=K0dYqPCaO14"
             ),
@@ -569,7 +569,7 @@ object DatabaseInitializer {
                 bodyPart = "Traps & Shoulders",
                 calorieBurnRate = 0.20,
                 description = "A vertical pulling movement with a barbell that builds the traps and side delts under a heavier, fixed load.",
-                howToSteps = "Stand holding a barbell with an overhand grip, hands slightly less than shoulder-width apart.\nLet the bar rest against your thighs with arms extended.\nPull the bar straight up toward your chin, leading with your elbows.\nKeep the bar close to your body and elbows higher than wrists.\nStop around shoulder height, then lower with control.",
+                howToSteps = "Stand holding a barbell with an overhand grip, hands about shoulder-width apart.\nLet the bar rest against your thighs with arms extended.\nPull the bar straight up, leading with your elbows.\nStop when your elbows reach shoulder height. Keep the bar close and your elbows higher than your wrists.\nLower with control.",
                 impactLevel = "MEDIUM",
                 youtubeUrl = "https://www.youtube.com/watch?v=Ljq6ZW4NSTo"
             ),
@@ -594,7 +594,7 @@ object DatabaseInitializer {
                 bodyPart = "Quads & Glutes",
                 calorieBurnRate = 0.48,
                 description = "The king of lower body exercises. Bar on your upper back, squat to parallel to build quads, glutes, and overall lower body power.",
-                howToSteps = "Place barbell across upper traps, feet shoulder-width.\nBreath, brace core.\nPush knees out and descend until thighs are parallel to floor.\nDrive up through heels, push knees out.",
+                howToSteps = "Place barbell across upper traps, feet shoulder-width.\nBreathe in and brace your core.\nPush knees out and descend until thighs are parallel to floor.\nDrive up through heels, push knees out.",
                 impactLevel = "HIGH",
                 youtubeUrl = "https://www.youtube.com/watch?v=ultWZbUMPL8"
             ),
@@ -605,7 +605,7 @@ object DatabaseInitializer {
                 bodyPart = "Quads",
                 calorieBurnRate = 0.45,
                 description = "Barbell squat with the bar held in a front rack position to emphasize the quadriceps and maintain a more upright torso.",
-                howToSteps = "Rest barbell on front delts with elbows forward.\nFeet shoulder-width, toes slightly out.\nBreath and brace, descend keeping torso upright.\nDrive up through the whole foot.",
+                howToSteps = "Rest barbell on front delts with elbows forward.\nFeet shoulder-width, toes slightly out.\nBreathe in and brace, then descend keeping your torso upright.\nDrive up through the whole foot.",
                 impactLevel = "HIGH",
                 youtubeUrl = "https://www.youtube.com/watch?v=m4ytaCJZpl0"
             ),
@@ -651,7 +651,7 @@ object DatabaseInitializer {
                 description = "Machine squat that places the load through a fixed plane, heavily targeting the quadriceps.",
                 howToSteps = "Place feet on the hack squat platform.\nShoulders under the pads, disengage safety.\nDescend by bending knees, keeping back against the pad.\nPush through feet to return.",
                 impactLevel = "HIGH",
-                youtubeUrl = "https://www.youtube.com/watch?v=EdtPAT_1Mwg"
+                youtubeUrl = "https://www.youtube.com/watch?v=hglQExHCM9Q"
             ),
             ExerciseEntity(
                 name = "Dumbbell Walking Lunges",
@@ -662,7 +662,7 @@ object DatabaseInitializer {
                 description = "Walking lunges holding dumbbells, adding load to build single-leg strength, balance, and glutes.",
                 howToSteps = "Stand holding a dumbbell in each hand at your sides.\nStep forward with one foot, lowering back knee toward the floor.\nPush off the front foot to bring rear foot forward.\nAlternate legs with each step.",
                 impactLevel = "MEDIUM",
-                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+walking+lunges+form"
+                youtubeUrl = "https://www.youtube.com/watch?v=I34ysEkPK7w"
             ),
             ExerciseEntity(
                 name = "Dumbbell Reverse Lunge",
@@ -673,7 +673,7 @@ object DatabaseInitializer {
                 description = "A backward-stepping lunge holding dumbbells, loading the quads and glutes while staying easier on the knees.",
                 howToSteps = "Stand tall holding a dumbbell in each hand at your sides.\nStep one foot back and lower until both knees are bent about 90 degrees.\nKeep most of your weight on the front foot.\nDrive through the front heel to return to standing.\nAlternate legs each rep.",
                 impactLevel = "MEDIUM",
-                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+reverse+lunge+form"
+                youtubeUrl = "https://www.youtube.com/watch?v=sjlsISvHyZs"
             ),
             ExerciseEntity(
                 name = "Dumbbell Calf Raise",
@@ -684,7 +684,7 @@ object DatabaseInitializer {
                 description = "Standing calf raise holding dumbbells to build the gastrocnemius under load.",
                 howToSteps = "Stand on the edge of a step or flat ground, holding a dumbbell in each hand.\nRise up on your toes as high as possible.\nHold briefly at the top.\nLower your heels slowly as far as comfortable.",
                 impactLevel = "LOW",
-                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+standing+calf+raise+form"
+                youtubeUrl = "https://www.youtube.com/watch?v=wxwY7GXxL4k"
             ),
             ExerciseEntity(
                 name = "Dumbbell Step-ups",
@@ -695,7 +695,7 @@ object DatabaseInitializer {
                 description = "Step-ups holding dumbbells to build single-leg quad and glute strength under load.",
                 howToSteps = "Stand in front of a sturdy bench or box, holding a dumbbell in each hand.\nStep up with one foot, pressing through heel to stand on the box.\nBring other foot up.\nStep back down one foot at a time. Alternate lead leg.",
                 impactLevel = "LOW",
-                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+step+ups+form"
+                youtubeUrl = "https://www.youtube.com/watch?v=7AtIjR-QqVA"
             ),
             ExerciseEntity(
                 name = "Walking Lunges",
@@ -769,8 +769,8 @@ object DatabaseInitializer {
                 type = "LIFT",
                 bodyPart = "Hamstrings",
                 calorieBurnRate = 0.22,
-                description = "Seated or lying leg curl machine to isolate the hamstrings.",
-                howToSteps = "Lie or sit in the machine with pads behind ankles.\nCurl your legs toward your glutes.\nSqueeze hamstrings at peak contraction.\nLower with control. Don't let weight slam.",
+                description = "Lying leg curl machine to isolate the hamstrings.",
+                howToSteps = "Lie face down on the machine with the pad behind your ankles.\nCurl your legs toward your glutes.\nSqueeze hamstrings at peak contraction.\nLower with control. Don't let weight slam.",
                 impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=1Tq3QdYUuHs"
             ),
@@ -783,7 +783,7 @@ object DatabaseInitializer {
                 description = "Machine-based quad isolation exercise. Great for pre-exhaust or finishing sets.",
                 howToSteps = "Sit in the machine with pads over your ankles.\nExtend legs until fully straight.\nSqueeze quads at the top.\nLower weight back down with control.",
                 impactLevel = "LOW",
-                youtubeUrl = "https://www.youtube.com/watch?v=ljO4jkwv8fQ"
+                youtubeUrl = "https://www.youtube.com/watch?v=YyvSfVjQeL0"
             ),
             ExerciseEntity(
                 name = "Hip Thrust",
@@ -928,7 +928,7 @@ object DatabaseInitializer {
                 calorieBurnRate = 10.0,
                 description = "The all-in-one conditioning move: squat, plank, push-up, and jump in a single rep.",
                 howToSteps = "From standing, squat down and place your hands on the floor.\nKick your feet back into a plank (add a push-up if you like).\nJump your feet back toward your hands.\nExplode up into a jump with arms overhead, then repeat.",
-                impactLevel = "LOW",
+                impactLevel = "HIGH",
                 youtubeUrl = "https://www.youtube.com/watch?v=OO7-dWIy0W8"
             ),
             ExerciseEntity(
@@ -974,7 +974,7 @@ object DatabaseInitializer {
                 bodyPart = "Cardio",
                 calorieBurnRate = 10.0,
                 description = "Steady-state or interval running for cardiovascular conditioning and calorie burn.",
-                howToSteps = "Warm up with a brisk walk for 5 minutes.\nMaintain an upright posture with a slight forward lean.\nLand mid-foot, not heel.\nBreath rhythmically.\nCool down with a slow jog and stretch.",
+                howToSteps = "Warm up with a brisk walk for 5 minutes.\nMaintain an upright posture with a slight forward lean.\nLand softly with your foot close to under your body.\nBreathe rhythmically.\nCool down with a slow jog and stretch.",
                 impactLevel = "HIGH",
                 youtubeUrl = "https://www.youtube.com/watch?v=_kGESn8ArrU"
             ),
@@ -987,7 +987,7 @@ object DatabaseInitializer {
                 description = "Steady brisk walking for active recovery, low-impact cardio, and daily step count.",
                 howToSteps = "Walk at a brisk, purposeful pace.\nSwing arms naturally.\nKeep shoulders relaxed and down.\nMaintain upright posture.",
                 impactLevel = "LOW",
-                youtubeUrl = "https://www.youtube.com/watch?v=ZllXIKITzfg"
+                youtubeUrl = "https://www.youtube.com/watch?v=-fD2TSL2s7I"
             ),
             ExerciseEntity(
                 name = "Cycling",
@@ -998,7 +998,7 @@ object DatabaseInitializer {
                 description = "Stationary bike or road cycling for lower-body cardio with minimal joint impact.",
                 howToSteps = "Adjust seat height so knee has a slight bend at bottom of pedal stroke.\nPedal at a steady cadence of 70-90 RPM.\nMaintain a flat back and slight forward lean.\nBreathe consistently throughout.",
                 impactLevel = "MEDIUM",
-                youtubeUrl = "https://www.youtube.com/watch?v=YeHSHwBXbAU"
+                youtubeUrl = "https://www.youtube.com/watch?v=jhPqTyejY_0"
             ),
             ExerciseEntity(
                 name = "Elliptical Trainer (EFX)",
@@ -1009,7 +1009,7 @@ object DatabaseInitializer {
                 description = "Low-impact full-body cardio machine that mimics running motion without the ground impact.",
                 howToSteps = "Step onto pedals and grip the handles.\nMove feet in a smooth elliptical motion.\nPush and pull the handles to engage upper body.\nMaintain upright posture and steady breathing.",
                 impactLevel = "MEDIUM",
-                youtubeUrl = "https://www.youtube.com/watch?v=Q0O5fJjlCQQ"
+                youtubeUrl = "https://www.youtube.com/watch?v=tbChqvQ4LHQ"
             ),
             ExerciseEntity(
                 name = "Rowing Machine",

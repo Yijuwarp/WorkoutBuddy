@@ -407,11 +407,8 @@ fun ExerciseHowToSheet(exercise: ExerciseEntity, onDismiss: () -> Unit) {
     val context = LocalContext.current
     MenuSheet(exercise.name, onDismiss) {
         Text(exercise.bodyPart, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
-        Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(96.dp))
-            Spacer(Modifier.width(16.dp))
-            Text(exercise.description, style = MaterialTheme.typography.bodyMedium)
-        }
+        ExerciseIllustration(exercise.name, Modifier.padding(top = 14.dp).widthIn(max = 480.dp).fillMaxWidth())
+        Text(exercise.description, Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
         exercise.howToSteps.split("\n").filter { it.isNotBlank() }.forEachIndexed { index, step ->
             HorizontalDivider(color = Warm.colors.line)
             Row(Modifier.padding(vertical = 12.dp)) {
