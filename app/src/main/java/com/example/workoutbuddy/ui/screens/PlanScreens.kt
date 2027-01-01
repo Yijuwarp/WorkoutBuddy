@@ -77,11 +77,13 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 viewModel.refreshPlanState()
+                viewModel.refreshSteps()
                 delay(60_000)
             }
         }
     }
 
+    val stepsState by viewModel.steps.state.collectAsState()
     val plan = state?.plan
     val choices = state?.choices
     Box(modifier.fillMaxSize()) {
@@ -90,14 +92,20 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
             WorkoutPage.PICK -> if (choices != null) {
                 val doneToday = state?.today != null
                 BackHandler(enabled = doneToday) { viewModel.moreAfterWorkoutId.value = null }
-                PickWorkout(choices, state?.now ?: 0L, onPlan = { overlay = PlanOverlay.PROGRESS }, onPick = { viewModel.openPlannedWorkout(it.workout.id) })
+                PickWorkout(
+                    choices, state?.now ?: 0L,
+                    onPlan = { overlay = PlanOverlay.PROGRESS },
+                    onPick = { viewModel.openPlannedWorkout(it.workout.id) },
+                    stepsCard = if (stepsState.hasCard) ({ StepsCard(viewModel, large = false) }) else null
+                )
             }
             WorkoutPage.DONE_TODAY -> state?.today?.let { today ->
                 if (choices != null) DoneForToday(
                     today, choices, state?.now ?: 0L,
                     onPlan = { overlay = PlanOverlay.PROGRESS },
                     onMore = { viewModel.moreAfterWorkoutId.value = today.workout.id },
-                    onExtra = { viewModel.openExtraWorkout(it.category) }
+                    onExtra = { viewModel.openExtraWorkout(it.category) },
+                    stepsCard = { StepsCard(viewModel, large = true) }
                 )
             }
             WorkoutPage.FINISHED -> if (plan != null) PlanFinished(
@@ -145,11 +153,18 @@ private fun rememberResults(viewModel: WorkoutViewModel, plan: PlanEntity, state
 // --- Picking ---
 
 @Composable
-private fun PickWorkout(choices: PlanChoices, now: Long, onPlan: () -> Unit, onPick: (PlanChoice) -> Unit) {
+private fun PickWorkout(
+    choices: PlanChoices,
+    now: Long,
+    onPlan: () -> Unit,
+    onPick: (PlanChoice) -> Unit,
+    stepsCard: (@Composable () -> Unit)?
+) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Three cards fill the screen on a normal phone. Larger text makes them taller and the page scrolls.
-        val cardHeight: Dp = max(104.dp, minOf(170.dp, (maxHeight - 250.dp) / 3))
+        val otherHeight = if (stepsCard == null) 250.dp else 360.dp
+        val cardHeight: Dp = max(104.dp, minOf(170.dp, (maxHeight - otherHeight) / 3))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             HillsHeader {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,6 +197,7 @@ private fun PickWorkout(choices: PlanChoices, now: Long, onPlan: () -> Unit, onP
             } else {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { cards(Modifier) }
             }
+            if (stepsCard != null) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { stepsCard() }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -261,7 +277,8 @@ private fun DoneForToday(
     now: Long,
     onPlan: () -> Unit,
     onMore: () -> Unit,
-    onExtra: (PlanKind) -> Unit
+    onExtra: (PlanKind) -> Unit,
+    stepsCard: @Composable () -> Unit
 ) {
     var sheet by rememberSaveable { mutableStateOf<MoreSheet?>(null) }
     Column(Modifier.fillMaxSize()) {
@@ -292,6 +309,7 @@ private fun DoneForToday(
                         Text(wait?.let { "$it to go" } ?: "Ready", style = MaterialTheme.typography.titleLarge)
                     }
                 }
+                stepsCard()
                 ValueRow("Plan", "${choices.done} of ${choices.total} done ›", onPlan)
             }
         }
@@ -323,7 +341,7 @@ private fun DoneForToday(
 }
 
 @Composable
-private fun ValueRow(label: String, value: String, onClick: (() -> Unit)? = null) {
+internal fun ValueRow(label: String, value: String, onClick: (() -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()

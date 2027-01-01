@@ -1,6 +1,9 @@
 package com.example.workoutbuddy.steps
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A place steps can be read from. */
@@ -49,7 +52,8 @@ class StepSources(private val findDevice: () -> StepDevice, private val sources:
 
     private fun available() = sourcesFor(device).mapNotNull { id -> sources[id]?.let { id to it } }
 
-    val isSupported: Boolean get() = available().isNotEmpty()
+    // An outdated Health Connect only needs an update.
+    val isSupported: Boolean get() = available().isNotEmpty() || device.healthConnect == HealthConnectStatus.OUTDATED
 
     suspend fun allowed(): List<StepSourceId> = available().filter { (_, source) -> orNull { source.isAllowed() } == true }.map { it.first }
 
@@ -60,13 +64,13 @@ class StepSources(private val findDevice: () -> StepDevice, private val sources:
      * Steps by day, or null when nothing could be read. Both sources can hold the same steps, so a
      * day takes the higher of the two and never their sum.
      */
-    suspend fun read(days: LongRange): Map<Long, Int>? {
-        val results = allowed().mapNotNull { id ->
+    suspend fun read(days: LongRange): Map<Long, Int>? = coroutineScope {
+        val results = allowed().map { id ->
             val source = sources.getValue(id)
-            orNull { source.start(); source.read(days) }
-        }
-        if (results.isEmpty()) return null
-        return results.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }
+            async { orNull { source.start(); source.read(days) } }
+        }.awaitAll().filterNotNull()
+        if (results.isEmpty()) null
+        else results.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }
     }
 
     suspend fun stop() = sources.values.forEach { orNull { it.stop() } }
@@ -81,6 +85,6 @@ class StepSources(private val findDevice: () -> StepDevice, private val sources:
     }
 
     private companion object {
-        const val TIMEOUT_MS = 3_000L
+        const val TIMEOUT_MS = 2_000L
     }
 }

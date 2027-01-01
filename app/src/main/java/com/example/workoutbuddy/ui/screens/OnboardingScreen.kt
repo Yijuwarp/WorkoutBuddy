@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.theme.Warm
@@ -198,7 +199,7 @@ fun OnboardingScreen(
                                 onSelectAll = { equipmentOwned = Equipment.entries.toSet() },
                                 onDeselectAll = { equipmentOwned = emptySet() }
                             )
-                            8 -> PermissionsStep()
+                            8 -> PermissionsStep(viewModel)
                             9 -> ReadyStep(
                                 gender = gender,
                                 age = age,
@@ -415,7 +416,7 @@ private fun EquipmentStep(
 }
 
 @Composable
-private fun PermissionsStep() {
+private fun PermissionsStep(viewModel: WorkoutViewModel) {
     val context = LocalContext.current
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -424,7 +425,11 @@ private fun PermissionsStep() {
     var isBatteryUnrestricted by remember { mutableStateOf(checkBatteryOptimization(context)) }
     var isExactAlarmGranted by remember { mutableStateOf(checkExactAlarmPermission(context)) }
 
-    // Chain step: 0 = idle, 1 = processing notification, 2 = processing battery, 3 = processing alarm, 4 = done
+    val steps by viewModel.steps.state.collectAsState()
+    val setUpSteps = rememberStepsSetup(viewModel)
+
+    // Chain step: 0 = idle, 1 = processing notification, 2 = processing battery, 3 = processing alarm, 4 = done.
+    // Steps come last and ask their own questions.
     var chainStep by remember { mutableStateOf(0) }
 
     val requestBattery: () -> Unit = {
@@ -464,7 +469,10 @@ private fun PermissionsStep() {
                 chainStep = 3
                 requestAlarm()
             }
-            chainStep in 1..3 -> chainStep = 4
+            chainStep in 1..3 -> {
+                chainStep = 4
+                if (steps.isGranted == false) setUpSteps()
+            }
         }
     }
 
@@ -488,13 +496,11 @@ private fun PermissionsStep() {
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        // Coming back from the question resumes this screen, which moves the chain on.
         isNotificationGranted = granted
-        if (chainStep == 1) {
-            runNextChainStep()
-        }
     }
 
-    val allGranted = isNotificationGranted && isBatteryUnrestricted && isExactAlarmGranted
+    val allGranted = isNotificationGranted && isBatteryUnrestricted && isExactAlarmGranted && steps.isGranted != false
 
     HelperText("These keep rest timers and reminders reliable.")
     PermissionList(
@@ -507,7 +513,9 @@ private fun PermissionsStep() {
             }
         },
         onBatteryClick = requestBattery,
-        onAlarmClick = requestAlarm
+        onAlarmClick = requestAlarm,
+        isStepsGranted = steps.isGranted,
+        onStepsClick = setUpSteps
     )
     if (!allGranted) {
         SecondaryButton(

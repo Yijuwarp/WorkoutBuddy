@@ -1,12 +1,12 @@
 package com.example.workoutbuddy.ui.screens
 
-import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -18,21 +18,28 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.workoutbuddy.audio.AppSound
+import com.example.workoutbuddy.steps.HealthConnectStatus
+import com.example.workoutbuddy.steps.StepSourceId
+import com.example.workoutbuddy.steps.StepsState
+import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.ui.components.ScreenTitle
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
+import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
 @Composable
 fun PermissionsScreen(
+    viewModel: WorkoutViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -60,6 +67,9 @@ fun PermissionsScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
+
+    val steps by viewModel.steps.state.collectAsState()
+    val setUpSteps = rememberStepsSetup(viewModel)
 
     // Launcher for Notification Permission
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -108,15 +118,22 @@ fun PermissionsScreen(
                     soundPlayer.play(AppSound.BUTTON_TAP)
                     openAlarmSettings(context)
                 },
-                grantedClickable = true
+                grantedClickable = true,
+                isStepsGranted = steps.isGranted,
+                onStepsClick = {
+                    soundPlayer.play(AppSound.BUTTON_TAP)
+                    if (steps.isGranted == true) openStepSettings(context, if (steps?.healthConnect == HealthConnectStatus.READY) StepSourceId.HEALTH_CONNECT else StepSourceId.PHONE)
+                    else setUpSteps()
+                }
             )
         }
     }
 }
 
 /**
- * The three permissions the app asks for, shared by this screen and onboarding.
+ * The permissions the app asks for, shared by this screen and onboarding.
  * With [grantedClickable] a granted row can still be tapped, to get to its system setting.
+ * [isStepsGranted] is null on a phone that can't count steps, which has no row for them.
  */
 @Composable
 internal fun PermissionList(
@@ -126,12 +143,15 @@ internal fun PermissionList(
     onNotificationClick: () -> Unit,
     onBatteryClick: () -> Unit,
     onAlarmClick: () -> Unit,
-    grantedClickable: Boolean = false
+    grantedClickable: Boolean = false,
+    isStepsGranted: Boolean? = null,
+    onStepsClick: () -> Unit = {}
 ) {
     Column {
         PermissionRow("Notifications", "Reminders and rest alerts", isNotificationGranted, grantedClickable, onNotificationClick)
         PermissionRow("Unrestricted battery", "Keeps timers running", isBatteryUnrestricted, grantedClickable, onBatteryClick)
         PermissionRow("Alarms & reminders", "Exact rest timers", isExactAlarmGranted, grantedClickable, onAlarmClick)
+        if (isStepsGranted != null) PermissionRow("Steps", "Daily steps and goal, optional", isStepsGranted, grantedClickable, onStepsClick)
     }
 }
 
@@ -168,6 +188,10 @@ private fun PermissionRow(
     }
     HorizontalDivider(color = Warm.colors.line)
 }
+
+/** Whether steps can be read, or null on a phone that can't count them. */
+internal val StepsState?.isGranted: Boolean?
+    get() = if (this == null || status == StepsStatus.UNSUPPORTED) null else status == StepsStatus.ON
 
 // Helper Functions to check Android permissions
 internal fun checkNotificationPermission(context: Context): Boolean {

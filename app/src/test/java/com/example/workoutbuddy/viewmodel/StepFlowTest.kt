@@ -2,6 +2,7 @@ package com.example.workoutbuddy.viewmodel
 
 import android.app.Application
 import android.os.Looper
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import com.example.workoutbuddy.steps.StepCalendar
 import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.steps.fakeSources
 import com.example.workoutbuddy.steps.isReached
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -56,8 +58,12 @@ class StepFlowTest {
         waitUntil("steps load") { vm.steps.state.value != null && vm.userProfile.value != null }
     }
 
+    // The app may still be saving something when a test is done.
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        vm.viewModelScope.cancel()
+        db.close()
+    }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000

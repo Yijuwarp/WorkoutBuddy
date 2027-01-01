@@ -24,6 +24,7 @@ import com.example.workoutbuddy.data.StepsChoice
 import com.example.workoutbuddy.steps.StepAwards
 import com.example.workoutbuddy.steps.StepManager
 import com.example.workoutbuddy.steps.StepSources
+import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.steps.stepSources
 import com.example.workoutbuddy.plan.MuscleFatigue
 import com.example.workoutbuddy.plan.PlanManager
@@ -43,6 +44,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 
 private const val PERFORMANCE_MULTIPLIER = 1.5
@@ -72,6 +74,8 @@ private const val HIGH_INTENSITY_RATIO_THRESHOLD = 0.65
 private const val MAIN_EXERCISES_PER_WORKOUT = 4
 private const val MAX_EXERCISES_PER_BODY_PART = 2
 private const val CARDIO_FINISHER_SECONDS = 600
+
+private const val MAX_STEPS_WAIT_MS = 3_000L
 
 // Workout length -> (main exercise count, cardio finisher count). 45 min is the default
 // and matches the original fixed behavior (4 + 1 cardio); short workouts drop the cardio
@@ -424,7 +428,7 @@ class WorkoutViewModel(
     // An unstarted draft was planned around the old scores, so its targets are recalculated too
     // (keeping the same exercises).
     private suspend fun updateScores() = scoreUpdates.withLock {
-        steps.refresh()
+        withTimeoutOrNull(MAX_STEPS_WAIT_MS) { steps.refresh() } // the workout waits for this
         val profile = repository.getUserProfile() ?: return@withLock
         val now = System.currentTimeMillis()
         // During a workout the goal waits, or it would count as part of what the workout earned.
@@ -460,6 +464,11 @@ class WorkoutViewModel(
             steps.turnOn()
             updateScores()
         }
+    }
+
+    /** Nothing may be read. Someone who had steps on keeps them, paused. */
+    fun stepsRefused() {
+        if (steps.state.value?.status != StepsStatus.PAUSED) turnStepsOff()
     }
 
     fun turnStepsOff(deleteDays: Boolean = false) {
