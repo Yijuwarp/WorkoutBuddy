@@ -8,9 +8,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -43,9 +45,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.example.workoutbuddy.theme.PillShape
+import com.example.workoutbuddy.theme.SheetShape
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.theme.WarmColors
 import com.example.workoutbuddy.theme.WorkoutType
@@ -59,11 +64,13 @@ private val HillsHeight = 58.dp
 
 /**
  * Coloured header with hills and a wavy bottom edge. It runs up behind the status bar, so the
- * screen must not add status bar padding of its own.
+ * screen must not add status bar padding of its own. Turn [behindStatusBar] off for a header that
+ * sits below other content.
  */
 @Composable
 fun HillsHeader(
     modifier: Modifier = Modifier,
+    behindStatusBar: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = Warm.colors
@@ -71,8 +78,8 @@ fun HillsHeader(
         modifier = modifier
             .fillMaxWidth()
             .drawBehind { drawHills(colors) }
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = HillsHeight)
+            .then(if (behindStatusBar) Modifier.statusBarsPadding().padding(top = 12.dp) else Modifier)
+            .padding(start = 20.dp, end = 20.dp, bottom = HillsHeight)
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.onHeader) { content() }
     }
@@ -398,11 +405,10 @@ fun WarmProgressBar(
     height: Dp = 7.dp
 ) {
     val track = Warm.colors.track
-    Canvas(modifier.fillMaxWidth().height(height)) {
-        val radius = CornerRadius(size.height / 2)
-        drawRoundRect(track, cornerRadius = radius)
+    Canvas(modifier.fillMaxWidth().height(height).clip(PillShape)) {
+        drawRect(track)
         val width = size.width * fraction.coerceIn(0f, 1f)
-        if (width > 0f) drawRoundRect(color, size = Size(width.coerceAtLeast(size.height), size.height), cornerRadius = radius)
+        drawRoundRect(color, Offset(width - size.width, 0f), size, cornerRadius = CornerRadius(size.height / 2))
     }
 }
 
@@ -432,18 +438,6 @@ fun ProgressRing(
     }
 }
 
-/** The two-ring sun, kept for broken records. [glow] from 0 to 1 sets how strong the rings are. */
-@Composable
-fun TwoRingSun(modifier: Modifier = Modifier, glow: Float = 1f) {
-    val sun = Warm.colors.sun
-    Canvas(modifier) {
-        val r = size.minDimension / 3
-        drawCircle(sun, r * 1.5f, alpha = 0.3f * glow)
-        drawCircle(sun, r * 1.25f, alpha = 0.45f * glow)
-        drawCircle(sun, r)
-    }
-}
-
 // --- Rank badge ---
 
 private val RankColors = listOf(
@@ -468,13 +462,15 @@ fun RankBadge(rank: String, modifier: Modifier = Modifier, size: Dp = 48.dp) {
         val ink = Color(0xFF2D1A3A)
         val gold = Color(0xFFFFC63F)
         fun shade(amount: Float) = lerp(plate, ink, amount)
+        // Silver is so light that its white marks need a darker rim to stand out.
+        val rim = if (rank == "Silver") 0.5f else 0.3f
 
-        drawCircle(if (legend) plate else shade(0.3f), 47 * u)
-        drawCircle(if (legend) gold else shade(0.6f), 46 * u, style = Stroke(3 * u))
+        drawCircle(if (legend) plate else shade(rim), 47 * u)
+        drawCircle(if (legend) gold else shade(rim + 0.3f), 46 * u, style = Stroke(3 * u))
         repeat(RankColors.size) { i ->
             val lit = if (legend) gold else Color.White
             drawArc(
-                color = if (i <= index) lit else shade(0.5f),
+                color = if (i <= index) lit else shade(rim + 0.2f),
                 startAngle = i * 45f - 90f + 3.8f,
                 sweepAngle = 37.5f,
                 useCenter = false,
@@ -507,16 +503,71 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Makes the status and navigation bar icons readable. Also call it inside full-screen dialogs, which have a window of their own. */
+/**
+ * Makes the status and navigation bar icons readable. Also call it inside full-screen dialogs,
+ * which have a window of their own. Set [onHeader] when a coloured header is behind the status bar.
+ */
 @Composable
-fun SystemBarIcons(darkIcons: Boolean = !Warm.colors.isDark) {
+fun SystemBarIcons(onHeader: Boolean = false) {
     val view = LocalView.current
     if (view.isInEditMode) return
+    val colors = Warm.colors
+    val darkStatusIcons = if (onHeader) colors.onHeader != Color.White else !colors.isDark
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window ?: view.context.findActivity()?.window ?: return@SideEffect
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = darkIcons
-            isAppearanceLightNavigationBars = darkIcons
+            isAppearanceLightStatusBars = darkStatusIcons
+            isAppearanceLightNavigationBars = !colors.isDark
         }
     }
+}
+
+/** A dialog that covers the whole screen, with bars drawn behind by its content. */
+@Composable
+fun FullScreenDialog(onDismissRequest: () -> Unit, onHeader: Boolean = false, content: @Composable () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        SystemBarIcons(onHeader)
+        Surface(Modifier.fillMaxSize(), color = Warm.colors.page, contentColor = Warm.colors.ink, content = content)
+    }
+}
+
+/** Sheet with a title and a list of things to choose from. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MenuSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = SheetShape,
+        containerColor = Warm.colors.surface,
+        contentColor = Warm.colors.ink,
+        dragHandle = null
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp)) {
+            Text(title, Modifier.padding(bottom = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            content()
+        }
+    }
+}
+
+@Composable
+fun MenuRow(
+    text: String,
+    onClick: () -> Unit,
+    color: Color = Warm.colors.ink,
+    leading: @Composable () -> Unit = {},
+    trailing: @Composable () -> Unit = {}
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 54.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        leading()
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = color)
+        trailing()
+    }
+    HorizontalDivider(color = Warm.colors.line)
 }

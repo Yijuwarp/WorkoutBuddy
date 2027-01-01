@@ -110,8 +110,8 @@ class WorkoutFlowTest {
         vm.addExerciseToWorkout(stepUps.id)
         waitUntil("step-ups are added") { "Step-ups" in vm.names() }
         val state = vm.activeExerciseStates.value.first { it.exercise.id == stepUps.id }
-        assertEquals("BEST 10 reps", state.bestLiftText)
-        assertEquals("LAST 10 reps", state.prevLiftText)
+        assertEquals(10, state.best?.reps)
+        assertEquals(10, state.last?.reps)
 
         vm.startWorkout()
         vm.toggleSetCompletion(state.sets.first().id, true, 7.5, 11)

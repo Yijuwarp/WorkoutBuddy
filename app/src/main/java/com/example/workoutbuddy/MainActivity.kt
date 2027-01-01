@@ -19,7 +19,6 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.workoutbuddy.notification.DailyReminderScheduler
 import com.example.workoutbuddy.theme.WorkoutBuddyTheme
 import com.example.workoutbuddy.theme.isDark
-import com.example.workoutbuddy.ui.components.SystemBarIcons
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
@@ -50,7 +49,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearance by workoutViewModel.settings.appearance.collectAsState()
             WorkoutBuddyTheme(isDark = appearance.isDark()) {
-                SystemBarIcons()
                 CompositionLocalProvider(LocalSoundPlayer provides workoutViewModel.soundPlayer) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

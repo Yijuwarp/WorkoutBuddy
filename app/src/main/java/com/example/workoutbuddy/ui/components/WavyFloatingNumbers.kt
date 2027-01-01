@@ -2,18 +2,14 @@ package com.example.workoutbuddy.ui.components
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.workoutbuddy.viewmodel.FloatingNumber
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlinx.coroutines.delay
 import kotlin.math.sin
 import com.example.workoutbuddy.theme.*
 
@@ -102,22 +98,10 @@ fun WavyFloatingItem(
             "yellow" -> Warm.colors.warning
             else -> Warm.colors.ink
         }
-        // Soft glow: a blurred duplicate sitting behind the crisp text, on-brand with the
-        // PRD's "glow accent" treatment for celebratory/feedback moments.
         Text(
             text = text,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
-            color = color.copy(alpha = 0.6f),
-            letterSpacing = 1.sp,
-            modifier = Modifier.blur(14.dp)
-        )
-        Text(
-            text = text,
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMedium,
             color = color,
-            letterSpacing = 1.sp
         )
     }
 }

@@ -1,34 +1,34 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.database.EquipmentPresetEntity
-import com.example.workoutbuddy.ui.components.EquipmentPickerList
+import com.example.workoutbuddy.theme.PillShape
+import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.ui.components.*
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import com.example.workoutbuddy.theme.*
 
 /**
  * Fullscreen equipment management: bulk Select All / Deselect All actions for users who own
@@ -50,82 +50,69 @@ fun EquipmentScreen(
     var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
     var presetPendingDelete by remember { mutableStateOf<EquipmentPresetEntity?>(null) }
 
-    androidx.activity.compose.BackHandler(onBack = onBack)
+    BackHandler(onBack = onBack)
 
     Column(modifier = modifier.fillMaxSize().background(Warm.colors.page)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ScreenTitle(text = "Your equipment", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Warm.colors.ink)
-            }
             Text(
-                text = "Your Equipment",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = Warm.colors.ink
+                text = "Presets",
+                style = MaterialTheme.typography.labelMedium,
+                color = Warm.colors.muted
+            )
+
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presets.forEach { preset ->
+                    key(preset.id) {
+                        PresetChip(
+                            preset = preset,
+                            isCurrent = Equipment.parseCsv(preset.equipmentCsv) == selected,
+                            onApply = { viewModel.applyEquipmentPreset(preset) },
+                            onLongPress = { presetPendingDelete = preset }
+                        )
+                    }
+                }
+                ChoiceChip(
+                    text = "Save current",
+                    selected = false,
+                    onClick = { showSavePresetDialog = true },
+                    modifier = Modifier.semantics { contentDescription = "Save current equipment preset" }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SecondaryButton(
+                    text = "Select all",
+                    onClick = { viewModel.setEquipmentOwnedSet(Equipment.entries.toSet()) },
+                    modifier = Modifier.weight(1f)
+                )
+                SecondaryButton(
+                    text = "Deselect all",
+                    onClick = { viewModel.setEquipmentOwnedSet(emptySet()) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            EquipmentPickerColumn(
+                selected = selected,
+                onToggle = { equipment, isOwned -> viewModel.setEquipmentOwned(equipment, isOwned) },
+                modifier = Modifier.fillMaxWidth()
             )
         }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = { viewModel.setEquipmentOwnedSet(Equipment.entries.toSet()) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Select All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-            OutlinedButton(
-                onClick = { viewModel.setEquipmentOwnedSet(emptySet()) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Deselect All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-
-        Text(
-            text = "Presets",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = Warm.colors.muted,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(presets, key = { it.id }) { preset ->
-                PresetChip(
-                    preset = preset,
-                    onApply = { viewModel.applyEquipmentPreset(preset) },
-                    onLongPress = { presetPendingDelete = preset }
-                )
-            }
-            item {
-                AssistChip(
-                    onClick = { showSavePresetDialog = true },
-                    label = { Text("Save current") },
-                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = "Save current equipment preset", modifier = Modifier.size(16.dp)) },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = Warm.colors.ink.copy(alpha = 0.1f),
-                        labelColor = Warm.colors.ink,
-                        leadingIconContentColor = Warm.colors.ink
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-        EquipmentPickerList(
-            selected = selected,
-            onToggle = { equipment, isOwned -> viewModel.setEquipmentOwned(equipment, isOwned) },
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
-        )
     }
 
     if (showSavePresetDialog) {
@@ -139,26 +126,29 @@ fun EquipmentScreen(
     }
 
     presetPendingDelete?.let { preset ->
-        AlertDialog(
-            onDismissRequest = { presetPendingDelete = null },
-            title = { Text("Delete preset?", fontWeight = FontWeight.Bold) },
-            text = { Text("\"${preset.name}\" will be removed. This doesn't change your currently selected equipment.") },
-            confirmButton = {
-                TextButton(
+        Dialog(onDismissRequest = { presetPendingDelete = null }) {
+            DialogPanel(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Delete preset?", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "\"${preset.name}\" will be removed. This doesn't change your currently selected equipment.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Warm.colors.muted
+                )
+                Spacer(Modifier.height(16.dp))
+                SecondaryButton(
+                    text = "Delete",
                     onClick = {
                         viewModel.deleteEquipmentPreset(preset.id)
                         presetPendingDelete = null
-                    }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { presetPendingDelete = null }) {
-                    Text("Cancel", color = Warm.colors.muted)
-                }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Warm.colors.bad
+                )
+                Spacer(Modifier.height(8.dp))
+                PrimaryButton("Cancel", onClick = { presetPendingDelete = null }, modifier = Modifier.fillMaxWidth())
             }
-        )
+        }
     }
 }
 
@@ -166,16 +156,19 @@ fun EquipmentScreen(
 @Composable
 private fun PresetChip(
     preset: EquipmentPresetEntity,
+    isCurrent: Boolean,
     onApply: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    // Tap applies the preset; long-press is the only way to delete it, so an accidental tap
-    // can't wipe out a saved setup the way a small always-visible "x" button could.
-    Surface(
+    // Looks like a ChoiceChip, which has no long press. Tap applies the preset; long-press is the
+    // only way to delete it, so an accidental tap can't wipe out a saved setup.
+    Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(PillShape)
+            .background(if (isCurrent) Warm.colors.ink else Color.Transparent)
+            .then(if (isCurrent) Modifier else Modifier.border(BorderStroke(1.5.dp, Warm.colors.outline), PillShape))
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = LocalIndication.current,
                 onClick = onApply,
                 onLongClick = onLongPress,
                 onClickLabel = "Apply " + preset.name + " preset",
@@ -183,18 +176,16 @@ private fun PresetChip(
             )
             .semantics {
                 role = Role.Button
+                selected = isCurrent
                 contentDescription = "Equipment preset: " + preset.name + ". Tap to apply, long press to delete."
-            },
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            }
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             preset.name,
-            color = Warm.colors.ink,
-            fontWeight = FontWeight.Medium,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isCurrent) Warm.colors.onInk else Warm.colors.ink
         )
     }
 }
@@ -205,27 +196,23 @@ private fun SavePresetDialog(
     onSave: (String) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Save preset", fontWeight = FontWeight.Bold) },
-        text = {
+    Dialog(onDismissRequest = onDismiss) {
+        DialogPanel(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Text("Save preset", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 placeholder = { Text("e.g. Home, Gym") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.small,
+                colors = warmTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) {
-                Text("Save", color = Warm.colors.ink, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Warm.colors.muted)
-            }
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton("Save", onClick = { onSave(name) }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Cancel", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
-    )
+    }
 }

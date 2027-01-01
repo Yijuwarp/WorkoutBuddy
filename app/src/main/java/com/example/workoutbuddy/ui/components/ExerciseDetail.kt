@@ -1,676 +1,420 @@
 package com.example.workoutbuddy.ui.components
 
 import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import com.example.workoutbuddy.audio.AppSound
-import com.example.workoutbuddy.ui.util.LocalSoundPlayer
-import com.example.workoutbuddy.data.Equipment
+import com.example.workoutbuddy.data.SetField
+import com.example.workoutbuddy.data.SetValues
+import com.example.workoutbuddy.data.compareSets
 import com.example.workoutbuddy.data.database.ExerciseEntity
-import com.example.workoutbuddy.data.database.ExerciseUsageStat
-import com.example.workoutbuddy.theme.*
+import com.example.workoutbuddy.data.database.WorkoutSetEntity
+import com.example.workoutbuddy.data.describeField
+import com.example.workoutbuddy.data.describeSet
+import com.example.workoutbuddy.data.setFields
+import com.example.workoutbuddy.data.stepValue
+import com.example.workoutbuddy.data.valuesFor
+import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.ActiveExerciseState
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** What the exercise screen can do with the sets it shows. */
+interface SetActions {
+    fun save(setId: Long, values: SetValues)
+    fun setCompleted(setId: Long, completed: Boolean, values: SetValues)
+    fun startTimer(setId: Long, seconds: Int)
+    fun add()
+    fun remove(setId: Long)
+}
+
+/**
+ * Full screen for logging the sets of one exercise. The set being logged is the first one that
+ * isn't done, unless the user taps another to change it.
+ * [restSeconds] is null when rest timers are turned off. [banner] shows a minimised timer.
+ */
 @Composable
-fun ExerciseDetailBottomSheet(
+fun ExerciseDetailScreen(
     exerciseState: ActiveExerciseState,
     isWorkoutStarted: Boolean,
-    cooldownExerciseName: String?,
-    cooldownRemaining: Int,
-    cooldownDuration: Int,
-    isRestTimerExpanded: Boolean,
-    restSeconds: Int?, // null when rest timers are turned off
+    actions: SetActions,
+    restSeconds: Int?,
     onAdjustRest: (Int) -> Unit,
-    onSkipCooldown: () -> Unit,
-    onShowRestTimer: () -> Unit,
-    countdownExerciseName: String? = null,
-    countdownRemaining: Int = 0,
-    countdownDuration: Int = 0,
-    isCountdownExpanded: Boolean = true,
-    onShowCountdownTimer: () -> Unit = {},
-    onCompleteCountdownEarly: () -> Unit = {},
+    stepFor: (SetField) -> Double,
+    onStepChange: (SetField, Double) -> Unit,
     onDismissRequest: () -> Unit,
-    onSetValuesChanged: (Long, Double?, Int?, Int?, Double?, Double?) -> Unit,
-    onSetCompleteToggled: (Long, Boolean, Double?, Int?, Int?, Double?, Double?) -> Unit,
-    onStartCountdown: (Long, String, Int) -> Unit,
-    onAddSet: () -> Unit,
-    onRemoveSet: (Long) -> Unit,
     onReplaceExercise: () -> Unit,
     onRemoveExercise: () -> Unit,
-    onStartWorkout: (() -> Unit)? = null
+    onStartWorkout: () -> Unit,
+    banner: @Composable () -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showHowToSheet by rememberSaveable { mutableStateOf(false) }
-    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val exercise = exerciseState.exercise
+    val sets = exerciseState.sets
+    val fields = exercise.setFields
+    var showHowTo by rememberSaveable { mutableStateOf(false) }
+    var showOptions by rememberSaveable { mutableStateOf(false) }
+    var padField by rememberSaveable { mutableStateOf<SetField?>(null) }
+    var pickedSetId by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    // If the user is mid-typing in a set's input (e.g. queuing up the next set's weight while
-    // resting) when a timer completes elsewhere, a still-focused field can cause the keyboard
-    // to pop back open on the resulting recomposition. Defocus/hide whenever either timer
-    // transitions to "finished" so that can't happen, not just when a button is tapped.
-    LaunchedEffect(cooldownExerciseName) {
-        if (cooldownExerciseName == null) {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+    val current = if (!isWorkoutStarted) null else sets.find { it.id == pickedSetId } ?: sets.firstOrNull { !it.isCompleted }
+    // Shown instead of the saved numbers until they catch up, so quick taps never jump back.
+    var draft by remember(current?.id) { mutableStateOf<SetValues?>(null) }
+    val saved = current?.valuesFor(exercise)
+    LaunchedEffect(saved) { if (draft == saved) draft = null }
+    val values = draft ?: saved ?: SetValues()
+    fun save(setId: Long) { draft?.let { actions.save(setId, it) } }
+
+    val steppers: @Composable (WorkoutSetEntity) -> Unit = { set ->
+        fields.forEach { field ->
+            NumberStepper(
+                field = field,
+                value = values[field],
+                onStep = { direction ->
+                    val now = draft ?: saved ?: SetValues()
+                    draft = now.with(field, stepValue(field, now[field], direction * stepFor(field)))
+                },
+                onStepsDone = { save(set.id) },
+                onEdit = { padField = field },
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
         }
+        if (!set.isCompleted && beatsRecord(exerciseState, set, values)) RecordBand("New record if you log this")
     }
-    LaunchedEffect(countdownExerciseName) {
-        if (countdownExerciseName == null) {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+    val setList: LazyListScope.() -> Unit = {
+        items(sets, key = { it.id }) { set ->
+            val isCurrent = set.id == current?.id
+            val setValues = if (isCurrent) values else set.valuesFor(exercise)
+            SetRow(
+                set = set,
+                texts = fields.map { describeField(it, setValues[it]) },
+                isCurrent = isCurrent,
+                isEnabled = isWorkoutStarted,
+                onClick = { pickedSetId = set.id },
+                onCompletedChange = { completed ->
+                    actions.setCompleted(set.id, completed, setValues)
+                    pickedSetId = null
+                },
+                onRemove = { actions.remove(set.id) },
+                modifier = Modifier.animateItem().padding(bottom = 8.dp)
+            )
         }
+        item { SetListFooter(isWorkoutStarted, restSeconds, onAdjustRest, actions::add) }
     }
-
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
+    val buttons: @Composable () -> Unit = {
+        banner()
+        LogButtons(
+            isWorkoutStarted = isWorkoutStarted,
+            current = current,
+            isTimed = exercise.type != "LIFT",
+            canStartTimer = (values.time ?: 0) > 0,
+            onStartWorkout = onStartWorkout,
+            onLogAll = {
+                current?.let { save(it.id) }
+                // The saved numbers are read when each set is logged, after the save above.
+                sets.filterNot { it.isCompleted }.forEach { actions.setCompleted(it.id, true, SetValues()) }
+                pickedSetId = null
+            },
+            onLog = { set ->
+                actions.setCompleted(set.id, true, values)
+                pickedSetId = null
+            },
+            onStartTimer = { set ->
+                save(set.id)
+                actions.startTimer(set.id, values.time ?: 0)
+                pickedSetId = null
+            },
+            onUpdate = { set ->
+                save(set.id)
+                pickedSetId = null
+            },
+            onDone = onDismissRequest
         )
-    ) {
-      Surface(
-          modifier = Modifier.fillMaxSize(),
-          color = MaterialTheme.colorScheme.background
-      ) {
-      Box(
-          modifier = Modifier
-              .fillMaxSize()
-              .systemBarsPadding()
-              .imePadding()
-      ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            // Exercise Header Bar with Back Button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val soundPlayer = LocalSoundPlayer.current
-                    IconButton(
-                        onClick = {
-                            soundPlayer.play(AppSound.POP)
-                            onDismissRequest()
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Workout",
-                            tint = Warm.colors.ink
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    ExerciseThumbnail(
-                        exerciseName = exerciseState.exercise.name,
-                        modifier = Modifier.size(38.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.clickable { showHowToSheet = true }) {
-                        Text(
-                            text = exerciseState.exercise.name,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Warm.colors.ink,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "${exerciseState.exercise.bodyPart} • ${exerciseState.exercise.type}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = Warm.colors.ink
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    // How-To button
-                    OutlinedButton(
-                        onClick = { showHowToSheet = true },
-                        shape = MaterialTheme.shapes.extraSmall,
-                        border = BorderStroke(1.dp, Warm.colors.ink),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "How To",
-                            tint = Warm.colors.ink,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "How-To",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Warm.colors.ink
-                        )
-                    }
-
-                    if (isWorkoutStarted) {
-                        var showMenu by remember { mutableStateOf(false) }
-
-                        Box {
-                            IconButton(
-                                onClick = { showMenu = true },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Exercise Options",
-                                    tint = Warm.colors.ink,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Replace Exercise") },
-                                    onClick = {
-                                        showMenu = false
-                                        onReplaceExercise()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Remove Exercise", color = Warm.colors.bad) },
-                                    onClick = {
-                                        showMenu = false
-                                        onRemoveExercise()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // TOP Pane: LAST and BEST Records
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .background(Warm.colors.tint)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = exerciseState.prevLiftText, // Formatted as "LAST X rep Y weight"
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Warm.colors.ink
-                )
-                Text(
-                    text = exerciseState.bestLiftText, // Formatted as "BEST X rep N weight"
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Warm.colors.record
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Header for Inputs List
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("#", modifier = Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    when (exerciseState.exercise.type) {
-                        "LIFT" -> {
-                            if (!exerciseState.exercise.usesWeight) {
-                                Text("Reps", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            } else {
-                                Text("Reps", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(20.dp))
-                                Text("Weight (kg)", modifier = Modifier.width(88.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            }
-                        }
-                        "CARDIO" -> {
-                            val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseState.exercise.name, exerciseState.exercise.category)
-                            val isIncline = !isTimeOnly && (exerciseState.exercise.name.contains("Walking", ignoreCase = true) ||
-                                            exerciseState.exercise.name.contains("Running", ignoreCase = true) ||
-                                            exerciseState.exercise.name.contains("Cycling", ignoreCase = true))
-                            if (isTimeOnly) {
-                                Text("Time", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            } else if (isIncline) {
-                                Text("Time", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Dist (km)", modifier = Modifier.width(64.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Incl (%)", modifier = Modifier.width(64.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            } else {
-                                Text("Time", modifier = Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Distance (km)", modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            }
-                        }
-                        "HOLD" -> {
-                            Text("Time", modifier = Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-                Text("Done", modifier = Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Set List
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(exerciseState.sets, key = { it.id }) { set ->
-                    val soundPlayer = LocalSoundPlayer.current
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { dismissValue ->
-                            if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
-                                soundPlayer.play(AppSound.WHOOSH)
-                                onRemoveSet(set.id)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    )
-
-                    SwipeToDismissBox(
-                        modifier = Modifier.animateItem(),
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                    ) {
-                        SetRowItem(
-                            set = set,
-                            type = exerciseState.exercise.type,
-                            exerciseName = exerciseState.exercise.name,
-                            isWorkoutStarted = isWorkoutStarted,
-                            onStartCountdown = onStartCountdown,
-                            onValuesChanged = { w, r, t, d, inc ->
-                                onSetValuesChanged(set.id, w, r, t, d, inc)
-                            },
-                            onCompleteToggled = { complete, w, r, t, d, inc ->
-                                 if (complete) {
-                                     focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                 }
-                                 onSetCompleteToggled(set.id, complete, w, r, t, d, inc)
-                            },
-                            category = exerciseState.exercise.category,
-                            usesWeight = exerciseState.exercise.usesWeight
-                        )
-                    }
-                }
-
-                if (isWorkoutStarted) {
-                    item {
-                        val soundPlayer = LocalSoundPlayer.current
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    soundPlayer.play(AppSound.POP)
-                                    onAddSet()
-                                },
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Warm.colors.ink)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add Set", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Warm.colors.ink)
-                            }
-                        }
-                    }
-                }
-
-                if (restSeconds != null) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Rest between sets",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Warm.colors.muted
-                            )
-                            RestTimeStepper(seconds = restSeconds, onAdjust = onAdjustRest)
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Sticky Log Buttons or Starter Reminder
-            if (isWorkoutStarted) {
-                val allCompleted = exerciseState.sets.isNotEmpty() && exerciseState.sets.all { it.isCompleted }
-                if (allCompleted) {
-                    Button(
-                        onClick = onDismissRequest,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("Done", fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Log All Sets button
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                exerciseState.sets.forEach { set ->
-                                    if (!set.isCompleted) {
-                                        onSetCompleteToggled(set.id, true, null, null, null, null, null)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.track),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text("Log All Sets", fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
-                        }
-
-                        // Log Set button (or Start Timer if timer is available)
-                        val nextSet = exerciseState.sets.firstOrNull { !it.isCompleted }
-                        val hasTimer = exerciseState.exercise.type == "CARDIO" || exerciseState.exercise.type == "HOLD"
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                if (nextSet != null) {
-                                    if (hasTimer) {
-                                        val seconds = nextSet.time ?: nextSet.recommendedTime ?: 60
-                                        onStartCountdown(nextSet.id, exerciseState.exercise.name, seconds)
-                                    } else {
-                                        onSetCompleteToggled(nextSet.id, true, null, null, null, null, null)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1.2f).height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            val text = if (hasTimer) "Start Timer" else "Log Set"
-                            Text(text, fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Start the workout to log your sets",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Warm.colors.warning,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                    )
-                    Button(
-                        onClick = {
-                            onStartWorkout?.invoke()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.good),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("Start Workout", fontWeight = FontWeight.Bold, color = Warm.colors.onInk, fontSize = 16.sp)
-                    }
-                }
-            }
-        }
-
-        // Float Cooldown/Countdown Timer Banners
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (countdownExerciseName != null && !isCountdownExpanded) {
-                Box(modifier = Modifier.clickable { onShowCountdownTimer() }) {
-                    CountdownBanner(
-                        exerciseName = countdownExerciseName,
-                        remainingSeconds = countdownRemaining,
-                        totalDuration = countdownDuration,
-                        onDone = onCompleteCountdownEarly
-                    )
-                }
-            }
-            if (cooldownExerciseName != null && !isRestTimerExpanded) {
-                Box(modifier = Modifier.clickable { onShowRestTimer() }) {
-                    CooldownBanner(
-                        exerciseName = cooldownExerciseName,
-                        remainingSeconds = cooldownRemaining,
-                        totalDuration = cooldownDuration,
-                        onSkip = onSkipCooldown
-                    )
-                }
-            }
-        }
-      }
-      }
+    }
+    val title: @Composable () -> Unit = {
+        ExerciseTitle(exerciseState, isWorkoutStarted, onDismissRequest, onHowTo = { showHowTo = true }, onOptions = { showOptions = true })
+    }
+    val setCount: @Composable (WorkoutSetEntity) -> Unit = { set ->
+        Text(
+            text = "Set ${sets.indexOf(set) + 1} of ${sets.size}",
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center
+        )
     }
 
-    // How-To Sheet
-    if (showHowToSheet) {
-        ExerciseHowToSheet(
-            exercise = exerciseState.exercise,
-            onDismiss = { showHowToSheet = false }
+    FullScreenDialog(onDismissRequest = onDismissRequest) {
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            Row(Modifier.safeDrawingPadding().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+                    title()
+                    current?.let { setCount(it); steppers(it) }
+                }
+                Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                    LazyColumn(Modifier.weight(1f), content = setList)
+                    buttons()
+                }
+            }
+        } else {
+            Column(Modifier.safeDrawingPadding()) {
+                title()
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)
+                ) {
+                    if (current != null) item(key = "steppers") {
+                        Column(Modifier.padding(bottom = 14.dp)) { setCount(current); steppers(current) }
+                    }
+                    setList()
+                }
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)) { buttons() }
+            }
+        }
+    }
+
+    if (showHowTo) ExerciseHowToSheet(exercise, onDismiss = { showHowTo = false })
+    if (showOptions) ExerciseOptionsSheet(exercise.name, { showOptions = false }, onReplaceExercise, onRemoveExercise)
+    val field = padField
+    if (field != null && current != null) {
+        var step by remember(field) { mutableStateOf(stepFor(field)) }
+        NumberPadSheet(
+            field = field,
+            value = values[field],
+            onDone = { typed ->
+                draft = (draft ?: saved ?: SetValues()).with(field, typed)
+                save(current.id)
+                padField = null
+            },
+            onDismiss = { padField = null },
+            last = exerciseState.last?.get(field),
+            best = exerciseState.best?.get(field),
+            step = step,
+            onStepChange = { step = it; onStepChange(field, it) }
         )
     }
 }
 
+/** Whether logging these numbers would beat every earlier workout and the other sets of this one. */
+private fun beatsRecord(state: ActiveExerciseState, set: WorkoutSetEntity, values: SetValues): Boolean {
+    val best = state.best ?: return false
+    val doneToday = state.sets.filter { it.isCompleted && it.id != set.id }.map { it.valuesFor(state.exercise) }
+    return (doneToday + best).all { compareSets(state.exercise, values, it) > 0 }
+}
+
+@Composable
+private fun ExerciseTitle(
+    state: ActiveExerciseState,
+    isWorkoutStarted: Boolean,
+    onBack: () -> Unit,
+    onHowTo: () -> Unit,
+    onOptions: () -> Unit
+) {
+    val soundPlayer = LocalSoundPlayer.current
+    val last = state.last?.let { " · last ${describeSet(state.exercise, it)}" } ?: ""
+    ScreenTitle(
+        text = state.exercise.name,
+        onBack = { soundPlayer.play(AppSound.POP); onBack() },
+        backDescription = "Back to Workout"
+    ) {
+        if (isWorkoutStarted) {
+            IconButton(onClick = onOptions) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Exercise Options", tint = Warm.colors.ink)
+            }
+        }
+    }
+    Row(Modifier.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = state.exercise.bodyPart + last,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Warm.colors.muted
+        )
+        TextButton(onClick = onHowTo) {
+            Text("How-to", style = MaterialTheme.typography.labelLarge, color = Warm.colors.ink, maxLines = 1)
+        }
+    }
+}
+
+/** One set. Tap it to change its numbers, tap the check mark to log it, swipe it away to delete it. */
+@Composable
+private fun SetRow(
+    set: WorkoutSetEntity,
+    texts: List<String>,
+    isCurrent: Boolean,
+    isEnabled: Boolean,
+    onClick: () -> Unit,
+    onCompletedChange: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val soundPlayer = LocalSoundPlayer.current
+    val colors = Warm.colors
+    val shape = MaterialTheme.shapes.medium
+    val remove = { soundPlayer.play(AppSound.WHOOSH); onRemove() }
+    val dismissState = rememberSwipeToDismissBoxState()
+    SwipeToDismissBox(
+        modifier = modifier,
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        onDismiss = { remove() },
+        backgroundContent = {
+            if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(Modifier.fillMaxSize().padding(end = 18.dp), contentAlignment = Alignment.CenterEnd) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = colors.bad)
+                }
+            }
+        }
+    ) {
+        val background by animateColorAsState(if (set.isPR) colors.sun else colors.surface, label = "setRow")
+        val content = if (set.isPR) colors.onSun else colors.ink
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .cardShadow(colors, shape)
+                .clip(shape)
+                .background(background)
+                .then(if (isCurrent) Modifier.border(2.dp, colors.ink, shape) else Modifier)
+                .clickable(enabled = isEnabled, onClickLabel = "Change", onClick = onClick)
+                .semantics {
+                    selected = isCurrent
+                    customActions = listOf(CustomAccessibilityAction("Delete set") { remove(); true })
+                }
+                .heightIn(min = 52.dp)
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Set ${set.setNumber}",
+                Modifier.padding(end = 14.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (set.isPR) content else colors.muted
+            )
+            texts.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = content) }
+            if (set.isPR) Icon(Icons.Default.Star, contentDescription = "Record", Modifier.size(20.dp), tint = content)
+            if (isEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .toggleable(set.isCompleted, role = Role.Checkbox, onValueChange = onCompletedChange)
+                        .semantics { contentDescription = "Set ${set.setNumber} done" },
+                    contentAlignment = Alignment.Center
+                ) { CheckMark(set.isCompleted) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SetListFooter(isWorkoutStarted: Boolean, restSeconds: Int?, onAdjustRest: (Int) -> Unit, onAddSet: () -> Unit) {
+    val soundPlayer = LocalSoundPlayer.current
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isWorkoutStarted) {
+            TextButton(onClick = { soundPlayer.play(AppSound.POP); onAddSet() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp), tint = Warm.colors.ink)
+                Spacer(Modifier.width(4.dp))
+                Text("Add set", style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
+            }
+        }
+        if (restSeconds != null) RestTimeStepper(restSeconds, onAdjustRest)
+    }
+}
+
+@Composable
+private fun LogButtons(
+    isWorkoutStarted: Boolean,
+    current: WorkoutSetEntity?,
+    isTimed: Boolean,
+    canStartTimer: Boolean,
+    onStartWorkout: () -> Unit,
+    onLogAll: () -> Unit,
+    onLog: (WorkoutSetEntity) -> Unit,
+    onStartTimer: (WorkoutSetEntity) -> Unit,
+    onUpdate: (WorkoutSetEntity) -> Unit,
+    onDone: () -> Unit
+) {
+    when {
+        !isWorkoutStarted -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "Start the workout to log your sets",
+                Modifier.padding(bottom = 10.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Warm.colors.muted
+            )
+            PrimaryButton("Start workout", onStartWorkout, Modifier.fillMaxWidth())
+        }
+        current == null -> PrimaryButton("Done", onDone, Modifier.fillMaxWidth())
+        current.isCompleted -> PrimaryButton("Update set ${current.setNumber}", { onUpdate(current) }, Modifier.fillMaxWidth())
+        else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Log all sets", onLogAll, Modifier.weight(1f))
+            if (isTimed) PrimaryButton("Start timer", { onStartTimer(current) }, Modifier.weight(1.2f), enabled = canStartTimer)
+            else PrimaryButton("Log set", { onLog(current) }, Modifier.weight(1.2f))
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExerciseHowToSheet(
-    exercise: ExerciseEntity,
-    onDismiss: () -> Unit
-) {
+fun ExerciseHowToSheet(exercise: ExerciseEntity, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val howToSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = howToSheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Warm.colors.track) }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExerciseThumbnail(
-                    exerciseName = exercise.name,
-                    modifier = Modifier.size(100.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = exercise.name,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold),
-                        color = Warm.colors.ink
-                    )
-                    Text(
-                        text = "${exercise.bodyPart} • ${exercise.type}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = Warm.colors.ink
-                    )
-                }
+    MenuSheet(exercise.name, onDismiss) {
+        Text(exercise.bodyPart, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+        Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(96.dp))
+            Spacer(Modifier.width(16.dp))
+            Text(exercise.description, style = MaterialTheme.typography.bodyMedium)
+        }
+        exercise.howToSteps.split("\n").filter { it.isNotBlank() }.forEachIndexed { index, step ->
+            HorizontalDivider(color = Warm.colors.line)
+            Row(Modifier.padding(vertical = 12.dp)) {
+                Text("${index + 1}", Modifier.width(30.dp), style = MaterialTheme.typography.titleLarge)
+                Text(step.trim(), Modifier.weight(1f).padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium)
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Description
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Warm.colors.tint),
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text(
-                    text = exercise.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Warm.colors.ink,
-                    modifier = Modifier.padding(14.dp),
-                    lineHeight = 22.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Step-by-step instructions
-            Text(
-                text = "Step-by-Step Instructions",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = Warm.colors.ink,
-                modifier = Modifier.padding(bottom = 12.dp)
+        }
+        if (exercise.youtubeUrl.isNotBlank()) {
+            SecondaryButton(
+                text = "Watch on YouTube",
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, exercise.youtubeUrl.toUri())) },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                icon = Icons.Default.PlayArrow
             )
-
-            val steps = exercise.howToSteps.split("\n").filter { it.isNotBlank() }
-            steps.forEachIndexed { index, step ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Warm.colors.ink),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${index + 1}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Warm.colors.onInk
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = step.trim(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Warm.colors.ink,
-                        modifier = Modifier.weight(1f).padding(top = 3.dp),
-                        lineHeight = 22.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // YouTube linkout button
-            if (exercise.youtubeUrl.isNotBlank()) {
-                Button(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(exercise.youtubeUrl))
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Warm.colors.onInk,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Watch on YouTube",
-                        fontWeight = FontWeight.Bold,
-                        color = Warm.colors.onInk,
-                        fontSize = 15.sp
-                    )
-                }
-            }
         }
     }
 }
-

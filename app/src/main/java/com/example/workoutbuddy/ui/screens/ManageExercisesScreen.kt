@@ -1,35 +1,23 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.database.ExerciseEntity
-import com.example.workoutbuddy.ui.components.EquipmentFilterMode
-import com.example.workoutbuddy.ui.components.ExerciseSortMode
-import com.example.workoutbuddy.ui.components.FrequencySlider
+import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.ui.components.*
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import com.example.workoutbuddy.theme.*
 
 private val MUSCLE_GROUPS = listOf(
     "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Core", "Glutes", "Calves", "Cardio", "Full Body"
@@ -61,7 +49,6 @@ fun ManageExercisesScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var activeTab by rememberSaveable { mutableStateOf(0) } // 0 = All, 1 = Muscle Group
     var selectedMuscleGroup by rememberSaveable { mutableStateOf<String?>(null) }
-    var showSortFilterMenu by remember { mutableStateOf(false) }
     var sortMode by rememberSaveable { mutableStateOf(ExerciseSortMode.ALPHABETICAL) }
     var equipmentFilter by rememberSaveable { mutableStateOf(EquipmentFilterMode.AVAILABLE) }
 
@@ -85,267 +72,80 @@ fun ManageExercisesScreen(
         }
     }
 
-    androidx.activity.compose.BackHandler {
-        if (activeTab == 1 && selectedMuscleGroup != null) selectedMuscleGroup = null
-        else onBack()
-    }
+    val drilledGroup = selectedMuscleGroup.takeIf { activeTab == 1 }
+    val goBack = { if (drilledGroup != null) selectedMuscleGroup = null else onBack() }
+    BackHandler(onBack = goBack)
 
     Column(modifier = modifier.fillMaxSize().background(Warm.colors.page)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    if (activeTab == 1 && selectedMuscleGroup != null) selectedMuscleGroup = null
-                    else onBack()
-                }
-            ) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Warm.colors.ink)
-            }
-            Text(
-                text = if (activeTab == 1 && selectedMuscleGroup != null) selectedMuscleGroup!! else "Manage Exercises",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = Warm.colors.ink
-            )
-        }
+        ScreenTitle(
+            text = drilledGroup?.let { muscleGroupLabel(it) } ?: "Manage exercises",
+            onBack = goBack
+        )
 
-        if (!(activeTab == 1 && selectedMuscleGroup != null)) {
-            TabRow(
-                selectedTabIndex = activeTab,
-                containerColor = Warm.colors.page,
-                contentColor = Warm.colors.ink
+        // Everything above the list scrolls with it, which leaves room in landscape.
+        // Keyed so that moving between the grid and a list starts at the top.
+        key(activeTab, drilledGroup) {
+            val columns = muscleGroupColumns()
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)
             ) {
-                Tab(
-                    selected = activeTab == 0,
-                    onClick = { activeTab = 0 },
-                    text = { Text("All", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-                )
-                Tab(
-                    selected = activeTab == 1,
-                    onClick = { activeTab = 1 },
-                    text = { Text("Muscle Group", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-                )
-            }
-        }
-
-        when {
-            activeTab == 0 -> {
-                SearchAndFilterRow(
-                    searchQuery = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search exercises...",
-                    showSortFilterMenu = showSortFilterMenu,
-                    onToggleMenu = { showSortFilterMenu = !showSortFilterMenu },
-                    onDismissMenu = { showSortFilterMenu = false },
-                    sortMode = sortMode,
-                    onSortChange = { sortMode = it },
-                    equipmentFilter = equipmentFilter,
-                    onEquipmentFilterChange = { equipmentFilter = it }
-                )
-                val matches = remember(searchQuery, allExercises) {
-                    allExercises.filter {
-                        it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true)
+                if (drilledGroup == null) {
+                    item(key = "tabs") {
+                        SegmentedPills(
+                            options = listOf("All", "Muscle group"),
+                            selectedIndex = activeTab,
+                            onSelect = { activeTab = it },
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        )
                     }
                 }
-                val filtered = remember(matches, sortMode, equipmentFilter, usageStats, preferences, ownedEquipment) {
-                    sortExercises(matches.filter { passesEquipmentFilter(it) })
-                }
-                ExerciseFrequencyList(
-                    exercises = filtered,
-                    hiddenByFilter = matches.size - filtered.size,
-                    onShowAll = { equipmentFilter = EquipmentFilterMode.ALL },
-                    ownedEquipment = ownedEquipment,
-                    preferences = preferences,
-                    onSetFrequency = { id, freq -> viewModel.setExerciseFrequency(id, freq) }
-                )
-            }
-
-            selectedMuscleGroup == null -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    items(MUSCLE_GROUPS) { muscle ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 8.dp)
-                                .clickable { selectedMuscleGroup = muscle },
-                            shape = MaterialTheme.shapes.small,
-                            colors = CardDefaults.cardColors(containerColor = Warm.colors.tint.copy(alpha = 0.5f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    com.example.workoutbuddy.ui.components.MuscleGroupAnatomicalIcon(muscleGroup = muscle, size = 44.dp)
-                                    Text(
-                                        text = muscle,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = Warm.colors.ink
-                                    )
-                                }
-                                Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.ink)
-                            }
+                if (activeTab == 1 && drilledGroup == null) {
+                    items(MUSCLE_GROUPS.chunked(columns)) { row ->
+                        MuscleGroupRow(row, columns, onSelect = { selectedMuscleGroup = it })
+                    }
+                } else {
+                    val matches = allExercises.filter {
+                        if (drilledGroup == null) {
+                            it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true)
+                        } else {
+                            it.bodyPart.contains(drilledGroup, ignoreCase = true) &&
+                                (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true))
                         }
                     }
-                }
-            }
+                    val filtered = sortExercises(matches.filter { passesEquipmentFilter(it) })
 
-            else -> {
-                SearchAndFilterRow(
-                    searchQuery = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search in $selectedMuscleGroup...",
-                    showSortFilterMenu = showSortFilterMenu,
-                    onToggleMenu = { showSortFilterMenu = !showSortFilterMenu },
-                    onDismissMenu = { showSortFilterMenu = false },
-                    sortMode = sortMode,
-                    onSortChange = { sortMode = it },
-                    equipmentFilter = equipmentFilter,
-                    onEquipmentFilterChange = { equipmentFilter = it }
-                )
-                val matches = remember(searchQuery, allExercises, selectedMuscleGroup) {
-                    allExercises.filter {
-                        it.bodyPart.contains(selectedMuscleGroup!!, ignoreCase = true) &&
-                            (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true))
+                    item(key = "search") {
+                        ExerciseSearchAndFilters(
+                            searchQuery = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = if (drilledGroup == null) "Search exercises..."
+                                else "Search in ${muscleGroupLabel(drilledGroup)}...",
+                            sortMode = sortMode,
+                            onSortChange = { sortMode = it },
+                            equipmentFilter = equipmentFilter,
+                            onEquipmentFilterChange = { equipmentFilter = it },
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                    if (filtered.isEmpty()) {
+                        item(key = "none") {
+                            NoExercisesNotice(
+                                hiddenByFilter = matches.size - filtered.size,
+                                onShowAll = { equipmentFilter = EquipmentFilterMode.ALL }
+                            )
+                        }
+                    }
+                    items(filtered, key = { it.id }) { exercise ->
+                        ManageExerciseRow(
+                            exercise = exercise,
+                            missingEquipment = Equipment.parseCsv(exercise.equipment) - ownedEquipment,
+                            currentFrequency = preferences[exercise.id],
+                            onSetFrequency = { freq -> viewModel.setExerciseFrequency(exercise.id, freq) }
+                        )
                     }
                 }
-                val filtered = remember(matches, sortMode, equipmentFilter, usageStats, preferences, ownedEquipment) {
-                    sortExercises(matches.filter { passesEquipmentFilter(it) })
-                }
-                ExerciseFrequencyList(
-                    exercises = filtered,
-                    hiddenByFilter = matches.size - filtered.size,
-                    onShowAll = { equipmentFilter = EquipmentFilterMode.ALL },
-                    ownedEquipment = ownedEquipment,
-                    preferences = preferences,
-                    onSetFrequency = { id, freq -> viewModel.setExerciseFrequency(id, freq) }
-                )
             }
-        }
-    }
-}
-
-@Composable
-private fun SearchAndFilterRow(
-    searchQuery: String,
-    onQueryChange: (String) -> Unit,
-    placeholder: String,
-    showSortFilterMenu: Boolean,
-    onToggleMenu: () -> Unit,
-    onDismissMenu: () -> Unit,
-    sortMode: ExerciseSortMode,
-    onSortChange: (ExerciseSortMode) -> Unit,
-    equipmentFilter: EquipmentFilterMode,
-    onEquipmentFilterChange: (EquipmentFilterMode) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onQueryChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(placeholder) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Box {
-            IconButton(
-                onClick = onToggleMenu,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.medium)
-                    .border(1.dp, Warm.colors.track, MaterialTheme.shapes.medium)
-            ) {
-                Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = Warm.colors.ink)
-            }
-            DropdownMenu(
-                expanded = showSortFilterMenu,
-                onDismissRequest = onDismissMenu
-            ) {
-                Text(
-                    "Sort by",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Warm.colors.muted,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-                ExerciseSortMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (sortMode == mode) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else {
-                                    Spacer(modifier = Modifier.width(26.dp))
-                                }
-                                Text(mode.label)
-                            }
-                        },
-                        onClick = { onSortChange(mode) }
-                    )
-                }
-                HorizontalDivider(color = Warm.colors.track.copy(alpha = 0.5f))
-                Text(
-                    "Equipment",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Warm.colors.muted,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-                EquipmentFilterMode.entries.forEach { mode ->
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (equipmentFilter == mode) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else {
-                                    Spacer(modifier = Modifier.width(26.dp))
-                                }
-                                Text(mode.label)
-                            }
-                        },
-                        onClick = { onEquipmentFilterChange(mode) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExerciseFrequencyList(
-    exercises: List<ExerciseEntity>,
-    hiddenByFilter: Int,
-    onShowAll: () -> Unit,
-    ownedEquipment: Set<Equipment>,
-    preferences: Map<Int, Frequency>,
-    onSetFrequency: (Int, Frequency?) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        if (exercises.isEmpty()) {
-            item { com.example.workoutbuddy.ui.components.NoExercisesNotice(hiddenByFilter, onShowAll) }
-        }
-        items(exercises) { exercise ->
-            ManageExerciseRow(
-                exercise = exercise,
-                missingEquipment = Equipment.parseCsv(exercise.equipment) - ownedEquipment,
-                currentFrequency = preferences[exercise.id],
-                onSetFrequency = { freq -> onSetFrequency(exercise.id, freq) }
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
         }
     }
 }
@@ -360,26 +160,28 @@ private fun ManageExerciseRow(
     val isAvailable = missingEquipment.isEmpty()
     // "Always" can't include an exercise the user has no equipment for, so say what's blocking it.
     val isBlockedAlways = !isAvailable && currentFrequency == Frequency.ALWAYS
-    Column(modifier = Modifier.fillMaxWidth().alpha(if (isAvailable || isBlockedAlways) 1f else 0.45f).padding(vertical = 12.dp)) {
-        Text(
-            text = exercise.name,
-            fontWeight = FontWeight.Bold,
-            color = Warm.colors.ink,
-            fontSize = 15.sp
-        )
-        Text(
-            text = when {
-                isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
-                !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
-                else -> "${exercise.bodyPart} • ${exercise.type}"
-            },
-            color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted,
-            fontSize = 11.sp
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        FrequencySlider(
-            currentFrequency = currentFrequency,
-            onFrequencyChange = onSetFrequency
-        )
+    WarmCard(modifier = Modifier.padding(bottom = 10.dp)) {
+        Column(modifier = Modifier.alpha(if (isAvailable || isBlockedAlways) 1f else 0.5f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(40.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+                    Text(
+                        text = when {
+                            isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
+                            !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
+                            else -> exercise.bodyPart
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted
+                    )
+                }
+            }
+            FrequencySlider(
+                currentFrequency = currentFrequency,
+                onFrequencyChange = onSetFrequency
+            )
+        }
     }
 }

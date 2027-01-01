@@ -4,15 +4,14 @@ import java.text.SimpleDateFormat
 import java.util.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +30,7 @@ import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 
 // --- Custom Calendar Widget ---
 
+/** Month title with arrows, and the month's days with a coloured bar for each workout. Swipe to change month. */
 @Composable
 fun CalendarWidget(
     completedWorkouts: List<WorkoutEntity>,
@@ -39,22 +39,24 @@ fun CalendarWidget(
     modifier: Modifier = Modifier
 ) {
     var calendar by rememberSaveable { mutableStateOf(Calendar.getInstance()) }
-    val currentMonthName = remember(calendar) {
-        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendar.time)
+    val monthTitle = remember(calendar) {
+        val sameYear = calendar.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)
+        SimpleDateFormat(if (sameYear) "MMMM" else "MMMM yyyy", Locale.getDefault()).format(calendar.time)
     }
+    val workoutsInMonth = completedWorkouts.count { isSameMonth(it.date, calendar.timeInMillis) }
 
     val days = remember(calendar) {
         val year = calendar.get(Calendar.YEAR)
         val month = calendar.get(Calendar.MONTH)
-        
+
         val tempCal = Calendar.getInstance()
         tempCal.set(Calendar.YEAR, year)
         tempCal.set(Calendar.MONTH, month)
         tempCal.set(Calendar.DAY_OF_MONTH, 1)
-        
+
         val firstDayOfWeek = tempCal.get(Calendar.DAY_OF_WEEK)
         val daysInMonth = tempCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-        
+
         val list = mutableListOf<Long?>()
         // Padding for empty start slots
         for (i in 1 until firstDayOfWeek) {
@@ -80,7 +82,14 @@ fun CalendarWidget(
     var dragAmountSum by remember { mutableStateOf(0f) }
     val soundPlayer = LocalSoundPlayer.current
 
-    Card(
+    fun changeMonth(by: Int) {
+        calendar = Calendar.getInstance().apply {
+            timeInMillis = calendar.timeInMillis
+            add(Calendar.MONTH, by)
+        }
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(calendar) {
@@ -93,77 +102,44 @@ fun CalendarWidget(
                     onDragEnd = {
                         val threshold = 100f // threshold in pixels to trigger swipe
                         if (dragAmountSum > threshold) {
-                            // Swiped right -> Previous Month
-                            val newCal = Calendar.getInstance().apply {
-                                timeInMillis = calendar.timeInMillis
-                                add(Calendar.MONTH, -1)
-                            }
-                            calendar = newCal
+                            changeMonth(-1) // swiped right
                         } else if (dragAmountSum < -threshold) {
-                            // Swiped left -> Next Month
-                            val newCal = Calendar.getInstance().apply {
-                                timeInMillis = calendar.timeInMillis
-                                add(Calendar.MONTH, 1)
-                            }
-                            calendar = newCal
+                            changeMonth(1) // swiped left
                         }
                     }
                 )
-            },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            // Month Selector Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = {
-                    val newCal = Calendar.getInstance().apply {
-                        timeInMillis = calendar.timeInMillis
-                        add(Calendar.MONTH, -1)
-                    }
-                    calendar = newCal
-                }) {
-                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous Month", tint = Warm.colors.ink)
-                }
-                
-                Text(
-                    text = currentMonthName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Warm.colors.ink
-                )
-                
-                IconButton(onClick = {
-                    val newCal = Calendar.getInstance().apply {
-                        timeInMillis = calendar.timeInMillis
-                        add(Calendar.MONTH, 1)
-                    }
-                    calendar = newCal
-                }) {
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next Month", tint = Warm.colors.ink)
-                }
             }
+    ) {
+        ScreenTitle(monthTitle) {
+            IconButton(onClick = { changeMonth(-1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous Month", tint = Warm.colors.ink)
+            }
+            IconButton(onClick = { changeMonth(1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next Month", tint = Warm.colors.ink)
+            }
+        }
+        Text(
+            text = if (workoutsInMonth == 1) "1 workout" else "$workoutsInMonth workouts",
+            modifier = Modifier.padding(start = 20.dp, bottom = 12.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = Warm.colors.muted
+        )
 
-            Spacer(modifier = Modifier.height(12.dp))
-
+        Column(modifier = Modifier.padding(horizontal = 12.dp)) {
             // Days of the Week Header
-            val daysOfWeek = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
             Row(modifier = Modifier.fillMaxWidth()) {
-                daysOfWeek.forEach { day ->
+                listOf("S", "M", "T", "W", "T", "F", "S").forEach { day ->
                     Text(
                         text = day,
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelSmall,
                         color = Warm.colors.muted
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Calendar Days Grid - AnimatedContent slides/fades between months on swipe/arrow nav
             AnimatedContent(
@@ -171,86 +147,21 @@ fun CalendarWidget(
                 label = "calendarMonthTransition",
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(220)) }
             ) { animatedDays ->
-            val rows = animatedDays.chunked(7)
-            Column {
-            rows.forEach { week ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    week.forEach { dateTimestamp ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .padding(2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (dateTimestamp != null) {
-                                val dayCal = Calendar.getInstance().apply { timeInMillis = dateTimestamp }
-                                val dayNum = dayCal.get(Calendar.DAY_OF_MONTH)
-                                
-                                val isSelected = selectedDate != null && isSameDay(dateTimestamp, selectedDate)
-                                val isToday = isSameDay(dateTimestamp, System.currentTimeMillis())
-
-                                val workoutsOnDay = completedWorkouts.filter { isSameDay(it.date, dateTimestamp) }
-                                val hasWorkout = workoutsOnDay.isNotEmpty()
-
-                                val animatedBgColor by animateColorAsState(
-                                    targetValue = when {
-                                        isSelected -> Warm.colors.ink
-                                        isToday -> Warm.colors.ink.copy(alpha = 0.1f)
-                                        else -> Color.Transparent
-                                    },
-                                    label = "dayCellBackground"
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(animatedBgColor)
-                                        .clickable {
-                                            soundPlayer.play(AppSound.BUTTON_TAP)
-                                            onDateSelected(dateTimestamp)
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = dayNum.toString(),
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal
-                                        ),
-                                        color = when {
-                                            isSelected -> Warm.colors.onInk
-                                            isToday -> Warm.colors.ink
-                                            else -> Warm.colors.ink
-                                        }
-                                    )
-
-                                    AnimatedVisibility(visible = hasWorkout, enter = fadeIn(), exit = fadeOut()) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.Center,
-                                            modifier = Modifier.padding(top = 2.dp)
-                                        ) {
-                                            workoutsOnDay.take(3).forEach { workout ->
-                                                val dotColor = when (workout.category) {
-                                                    "PUSH" -> Warm.colors.ink
-                                                    "PULL" -> Warm.colors.good
-                                                    "LOWER_BODY" -> Warm.colors.record
-                                                    "CARDIO" -> Warm.colors.bad
-                                                    "FULL_BODY" -> Warm.colors.ink
-                                                    else -> Warm.colors.ink
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(4.dp)
-                                                        .padding(horizontal = 0.5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(if (isSelected) Warm.colors.onInk else dotColor)
-                                                )
+                Column {
+                    animatedDays.chunked(7).forEach { week ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            week.forEach { day ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (day != null) {
+                                        DayCell(
+                                            day = day,
+                                            isSelected = selectedDate != null && isSameDay(day, selectedDate),
+                                            workouts = completedWorkouts.filter { isSameDay(it.date, day) },
+                                            onClick = {
+                                                soundPlayer.play(AppSound.BUTTON_TAP)
+                                                onDateSelected(day)
                                             }
-                                        }
+                                        )
                                     }
                                 }
                             }
@@ -258,24 +169,72 @@ fun CalendarWidget(
                     }
                 }
             }
-            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(day: Long, isSelected: Boolean, workouts: List<WorkoutEntity>, onClick: () -> Unit) {
+    val colors = Warm.colors
+    val isToday = isSameDay(day, System.currentTimeMillis())
+    val circleColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.ink
+            isToday -> colors.tint
+            else -> Color.Transparent
+        },
+        label = "dayCellBackground"
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 32.dp, minHeight = 32.dp)
+                .clip(CircleShape)
+                .background(circleColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = Calendar.getInstance().apply { timeInMillis = day }.get(Calendar.DAY_OF_MONTH).toString(),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (isSelected || isToday || workouts.isNotEmpty()) FontWeight.Bold else FontWeight.Normal
+                ),
+                color = if (isSelected) colors.onInk else colors.ink
+            )
+        }
+        Row(
+            modifier = Modifier.padding(top = 2.dp).height(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            workouts.take(3).forEach { workout ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .size(width = 14.dp, height = 5.dp)
+                        .clip(CircleShape)
+                        .background(WorkoutType.from(workout.category)?.let { colors.type(it).mark } ?: colors.ink)
+                )
             }
         }
     }
 }
 
-private fun isSameDay(time1: Long, time2: Long): Boolean {
+private fun isSameDay(time1: Long, time2: Long): Boolean =
+    isSame(time1, time2, Calendar.DAY_OF_YEAR)
+
+private fun isSameMonth(time1: Long, time2: Long): Boolean =
+    isSame(time1, time2, Calendar.MONTH)
+
+private fun isSame(time1: Long, time2: Long, field: Int): Boolean {
     val cal1 = Calendar.getInstance().apply { timeInMillis = time1 }
     val cal2 = Calendar.getInstance().apply { timeInMillis = time2 }
-    return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) &&
-           cal1.get(Calendar.DAY_OF_YEAR) == cal2.get(Calendar.DAY_OF_YEAR)
+    return cal1.get(Calendar.YEAR) == cal2.get(Calendar.YEAR) && cal1.get(field) == cal2.get(field)
 }
-
-private fun formatDecimal(value: Double): String {
-    return if (value % 1.0 == 0.0) {
-        value.toInt().toString()
-    } else {
-        String.format("%.1f", value)
-    }
-}
-

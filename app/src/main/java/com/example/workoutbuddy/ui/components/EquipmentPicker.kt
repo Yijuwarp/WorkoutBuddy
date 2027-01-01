@@ -4,17 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,37 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.data.Equipment
 import androidx.compose.foundation.Image
 import com.example.workoutbuddy.theme.*
 
-// Shared equipment row list (icon, name, toggle) reused by Profile > Settings and the
+// Shared equipment row list (icon, name, check mark) reused by the equipment screen and the
 // onboarding equipment step, so the two stay in lockstep with no duplicated UI.
-// textColor defaults to the light-surface color used in Profile > Settings; onboarding's dark
-// background passes Warm.colors.onInk instead.
-@Composable
-fun EquipmentPickerList(
-    selected: Set<Equipment>,
-    onToggle: (Equipment, Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    textColor: Color = Warm.colors.ink
-) {
-    LazyColumn(modifier = modifier) {
-        items(Equipment.entries.toList(), key = { it.id }) { equipment ->
-            EquipmentRow(
-                equipment = equipment,
-                isOwned = equipment in selected,
-                onToggle = { onToggle(equipment, it) },
-                textColor = textColor
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-        }
-    }
-}
-
 @Composable
 fun EquipmentPickerColumn(
     selected: Set<Equipment>,
@@ -68,7 +44,7 @@ fun EquipmentPickerColumn(
                 onToggle = { onToggle(equipment, it) },
                 textColor = textColor
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            HorizontalDivider(color = Warm.colors.line)
         }
     }
 }
@@ -83,35 +59,29 @@ private fun EquipmentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp),
+            .toggleable(value = isOwned, role = Role.Checkbox, onValueChange = onToggle)
+            .heightIn(min = 56.dp)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
             painter = painterResource(id = equipment.iconRes),
             contentDescription = equipment.displayName,
             modifier = Modifier
-                .size(40.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(Warm.colors.onInk)
-                .padding(4.dp),
+                .size(42.dp)
+                .clip(CircleShape)
+                // The drawings need a light backing in both modes.
+                .background(if (Warm.colors.isDark) Warm.colors.ink else Warm.colors.surface)
+                .padding(5.dp),
             contentScale = ContentScale.Fit
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = equipment.displayName,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleSmall,
             color = textColor,
             modifier = Modifier.weight(1f)
         )
-        Switch(
-            checked = isOwned,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Warm.colors.ink,
-                uncheckedThumbColor = Warm.colors.onInk,
-                uncheckedTrackColor = Warm.colors.muted.copy(alpha = 0.5f),
-                uncheckedBorderColor = Warm.colors.outline
-            )
-        )
+        CheckMark(checked = isOwned)
     }
 }

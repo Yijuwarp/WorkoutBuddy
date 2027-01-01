@@ -1,17 +1,19 @@
 package com.example.workoutbuddy.ui.screens
 
-import androidx.compose.animation.*
+import android.content.res.Configuration
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -19,36 +21,38 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.audio.Haptics
-import com.example.workoutbuddy.data.Equipment
+import com.example.workoutbuddy.data.*
+import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.ui.components.*
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
-import com.example.workoutbuddy.ui.util.pressScale
 import com.example.workoutbuddy.ui.util.shareAchievementScreenshot
-import kotlinx.coroutines.launch
+import com.example.workoutbuddy.viewmodel.ActiveExerciseState
+import com.example.workoutbuddy.viewmodel.RecordBrokenState
+import com.example.workoutbuddy.viewmodel.WorkoutSummaryState
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutScreen(
     viewModel: WorkoutViewModel,
@@ -83,7 +87,7 @@ fun WorkoutScreen(
     val allExercises by viewModel.allExercises.collectAsState()
     val exercisePreferences by viewModel.exercisePreferences.collectAsState()
 
-    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showCategoryMenu by rememberSaveable { mutableStateOf(false) }
     var showAddExerciseDialog by rememberSaveable { mutableStateOf(false) }
     var showReplaceDialogForExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -126,414 +130,228 @@ fun WorkoutScreen(
     // translated into this Box's local space before being used to position the highlight.
     var screenRootBounds by remember { mutableStateOf<Rect?>(null) }
 
+    val timerBanner: @Composable () -> Unit = {
+        val bannerModifier = Modifier.padding(bottom = 10.dp)
+        countdownExercise?.takeIf { isCountdownActive && !showCountdownModal }?.let {
+            TimerBanner(it, countdownRemaining, "Done", { viewModel.completeCountdownEarly() }, { showCountdownModal = true }, bannerModifier)
+        }
+        cooldownExercise?.takeIf { !showRestModal }?.let {
+            TimerBanner("Rest · $it", cooldownRemaining, "Skip", { viewModel.skipCooldown() }, { showRestModal = true }, bannerModifier)
+        }
+    }
+
     WavyFloatingNumbersContainer(viewModel = viewModel) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .imePadding()
                 .onGloballyPositioned { screenRootBounds = it.boundsInWindow() }
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-            
-            // Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Workout Category Badge & Switcher, plus the shuffle action right beside it
-                activeWorkout?.let { workout ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clickable { if (!isStarted) showCategoryMenu = true }
-                                    .onGloballyPositioned { categoryBadgeBounds = it.boundsInWindow() }
-                            ) {
-                                val badgeColor = when (workout.category) {
-                                    "PUSH" -> Warm.colors.ink
-                                    "PULL" -> Warm.colors.good
-                                    "LOWER_BODY" -> Warm.colors.record
-                                    "CARDIO" -> Warm.colors.bad
-                                    "FULL_BODY" -> Warm.colors.ink
-                                    else -> Warm.colors.ink
-                                }
-                                Text(
-                                    text = workout.category.replace("_", " "),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = badgeColor
-                                )
-                                if (!isStarted) {
-                                    Icon(
-                                        Icons.Default.ArrowDropDown,
-                                        contentDescription = "Change category",
-                                        tint = Warm.colors.muted,
-                                        modifier = Modifier.padding(start = 4.dp)
-                                    )
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = showCategoryMenu,
-                                onDismissRequest = { showCategoryMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("PUSH Workout", color = Warm.colors.ink, fontWeight = FontWeight.Bold) },
-                                    onClick = {
-                                        viewModel.loadOrGenerateActiveWorkout("PUSH")
-                                        showCategoryMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("PULL Workout", color = Warm.colors.good, fontWeight = FontWeight.Bold) },
-                                    onClick = {
-                                        viewModel.loadOrGenerateActiveWorkout("PULL")
-                                        showCategoryMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("LOWER BODY Workout", color = Warm.colors.record, fontWeight = FontWeight.Bold) },
-                                    onClick = {
-                                        viewModel.loadOrGenerateActiveWorkout("LOWER_BODY")
-                                        showCategoryMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("CARDIO Workout", color = Warm.colors.bad, fontWeight = FontWeight.Bold) },
-                                    onClick = {
-                                        viewModel.loadOrGenerateActiveWorkout("CARDIO")
-                                        showCategoryMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("FULL BODY Workout", color = Warm.colors.ink, fontWeight = FontWeight.Bold) },
-                                    onClick = {
-                                        viewModel.loadOrGenerateActiveWorkout("FULL_BODY")
-                                        showCategoryMenu = false
-                                    }
-                                )
-                            }
-                        }
-
-                        if (!isStarted) {
-                            IconButton(
-                                onClick = { viewModel.shuffleActiveWorkout() },
-                                modifier = Modifier.onGloballyPositioned { refreshButtonBounds = it.boundsInWindow() }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Shuffle workout",
-                                    tint = Warm.colors.muted
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Workout Ticker Timer Box
-                val isPaused by viewModel.isTimerPaused.collectAsState()
-                val timerBgColor = if (isStarted && isPaused) Warm.colors.tint else Warm.colors.tint
-                val timerTextColor = if (isStarted) {
-                    if (isPaused) Warm.colors.record else Warm.colors.ink
-                } else {
-                    Warm.colors.ink
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(timerBgColor)
-                        .clickable(enabled = isStarted) {
-                            viewModel.toggleWorkoutTimer()
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = when {
-                            !isStarted -> Icons.Default.Timer
-                            isPaused -> Icons.Default.PlayArrow
-                            else -> Icons.Default.Pause
-                        },
-                        contentDescription = "Timer Icon",
-                        tint = if (isStarted) timerTextColor else Warm.colors.ink,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = formatDuration(durationSec),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 24.sp),
-                        color = timerTextColor
-                    )
-                }
-            }
-
-            // Exercise List (Dial is first scrollable item, not sticky)
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Dashboard Intensity & Burn Dials — scrolls with list
+        val isPaused by viewModel.isTimerPaused.collectAsState()
+        val title: @Composable (Modifier) -> Unit = { titleModifier ->
+            WorkoutTitle(
+                type = WorkoutType.from(activeWorkout?.category),
+                canChange = !isStarted,
+                onChangeType = { showCategoryMenu = true },
+                onShuffle = { viewModel.shuffleActiveWorkout() },
+                clock = { WorkoutClock(durationSec, isStarted, isPaused, onToggle = { viewModel.toggleWorkoutTimer() }) },
+                typeModifier = Modifier.onGloballyPositioned { categoryBadgeBounds = it.boundsInWindow() },
+                shuffleModifier = Modifier.onGloballyPositioned { refreshButtonBounds = it.boundsInWindow() },
+                modifier = titleModifier
+            )
+        }
+        val performance: @Composable (Boolean) -> Unit = { stacked ->
+            val sets = exercises.flatMap { it.sets }
+            PerformanceSummary(
+                score = performanceScore,
+                burnedCalories = displayedCalories,
+                completedSets = sets.count { it.isCompleted },
+                totalSets = sets.size,
+                stacked = stacked,
+                modifier = Modifier.onGloballyPositioned { dialsBounds = it.boundsInWindow() }
+            )
+        }
+        val exerciseList: LazyListScope.() -> Unit = {
+            if (exercises.isEmpty()) {
                 item {
-                    activeWorkout?.let { workout ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                val allSets = remember(exercises) { exercises.flatMap { it.sets } }
-                                val completedSetsCount = allSets.count { it.isCompleted }
-
-                                PerformanceSummary(
-                                    score = performanceScore,
-                                    burnedCalories = displayedCalories,
-                                    completedSets = completedSetsCount,
-                                    totalSets = allSets.size,
-                                    modifier = Modifier
-                                        .onGloballyPositioned { dialsBounds = it.boundsInWindow() }
-                                )
-                            }
-                        }
+                    Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Warm.colors.ink)
                     }
                 }
-                if (exercises.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier.fillParentMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = Warm.colors.ink)
-                        }
-                    }
-                } else {
-                    items(exercises) { exerciseState ->
+            } else {
+                items(exercises, key = { it.exercise.id }) { exerciseState ->
+                    val id = exerciseState.exercise.id
+                    Box(Modifier.padding(horizontal = 16.dp)) {
                         ExerciseListItem(
                             exerciseState = exerciseState,
-                            isWorkoutStarted = isStarted,
-                            onReplaceExercise = {
-                                showReplaceDialogForExerciseId = exerciseState.exercise.id
-                            },
-                            onRemoveExercise = {
-                                viewModel.removeExerciseFromWorkout(exerciseState.exercise.id)
-                            },
+                            onReplaceExercise = { showReplaceDialogForExerciseId = id },
+                            onRemoveExercise = { viewModel.removeExerciseFromWorkout(id) },
                             onClick = {
                                 viewModel.onExerciseScreenOpened()
-                                selectedExerciseId = exerciseState.exercise.id
+                                selectedExerciseId = id
                             },
-                            currentFrequency = exercisePreferences[exerciseState.exercise.id],
-                            onSetFrequency = { freq ->
-                                viewModel.setExerciseFrequency(exerciseState.exercise.id, freq)
-                            }
+                            currentFrequency = exercisePreferences[id],
+                            onSetFrequency = { viewModel.setExerciseFrequency(id, it) }
                         )
                     }
-
-                    // Add Exercise button
-                    item {
-                        Button(
-                            onClick = { showAddExerciseDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Warm.colors.tint,
-                                contentColor = Warm.colors.ink
-                            ),
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.5.dp, Warm.colors.ink.copy(alpha = 0.2f))
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = Warm.colors.ink)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Exercise", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge, color = Warm.colors.ink)
-                        }
-                    }
+                }
+                item {
+                    SecondaryButton(
+                        text = "Add exercise",
+                        onClick = { showAddExerciseDialog = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        icon = Icons.Default.Add
+                    )
                 }
             }
         }
+        val bottomBar: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                if (selectedExerciseId == null) timerBanner()
+                WorkoutButtons(
+                    isStarted = isStarted,
+                    isPaused = isPaused,
+                    onStart = { viewModel.startWorkout() },
+                    onResume = { viewModel.toggleWorkoutTimer() },
+                    onComplete = {
+                        if (exercises.any { state -> state.sets.any { !it.isCompleted } }) showIncompleteWarning = true
+                        else viewModel.completeWorkout()
+                    }
+                )
+            }
+        }
+        val listState = rememberLazyListState()
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.4f)
+                        .fillMaxHeight()
+                        .background(Warm.colors.header)
+                        .verticalScroll(rememberScrollState())
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                ) {
+                    title(Modifier)
+                    Spacer(Modifier.height(12.dp))
+                    CompositionLocalProvider(LocalContentColor provides Warm.colors.onHeader) { performance(true) }
+                }
+                Column(Modifier.weight(0.6f).statusBarsPadding()) {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        state = listState,
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = exerciseList
+                    )
+                    bottomBar()
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                // Stays in place while the rest of the header scrolls away under it.
+                title(Modifier.background(Warm.colors.header).statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp))
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item { HillsHeader(behindStatusBar = false) { performance(false) } }
+                    exerciseList()
+                }
+                bottomBar()
+            }
+        }
 
-        // Exercise Detail Bottom Sheet (Slide-Up View). Must stay ahead of the other
-        // dialogs: when the activity is recreated they stack in this order, and the timers and
-        // Replace picker have to end up on top of it.
+        // The exercise screen. Must stay ahead of the other dialogs: when the activity is recreated
+        // they stack in this order, and the timers and Replace picker have to end up on top of it.
         selectedExerciseState?.let { exerciseState ->
-            ExerciseDetailBottomSheet(
+            val exercise = exerciseState.exercise
+            val close = {
+                viewModel.onExerciseScreenClosed(exercise.id)
+                selectedExerciseId = null
+            }
+            ExerciseDetailScreen(
                 exerciseState = exerciseState,
                 isWorkoutStarted = isStarted,
-                cooldownExerciseName = cooldownExercise,
-                cooldownRemaining = cooldownRemaining,
-                cooldownDuration = cooldownTotal,
-                isRestTimerExpanded = showRestModal,
-                restSeconds = remember(restTimes, exerciseState.exercise) { viewModel.restSecondsFor(exerciseState.exercise) }
+                actions = remember(viewModel, exercise) { viewModel.setActionsFor(exercise) },
+                restSeconds = remember(restTimes, exercise) { viewModel.restSecondsFor(exercise) }
                     .takeIf { userProfileForEquipment?.restTimerEnabled != false },
-                onAdjustRest = { viewModel.adjustRestTime(exerciseState.exercise, it) },
-                onSkipCooldown = { viewModel.skipCooldown() },
-                onShowRestTimer = { showRestModal = true },
-                countdownExerciseName = countdownExercise,
-                countdownRemaining = countdownRemaining,
-                countdownDuration = countdownTotal,
-                isCountdownExpanded = showCountdownModal,
-                onShowCountdownTimer = { showCountdownModal = true },
-                onCompleteCountdownEarly = { viewModel.completeCountdownEarly() },
-                onDismissRequest = {
-                    viewModel.onExerciseScreenClosed(exerciseState.exercise.id)
-                    selectedExerciseId = null
+                onAdjustRest = { viewModel.adjustRestTime(exercise, it) },
+                stepFor = { field ->
+                    val default = if (field == SetField.TIME && exercise.type == "HOLD") HOLD_TIME_STEP else field.defaultStep
+                    viewModel.settings.stepFor(exercise.id, field, default)
                 },
-                onSetValuesChanged = { setId, w, r, t, d, inc ->
-                    viewModel.updateSetValues(setId, w, r, t, d, inc)
-                },
-                onSetCompleteToggled = { setId, complete, w, r, t, d, inc ->
-                    viewModel.toggleSetCompletion(setId, complete, w, r, t, d, inc)
-                },
-                onStartCountdown = { setId, name, seconds ->
-                    viewModel.startCountdown(setId, name, seconds)
-                },
-                onAddSet = {
-                    viewModel.addSetToExercise(exerciseState.exercise.id)
-                },
-                onRemoveSet = { setId ->
-                    viewModel.removeSetFromExercise(setId, exerciseState.exercise.id)
-                },
-                onReplaceExercise = {
-                    showReplaceDialogForExerciseId = exerciseState.exercise.id
-                },
+                onStepChange = { field, step -> viewModel.settings.setStep(exercise.id, field, step) },
+                onDismissRequest = close,
+                onReplaceExercise = { showReplaceDialogForExerciseId = exercise.id },
                 onRemoveExercise = {
-                    viewModel.removeExerciseFromWorkout(exerciseState.exercise.id)
-                    viewModel.onExerciseScreenClosed(exerciseState.exercise.id)
-                    selectedExerciseId = null
+                    viewModel.removeExerciseFromWorkout(exercise.id)
+                    close()
                 },
-                onStartWorkout = {
-                    viewModel.startWorkout()
-                }
+                onStartWorkout = { viewModel.startWorkout() },
+                banner = timerBanner
             )
         }
 
-        // Rest Timer Modal (shows on top of everything)
-        if (cooldownExercise != null && showRestModal) {
-            RestTimerModal(
-                exerciseName = cooldownExercise ?: "",
+        cooldownExercise?.takeIf { showRestModal }?.let { name ->
+            RestTimerScreen(
+                exerciseName = name,
                 remainingSeconds = cooldownRemaining,
                 totalDuration = cooldownTotal,
+                next = nextUp(exercises, name),
                 onAdjust = { viewModel.adjustRunningRest(it) },
                 onSkip = { viewModel.skipCooldown() },
-                onDismissRequest = { showRestModal = false }
+                onMinimize = { showRestModal = false }
             )
         }
 
-        // Float Cooldown Timer Banner (minimized state) above the button
-        AnimatedVisibility(
-            visible = cooldownExercise != null && !showRestModal && selectedExerciseId == null,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
-        ) {
-            val soundPlayer = LocalSoundPlayer.current
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 88.dp)
-                    .clickable {
-                        soundPlayer.play(AppSound.BUTTON_TAP)
-                        showRestModal = true
-                    }
-            ) {
-                CooldownBanner(
-                    exerciseName = cooldownExercise ?: "",
-                    remainingSeconds = cooldownRemaining,
-                    totalDuration = cooldownTotal,
-                    onSkip = { viewModel.skipCooldown() }
-                )
-            }
-        }
-
-        // Docked Start/Complete Workout bar — solid background, flush with the bottom edge
-        // so no list content is ever visible behind the button.
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 12.dp
-        ) {
-            val soundPlayer = LocalSoundPlayer.current
-            val barInteractionSource = remember { MutableInteractionSource() }
-            Button(
-                onClick = {
-                    if (!isStarted) {
-                        soundPlayer.play(AppSound.WHOOSH)
-                        viewModel.startWorkout()
-                    } else {
-                        val hasIncomplete = exercises.any { state -> state.sets.any { !it.isCompleted } }
-                        if (hasIncomplete) {
-                            showIncompleteWarning = true
-                        } else {
-                            viewModel.completeWorkout()
-                        }
-                    }
-                },
-                interactionSource = barInteractionSource,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .height(56.dp)
-                    .pressScale(barInteractionSource),
-                colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.good),
-                shape = RoundedCornerShape(28.dp),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
-            ) {
-                Icon(
-                    if (isStarted) Icons.Default.Check else Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    tint = Warm.colors.onInk
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    if (isStarted) "Complete Workout" else "Start Workout",
-                    fontWeight = FontWeight.Bold, color = Warm.colors.onInk, fontSize = 18.sp
-                )
-            }
-        }
-
-        // Incomplete Exercises Warning
-        if (showIncompleteWarning) {
-            AlertDialog(
-                onDismissRequest = { showIncompleteWarning = false },
-                title = { Text("Incomplete Exercises", fontWeight = FontWeight.Bold) },
-                text = { Text("You still have unfinished sets. Complete the workout anyway?") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showIncompleteWarning = false
-                        viewModel.completeWorkout()
-                    }) {
-                        Text("Complete Anyway", color = Warm.colors.bad, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showIncompleteWarning = false }) {
-                        Text("Keep Going")
-                    }
+        if (showCategoryMenu) {
+            MenuSheet("Workout type", onDismiss = { showCategoryMenu = false }) {
+                WorkoutType.entries.forEach { type ->
+                    val isCurrent = type.id == activeWorkout?.category
+                    MenuRow(
+                        text = type.label,
+                        onClick = {
+                            viewModel.loadOrGenerateActiveWorkout(type.id)
+                            showCategoryMenu = false
+                        },
+                        leading = {
+                            Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(Warm.colors.type(type).fill))
+                        },
+                        trailing = { CheckMark(isCurrent, Modifier.semantics { if (isCurrent) contentDescription = "Current" }) }
+                    )
                 }
-            )
+            }
         }
 
-        // Countdown Timer Overlay Dialog
-        if (isCountdownActive && showCountdownModal && countdownExercise != null) {
-            CountdownTimerDialog(
-                exerciseName = countdownExercise ?: "",
+        if (showIncompleteWarning) {
+            Dialog(onDismissRequest = { showIncompleteWarning = false }) {
+                DialogPanel {
+                    Text("Unfinished sets", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "You still have unfinished sets. Complete the workout anyway?",
+                        Modifier.padding(top = 8.dp, bottom = 18.dp),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    PrimaryButton("Keep going", { showIncompleteWarning = false }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(
+                        "Complete anyway",
+                        { showIncompleteWarning = false; viewModel.completeWorkout() },
+                        Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        countdownExercise?.takeIf { isCountdownActive && showCountdownModal }?.let { name ->
+            CountdownTimerScreen(
+                exerciseName = name,
                 remainingSeconds = countdownRemaining,
                 totalDuration = countdownTotal,
                 isPaused = isCountdownPaused,
+                next = nextUp(exercises, name, skipSets = 1),
                 onTapTimer = { viewModel.toggleCountdownPause() },
                 onDone = { viewModel.completeCountdownEarly() },
                 onCancel = { viewModel.cancelCountdown() },
@@ -541,256 +359,30 @@ fun WorkoutScreen(
             )
         }
 
-        // Float Countdown Timer Banner (minimized state) above the button
-        AnimatedVisibility(
-            visible = isCountdownActive && !showCountdownModal && selectedExerciseId == null,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
-        ) {
-            val soundPlayer = LocalSoundPlayer.current
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 88.dp)
-                    .clickable {
-                        soundPlayer.play(AppSound.BUTTON_TAP)
-                        showCountdownModal = true
-                    }
-            ) {
-                CountdownBanner(
-                    exerciseName = countdownExercise ?: "",
-                    remainingSeconds = countdownRemaining,
-                    totalDuration = countdownTotal,
-                    onDone = { viewModel.completeCountdownEarly() }
-                )
-            }
-        }
-
         // Summary Overlay Dialog on Completion
         summary?.let { sum ->
-            WorkoutSummaryDialog(
-                summary = sum,
-                onDismiss = { viewModel.dismissSummary() },
-                onUpdateDuration = { newDur ->
-                    viewModel.updateCompletedWorkoutDuration(sum.workoutId, newDur)
-                }
-            )
+            // The next workout is already loaded, so this needs the finished one's colour.
+            WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = WorkoutType.from(sum.category)) {
+                WorkoutSummaryScreen(
+                    summary = sum,
+                    onDismiss = { viewModel.dismissSummary() },
+                    onUpdateDuration = { viewModel.updateCompletedWorkoutDuration(sum.workoutId, it) }
+                )
+            }
         }
 
         // Celebratory Record Broken Dialog — deferred until the user closes the exercise
         // screen and returns to the main workout screen, rather than popping up over it.
         if (selectedExerciseId == null) {
-        recordBrokenCelebration?.let { celeb ->
-            val cardEntrance = remember { Animatable(0f) }
-            val trophyBounce = remember { Animatable(0f) }
-            val shimmer = rememberInfiniteTransition(label = "prShimmer")
-            val shimmerPulse by shimmer.animateFloat(
-                initialValue = 0.35f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "prShimmerPulse"
-            )
-            val soundPlayer = LocalSoundPlayer.current
-            val context = LocalContext.current
-            val shareLayer = rememberGraphicsLayer()
-            val shareScope = rememberCoroutineScope()
-            // Once the user shares, the sharesheet covers the app — don't auto-dismiss
-            // underneath it or the celebration is gone when they come back.
-            val heldForShare = rememberSaveable(celeb.exerciseName) { mutableStateOf(false) }
-            // Keyed on the exercise, not the whole state object: a value-only refresh of the
-            // pending record (user edited the set after completing it) must not replay the
-            // chime or restart the entrance animation.
-            LaunchedEffect(celeb.exerciseName) {
-                // Fire the chime/haptic here, when the dialog actually becomes visible, rather
-                // than from the ViewModel - the dialog itself is deferred until the user leaves
-                // the exercise detail screen, so playing the sound at detection time meant it
-                // could fire well before the popup was ever shown.
-                soundPlayer.play(AppSound.CHIME)
-                Haptics.celebrate(context)
-                cardEntrance.snapTo(0f)
-                trophyBounce.snapTo(0f)
-                cardEntrance.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
-                trophyBounce.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessLow))
-                // Auto-dismiss so the celebration never blocks a mid-workout user;
-                // keyed on `celeb`, so a queued second record restarts the window.
-                kotlinx.coroutines.delay(3000)
-                if (!heldForShare.value) viewModel.dismissRecordCelebration()
+            recordBrokenCelebration?.let { record ->
+                RecordBrokenDialog(record, onDismiss = { viewModel.dismissRecordCelebration() })
             }
-            Dialog(onDismissRequest = { viewModel.dismissRecordCelebration() }) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .scale(0.8f + 0.2f * cardEntrance.value)
-                        .alpha(cardEntrance.value)
-                        .drawWithContent {
-                            shareLayer.record { this@drawWithContent.drawContent() }
-                            drawLayer(shareLayer)
-                        },
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, Warm.colors.record.copy(alpha = shimmerPulse)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Celebration Gold Badge with Icon, plus a soft pulsing glow behind it
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier = Modifier
-                                    .size(96.dp)
-                                    .scale(0.3f + 0.7f * trophyBounce.value)
-                                    .blur(18.dp)
-                                    .clip(CircleShape)
-                                    .background(Warm.colors.record.copy(alpha = 0.45f * shimmerPulse))
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(80.dp)
-                                    .scale(0.3f + 0.7f * trophyBounce.value)
-                                    .clip(CircleShape)
-                                    .background(Warm.colors.tint)
-                                    .border(2.dp, Warm.colors.record, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EmojiEvents,
-                                    contentDescription = "Trophy",
-                                    tint = Warm.colors.record,
-                                    modifier = Modifier.size(44.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = "Record Broken!",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Warm.colors.record,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = celeb.exerciseName,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Warm.colors.ink,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        // Comparison Card
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Warm.colors.tint),
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.5.dp, Warm.colors.track)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Previous", fontSize = 12.sp, color = Warm.colors.muted, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(celeb.oldRecord, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = Warm.colors.ink)
-                                }
-
-                                Icon(
-                                    imageVector = Icons.Default.ArrowForward,
-                                    contentDescription = "to",
-                                    tint = Warm.colors.ink,
-                                    modifier = Modifier.size(24.dp)
-                                )
-
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("New Best", fontSize = 12.sp, color = Warm.colors.record, fontWeight = FontWeight.Bold)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(celeb.newRecord, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold), color = Warm.colors.record)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    heldForShare.value = true
-                                    shareScope.launch {
-                                        shareAchievementScreenshot(
-                                            context,
-                                            shareLayer,
-                                            "New record on ${celeb.exerciseName}: ${celeb.newRecord} (up from ${celeb.oldRecord})! 🏆"
-                                        )
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                border = BorderStroke(1.5.dp, Warm.colors.record),
-                                shape = MaterialTheme.shapes.medium
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Share,
-                                    contentDescription = null,
-                                    tint = Warm.colors.record,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    "Brag",
-                                    color = Warm.colors.record,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                            Button(
-                                onClick = { viewModel.dismissRecordCelebration() },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.record),
-                                shape = MaterialTheme.shapes.medium
-                            ) {
-                                Text(
-                                    "Awesome!",
-                                    color = Warm.colors.onInk,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
         }
 
         // Add Exercise Dialog
         if (showAddExerciseDialog) {
             ExercisePickerDialog(
-                title = "Add Exercise",
+                title = "Add exercise",
                 exercises = allExercises.filter { ex ->
                     // Exclude exercises already in active workout
                     exercises.none { it.exercise.id == ex.id }
@@ -826,7 +418,7 @@ fun WorkoutScreen(
                     }
                 }
             ExercisePickerDialog(
-                title = "Replace Exercise",
+                title = "Replace exercise",
                 exercises = availableExercises,
                 onDismiss = { showReplaceDialogForExerciseId = null },
                 onExerciseSelected = { newExercise ->
@@ -893,10 +485,10 @@ private fun WorkoutTourOverlay(
         else -> null
     }
     val message = when (step) {
-        0 -> "Switch muscle group here."
+        0 -> "Switch workout type here."
         1 -> "Don't like this set? Refresh for a new one."
         2 -> "These track your performance and calories burned during the workout."
-        else -> "We've set up your first workout — hit Start Workout when you're ready."
+        else -> "We've set up your first workout. Press Start workout when you're ready."
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -921,7 +513,7 @@ private fun WorkoutTourOverlay(
                         width = with(density) { anchor.width.toDp() } + 12.dp,
                         height = with(density) { anchor.height.toDp() } + 12.dp
                     )
-                    .border(2.dp, Warm.colors.ink, MaterialTheme.shapes.medium)
+                    .border(3.dp, Warm.colors.sun, MaterialTheme.shapes.medium)
             )
         }
 
@@ -935,469 +527,338 @@ private fun WorkoutTourOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (anchor == null) Arrangement.Center else Arrangement.Top
         ) {
-            Card(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .widthIn(max = 320.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            DialogPanel(
+                modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 340.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = message,
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.Bold,
-                        color = Warm.colors.ink
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (step < 3) {
-                            TextButton(onClick = onSkip) { Text("Skip") }
-                        }
-                        Button(
-                            onClick = onNext,
-                            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink)
-                        ) {
-                            Text(if (step < 3) "Next" else "Got it")
-                        }
-                    }
+                Text(message, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (step < 3) SecondaryButton("Skip", onSkip, Modifier.weight(1f))
+                    PrimaryButton(if (step < 3) "Next" else "Got it", onNext, Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
-// --- Workout Summary Dialog ---
+private const val HOLD_TIME_STEP = 5.0
+
+private fun WorkoutViewModel.setActionsFor(exercise: ExerciseEntity) = object : SetActions {
+    override fun save(setId: Long, values: SetValues) =
+        with(values) { updateSetValues(setId, weight, reps, time, distance, incline) }
+
+    override fun setCompleted(setId: Long, completed: Boolean, values: SetValues) =
+        with(values) { toggleSetCompletion(setId, completed, weight, reps, time, distance, incline) }
+
+    override fun startTimer(setId: Long, seconds: Int) = startCountdown(setId, exercise.name, seconds)
+    override fun add() = addSetToExercise(exercise.id)
+    override fun remove(setId: Long) = removeSetFromExercise(setId, exercise.id)
+}
+
+/** The next set to do after a timer for [exerciseName]. A running timer's own set is skipped with [skipSets]. */
+private fun nextUp(exercises: List<ActiveExerciseState>, exerciseName: String, skipSets: Int = 0): NextUp? {
+    val index = exercises.indexOfFirst { it.exercise.name == exerciseName }
+    val same = exercises.getOrNull(index)
+    same?.sets?.filterNot { it.isCompleted }?.getOrNull(skipSets)?.let { set ->
+        return NextUp(exerciseName, "Set ${set.setNumber} · ${describeSet(same.exercise, set.valuesFor(same.exercise))}")
+    }
+    val next = (exercises.drop(index + 1) + exercises.take(index.coerceAtLeast(0))).find { state -> state.sets.any { !it.isCompleted } } ?: return null
+    return NextUp(next.exercise.name, describePlan(next.exercise, next.sets))
+}
 
 @Composable
-fun WorkoutSummaryDialog(
-    summary: com.example.workoutbuddy.viewmodel.WorkoutSummaryState,
-    onDismiss: () -> Unit,
-    onUpdateDuration: (Long) -> Unit
+private fun WorkoutTitle(
+    type: WorkoutType?,
+    canChange: Boolean,
+    onChangeType: () -> Unit,
+    onShuffle: () -> Unit,
+    clock: @Composable () -> Unit,
+    typeModifier: Modifier,
+    shuffleModifier: Modifier,
+    modifier: Modifier = Modifier
 ) {
-    var showEditDurationDialog by rememberSaveable { mutableStateOf(false) }
+    val content = Warm.colors.onHeader
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (type != null) {
+                Row(
+                    modifier = typeModifier
+                        .weight(1f, fill = false)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(enabled = canChange, onClickLabel = "Change workout type", onClick = onChangeType),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = type.label,
+                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                        style = if (type.label.length > 6) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                        color = content
+                    )
+                    if (canChange) Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Change category", tint = content)
+                }
+                if (canChange) {
+                    IconButton(onClick = onShuffle, modifier = shuffleModifier) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Shuffle workout", tint = content)
+                    }
+                }
+            }
+        }
+        clock()
+    }
+}
+
+/** Workout time. Tap it to pause or resume. */
+@Composable
+private fun WorkoutClock(seconds: Long, isStarted: Boolean, isPaused: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(PillShape)
+            .background(Warm.colors.headerChip)
+            .clickable(enabled = isStarted, onClick = onToggle)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isStarted) {
+            Icon(
+                imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                contentDescription = if (isPaused) "Resume workout" else "Pause workout",
+                modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                tint = Warm.colors.onHeader
+            )
+        }
+        Text(formatTime(seconds.toInt()), style = MaterialTheme.typography.titleLarge, color = Warm.colors.onHeader, maxLines = 1)
+    }
+}
+
+@Composable
+private fun WorkoutButtons(
+    isStarted: Boolean,
+    isPaused: Boolean,
+    onStart: () -> Unit,
+    onResume: () -> Unit,
+    onComplete: () -> Unit
+) {
+    val soundPlayer = LocalSoundPlayer.current
+    when {
+        !isStarted -> PrimaryButton("Start workout", { soundPlayer.play(AppSound.WHOOSH); onStart() }, Modifier.fillMaxWidth())
+        isPaused -> Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton("Complete", onComplete, Modifier.weight(1f).fillMaxHeight())
+            PrimaryButton("Continue workout", onResume, Modifier.weight(1.4f).fillMaxHeight())
+        }
+        else -> PrimaryButton("Complete workout", onComplete, Modifier.fillMaxWidth())
+    }
+}
+
+/** Shown once the user is back on the workout screen, so it never covers the set being logged. */
+@Composable
+private fun RecordBrokenDialog(record: RecordBrokenState, onDismiss: () -> Unit) {
+    val soundPlayer = LocalSoundPlayer.current
     val context = LocalContext.current
     val shareLayer = rememberGraphicsLayer()
     val shareScope = rememberCoroutineScope()
-    val entrance = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        entrance.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    val backdrop = Warm.colors.page
+    // Once the user shares, the share sheet covers the app, so don't close underneath it.
+    var heldForShare by rememberSaveable(record.exerciseName) { mutableStateOf(false) }
+    // Keyed on the exercise only: correcting the set's numbers must not replay the celebration.
+    LaunchedEffect(record.exerciseName) {
+        soundPlayer.play(AppSound.CHIME)
+        Haptics.celebrate(context)
+        // Closes by itself so it never holds up a workout.
+        kotlinx.coroutines.delay(3000)
+        if (!heldForShare) onDismiss()
     }
-
     Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .scale(0.85f + 0.15f * entrance.value)
-                .alpha(entrance.value)
-                .drawWithContent {
-                    shareLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(shareLayer)
-                },
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Trophy/Celebration Header
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(Warm.colors.tint),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = Warm.colors.record,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Workout Completed!",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Warm.colors.ink
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Stats Cards Layout
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val animatedCalories by animateIntAsState(
-                        targetValue = summary.totalCalories.toInt(),
-                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-                        label = "caloriesCountUp"
-                    )
-                    val animatedSteps by animateIntAsState(
-                        targetValue = summary.totalSteps,
-                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-                        label = "stepsCountUp"
-                    )
-                    val animatedPrCount by animateIntAsState(
-                        targetValue = summary.prCount,
-                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-                        label = "prCountUp"
-                    )
-                    val animatedVolume by animateIntAsState(
-                        targetValue = summary.totalVolumeKg.toInt(),
-                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-                        label = "volumeCountUp"
-                    )
-                    // Records Broken is the emotional payoff — when any were broken it
-                    // gets a full-width hero row above everything else.
-                    if (summary.prCount > 0) {
-                        HeroRecordBox(
-                            count = animatedPrCount,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Calories card
-                        StatBox(
-                            value = "$animatedCalories",
-                            label = "kcal",
-                            subtext = "Burned",
-                            modifier = Modifier.weight(1f)
-                        )
-                        // Steps card (hidden when no steps were recorded)
-                        if (summary.totalSteps > 0) {
-                            StatBox(
-                                value = "$animatedSteps",
-                                label = "steps",
-                                subtext = "Moved",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    // Volume card, hidden when nothing weighted was lifted
-                    if (summary.totalVolumeKg > 0) {
-                        StatBox(
-                            value = "$animatedVolume",
-                            label = "kg",
-                            subtext = "Lifted",
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    // Strength & Stamina Gained deltas
-                    if (summary.strengthScoreDelta > 0.001 && summary.staminaScoreDelta > 0.001) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StatBox(
-                                value = "+${String.format("%.1f", summary.strengthScoreDelta)}",
-                                label = "Strength",
-                                subtext = "Gained",
-                                modifier = Modifier.weight(1f),
-                                highlight = true,
-                                highlightColor = Warm.colors.mark,
-                                highlightBg = Warm.colors.tint,
-                                highlightBorder = Warm.colors.mark
-                            )
-                            StatBox(
-                                value = "+${String.format("%.1f", summary.staminaScoreDelta)}",
-                                label = "Stamina",
-                                subtext = "Gained",
-                                modifier = Modifier.weight(1f),
-                                highlight = true,
-                                highlightColor = Warm.colors.mark,
-                                highlightBg = Warm.colors.tint,
-                                highlightBorder = Warm.colors.mark
-                            )
-                        }
-                    } else if (summary.strengthScoreDelta > 0.001) {
-                        StatBox(
-                            value = "+${String.format("%.1f", summary.strengthScoreDelta)}",
-                            label = "Strength",
-                            subtext = "Gained",
-                            modifier = Modifier.fillMaxWidth(),
-                            highlight = true,
-                            highlightColor = Warm.colors.mark,
-                            highlightBg = Warm.colors.tint,
-                            highlightBorder = Warm.colors.mark
-                        )
-                    } else if (summary.staminaScoreDelta > 0.001) {
-                        StatBox(
-                            value = "+${String.format("%.1f", summary.staminaScoreDelta)}",
-                            label = "Stamina",
-                            subtext = "Gained",
-                            modifier = Modifier.fillMaxWidth(),
-                            highlight = true,
-                            highlightColor = Warm.colors.mark,
-                            highlightBg = Warm.colors.tint,
-                            highlightBorder = Warm.colors.mark
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Duration Text (Clickable to Edit)
-                Row(
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .clickable { showEditDurationDialog = true }
-                        .background(Warm.colors.tint)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit duration",
-                        tint = Warm.colors.ink,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Total Duration: ${formatDuration(summary.durationInSeconds)}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Warm.colors.ink
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            shareScope.launch {
-                                val stats = buildList {
-                                    add("${summary.totalCalories.toInt()} kcal burned")
-                                    if (summary.totalVolumeKg > 0) add("${summary.totalVolumeKg.toInt()} kg lifted")
-                                    if (summary.prCount > 0) add("${summary.prCount} record${if (summary.prCount > 1) "s" else ""} broken 🏆")
-                                }
-                                shareAchievementScreenshot(
-                                    context,
-                                    shareLayer,
-                                    "Just crushed a workout on WorkoutBuddy: ${stats.joinToString(", ")}! 💪"
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        border = BorderStroke(1.5.dp, Warm.colors.ink),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            tint = Warm.colors.ink,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            "Share",
-                            color = Warm.colors.ink,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    Button(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text(
-                            "Done",
-                            color = Warm.colors.onInk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (showEditDurationDialog) {
-        var editedSeconds by rememberSaveable { mutableStateOf(summary.durationInSeconds.toInt()) }
-        Dialog(onDismissRequest = { showEditDurationDialog = false }) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Edit Workout Duration",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Warm.colors.ink,
-                        modifier = Modifier.padding(bottom = 16.dp)
-                    )
-
-                    TimeCalculatorTextField(
-                        initialSeconds = editedSeconds,
-                        onSecondsChanged = { editedSeconds = it },
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TextButton(
-                            onClick = { showEditDurationDialog = false },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Cancel", color = Warm.colors.muted)
-                        }
-                        Button(
-                            onClick = {
-                                onUpdateDuration(editedSeconds.toLong())
-                                showEditDurationDialog = false
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text("Save", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun StatBox(
-    value: String,
-    label: String,
-    subtext: String,
-    modifier: Modifier = Modifier,
-    highlight: Boolean = false,
-    highlightColor: Color? = null,
-    highlightBg: Color? = null,
-    highlightBorder: Color? = null
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = highlightBg ?: (if (highlight) Warm.colors.tint else Warm.colors.page)
-        ),
-        border = BorderStroke(1.dp, highlightBorder ?: (if (highlight) Warm.colors.ink.copy(alpha = 0.5f) else Warm.colors.track))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+        DialogPanel(
+            modifier = Modifier.drawWithContent {
+                shareLayer.record { this@drawWithContent.drawContent() }
+                drawLayer(shareLayer)
+            },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = highlightColor ?: (if (highlight) Warm.colors.record else Warm.colors.ink)
-            )
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = highlightColor ?: (if (highlight) Warm.colors.ink else Warm.colors.muted)
-            )
-            Text(
-                text = subtext,
-                fontSize = 11.sp,
-                color = Warm.colors.muted
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroRecordBox(
-    count: Int,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Warm.colors.tint),
-        border = BorderStroke(1.5.dp, Warm.colors.record.copy(alpha = 0.6f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.EmojiEvents,
-                contentDescription = null,
-                tint = Warm.colors.record,
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = "$count",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = Warm.colors.record
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = if (count == 1) "Record" else "Records",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Warm.colors.record
+            Text("Record broken!", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text(record.exerciseName, style = MaterialTheme.typography.bodyLarge, color = Warm.colors.muted, textAlign = TextAlign.Center)
+            Row(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+                RecordValue("Previous", record.oldRecord, Warm.colors.ink, Modifier.weight(1f))
+                RecordValue("New best", record.newRecord, Warm.colors.record, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    text = "Share",
+                    onClick = {
+                        heldForShare = true
+                        shareScope.launch {
+                            shareAchievementScreenshot(
+                                context,
+                                shareLayer,
+                                "New record on ${record.exerciseName}: ${record.newRecord} (up from ${record.oldRecord})! 🏆",
+                                backdrop
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = "Broken",
-                    fontSize = 12.sp,
-                    color = Warm.colors.muted
-                )
+                PrimaryButton("Keep going", onDismiss, Modifier.weight(1.2f))
             }
         }
     }
 }
 
-private fun formatDuration(seconds: Long): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m, s)
-    } else {
-        String.format("%d:%02d", m, s)
+@Composable
+private fun RecordValue(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+        Text(value, style = MaterialTheme.typography.titleLarge, color = color, textAlign = TextAlign.Center)
+    }
+}
+
+// --- Workout summary ---
+
+@Composable
+private fun WorkoutSummaryScreen(summary: WorkoutSummaryState, onDismiss: () -> Unit, onUpdateDuration: (Long) -> Unit) {
+    var showEditDuration by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val shareLayer = rememberGraphicsLayer()
+    val shareScope = rememberCoroutineScope()
+    val backdrop = Warm.colors.page
+
+    FullScreenDialog(onDismissRequest = onDismiss, onHeader = true) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .drawWithContent {
+                        shareLayer.record {
+                            drawRect(backdrop)
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(shareLayer)
+                    }
+            ) {
+                HillsHeader {
+                    Text("All done", style = MaterialTheme.typography.headlineLarge)
+                    WorkoutType.from(summary.category)?.let { Text("${it.label} workout", style = MaterialTheme.typography.bodyLarge) }
+                }
+                Column(
+                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SummaryStats(summary, onEditDuration = { showEditDuration = true })
+                    if (summary.records.isNotEmpty()) {
+                        val count = summary.records.size
+                        RecordBand(if (count == 1) "1 record broken" else "$count records broken")
+                        summary.records.forEach { (name, result) ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                Text(result, style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SecondaryButton(
+                    text = "Share",
+                    onClick = {
+                        shareScope.launch {
+                            val stats = buildList {
+                                add("${summary.totalCalories.toInt()} kcal burned")
+                                if (summary.totalVolumeKg > 0) add("${summary.totalVolumeKg.toInt()} kg lifted")
+                                if (summary.records.isNotEmpty()) add("${summary.records.size} record${if (summary.records.size > 1) "s" else ""} broken 🏆")
+                            }
+                            shareAchievementScreenshot(
+                                context,
+                                shareLayer,
+                                "Just crushed a workout on WorkoutBuddy: ${stats.joinToString(", ")}! 💪",
+                                backdrop
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                PrimaryButton("Done", onDismiss, Modifier.weight(1.2f))
+            }
+        }
+    }
+
+    if (showEditDuration) {
+        EditDurationDialog(
+            seconds = summary.durationInSeconds.toInt(),
+            onSave = { onUpdateDuration(it.toLong()); showEditDuration = false },
+            onDismiss = { showEditDuration = false }
+        )
+    }
+}
+
+@Composable
+private fun SummaryStats(summary: WorkoutSummaryState, onEditDuration: () -> Unit) {
+    // Counts up once when the screen opens.
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
+    fun counted(value: Double) = String.format("%,d", (value * progress.value).roundToInt())
+
+    val stats = buildList {
+        if (summary.totalVolumeKg > 0) add("${counted(summary.totalVolumeKg)} kg" to "lifted")
+        add("${counted(summary.totalCalories)} kcal" to "burned")
+        if (summary.totalSteps > 0) add(counted(summary.totalSteps.toDouble()) to "steps")
+        if (summary.strengthScoreDelta > 0.001) add("+${String.format("%.1f", summary.strengthScoreDelta)}" to "strength")
+        if (summary.staminaScoreDelta > 0.001) add("+${String.format("%.1f", summary.staminaScoreDelta)}" to "stamina")
+    }
+    val cells: List<@Composable (Modifier) -> Unit> =
+        listOf<@Composable (Modifier) -> Unit>({ StatCard(formatTime(summary.durationInSeconds.toInt()), "duration", it, onEditDuration) }) +
+            stats.map { (value, label) -> { modifier -> StatCard(value, label, modifier) } }
+    cells.chunked(2).forEach { row ->
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { cell -> cell(Modifier.weight(1f).fillMaxHeight()) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun StatCard(value: String, label: String, modifier: Modifier, onEdit: (() -> Unit)? = null) {
+    WarmCard(modifier, onClick = onEdit) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            if (onEdit != null) Icon(Icons.Default.Edit, contentDescription = "Edit duration", Modifier.size(18.dp), tint = Warm.colors.muted)
+        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+    }
+}
+
+@Composable
+private fun EditDurationDialog(seconds: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    var edited by rememberSaveable { mutableStateOf(seconds) }
+    var showPad by rememberSaveable { mutableStateOf(false) }
+    Dialog(onDismissRequest = onDismiss) {
+        DialogPanel {
+            Text("Edit duration", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(16.dp))
+            NumberStepper(
+                field = SetField.TIME,
+                value = edited.toDouble(),
+                onStep = { edited = stepValue(SetField.TIME, edited.toDouble(), it * 60.0).toInt() },
+                onStepsDone = {},
+                onEdit = { showPad = true }
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
+                PrimaryButton("Save", { onSave(edited) }, Modifier.weight(1f))
+            }
+        }
+    }
+    if (showPad) {
+        NumberPadSheet(
+            field = SetField.TIME,
+            value = edited.toDouble(),
+            onDone = { edited = it.toInt(); showPad = false },
+            onDismiss = { showPad = false }
+        )
     }
 }

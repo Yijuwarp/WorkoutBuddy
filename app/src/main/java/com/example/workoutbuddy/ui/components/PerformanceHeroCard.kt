@@ -25,7 +25,7 @@ fun performanceCallout(score: Int): String = when {
 
 /**
  * Performance score ring with calories and sets beside it, drawn on the workout header.
- * [score] is null until the first set is completed.
+ * [score] is null until the first set is completed. [stacked] puts the numbers under the ring.
  */
 @Composable
 fun PerformanceSummary(
@@ -33,9 +33,16 @@ fun PerformanceSummary(
     burnedCalories: Double,
     completedSets: Int,
     totalSets: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stacked: Boolean = false
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    if (stacked) {
+        Column(modifier) {
+            PerformanceScoreRing(score, Modifier.size(128.dp))
+            Spacer(Modifier.height(12.dp))
+            Text("${burnedCalories.toInt()} kcal · $completedSets/$totalSets sets", style = MaterialTheme.typography.titleSmall)
+        }
+    } else Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         PerformanceScoreRing(score, Modifier.size(128.dp))
         Spacer(Modifier.width(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
