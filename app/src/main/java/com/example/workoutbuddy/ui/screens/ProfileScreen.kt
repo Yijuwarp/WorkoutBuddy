@@ -29,10 +29,13 @@ import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.Appearance
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.formatNumber
+import com.example.workoutbuddy.steps.HealthConnectStatus
+import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.ui.components.ChoiceChip
 import com.example.workoutbuddy.ui.components.DialogPanel
 import com.example.workoutbuddy.ui.components.DifficultySlider
+import com.example.workoutbuddy.ui.components.MenuRow
 import com.example.workoutbuddy.ui.components.MenuSheet
 import com.example.workoutbuddy.ui.components.PrimaryButton
 import com.example.workoutbuddy.ui.components.RankBadge
@@ -66,6 +69,9 @@ fun ProfileScreen(
     var showManageExercises by rememberSaveable { mutableStateOf(false) }
     var showPermissionsScreen by rememberSaveable { mutableStateOf(false) }
     var showPersonalDetails by rememberSaveable { mutableStateOf(false) }
+    var showSteps by rememberSaveable { mutableStateOf(false) }
+    val steps by viewModel.steps.state.collectAsState()
+    val setUpSteps = rememberStepsSetup(viewModel)
 
     // Which profile version the inputs were last filled from. Saved with the inputs, so that
     // rotating the screen doesn't overwrite edits the user hasn't saved yet.
@@ -86,6 +92,7 @@ fun ProfileScreen(
 
     if (showPermissionsScreen) {
         PermissionsScreen(
+            viewModel = viewModel,
             onBack = { showPermissionsScreen = false },
             modifier = modifier
         )
@@ -220,6 +227,18 @@ fun ProfileScreen(
                         onValueChange = { viewModel.setRestTimerEnabled(it) }
                     )
                 )
+                steps?.takeIf { it.status != StepsStatus.UNSUPPORTED }?.let {
+                    val isOn = it.status == StepsStatus.ON || it.status == StepsStatus.PAUSED
+                    SettingRow(
+                        "Count steps",
+                        value = when (it.status) {
+                            StepsStatus.ON -> "On"
+                            StepsStatus.PAUSED -> "Paused"
+                            else -> "Off"
+                        },
+                        onClick = { if (isOn) showSteps = true else setUpSteps() }
+                    )
+                }
                 SettingRow(
                     "Equipment",
                     value = "${Equipment.parseCsv(p.equipmentOwned).size} of ${Equipment.entries.size}",
@@ -243,6 +262,19 @@ fun ProfileScreen(
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = Warm.colors.ink)
+        }
+    }
+
+    if (showSteps) {
+        MenuSheet("Count steps", onDismiss = { showSteps = false }) {
+            if (steps?.status == StepsStatus.PAUSED) MenuRow("Allow steps again", { showSteps = false; setUpSteps() })
+            when (steps?.healthConnect) {
+                HealthConnectStatus.NOT_INSTALLED -> MenuRow("Get Health Connect to include a watch", { openHealthConnectStore(context) })
+                HealthConnectStatus.OUTDATED -> MenuRow("Update Health Connect", { openHealthConnectStore(context) })
+                else -> {}
+            }
+            MenuRow("Turn off and keep past steps", { viewModel.turnStepsOff(); showSteps = false })
+            MenuRow("Turn off and delete past steps", { viewModel.turnStepsOff(deleteDays = true); showSteps = false }, color = Warm.colors.bad)
         }
     }
 

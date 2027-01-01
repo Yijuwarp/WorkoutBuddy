@@ -133,4 +133,8 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
   ksp(libs.androidx.room.compiler)
+
+  // Steps
+  implementation(libs.androidx.health.connect)
+  implementation(libs.play.services.fitness)
 }

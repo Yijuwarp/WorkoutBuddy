@@ -14,9 +14,13 @@ kotlin = "2.3.20"
 nav3Core = "1.0.1"
 lifecycleViewmodelNav3 = "2.10.0"
 room = "2.6.1"
+healthConnect = "1.1.0"
+playServicesFitness = "21.2.0"
 ksp = "2.3.9"
 
 [libraries]
+androidx-health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+play-services-fitness = { module = "com.google.android.gms:play-services-fitness", version.ref = "playServicesFitness" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "androidxComposeBom" }

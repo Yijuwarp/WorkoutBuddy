@@ -18,9 +18,13 @@ enum class SetField(val label: String, val unit: String, val steps: List<Double>
     TIME("Time", "time", listOf(5.0, 15.0, 60.0), 15.0, 35999.0)
 }
 
+/** Whether the user wants steps counted. */
+enum class StepsChoice { NOT_ASKED, ON, OFF }
+
 /**
- * Display preferences. Kept out of the database because the appearance is needed before the
- * first frame is drawn, and the database can't be read on the main thread.
+ * Display preferences and whether steps are counted. Kept out of the database because the
+ * appearance is needed before the first frame is drawn, and the database can't be read on the main
+ * thread.
  */
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
@@ -44,9 +48,43 @@ class AppSettings(context: Context) {
     fun setStep(exerciseId: Int, field: SetField, step: Double) =
         prefs.edit { putFloat(stepKey(exerciseId, field), step.toFloat()) }
 
+    var stepsChoice: StepsChoice
+        get() = StepsChoice.entries.find { it.name == prefs.getString(KEY_STEPS, null) } ?: StepsChoice.NOT_ASKED
+        set(value) = prefs.edit { putString(KEY_STEPS, value.name) }
+
+    /** The day step counting was last turned on, as days since 1970. Goals count from here. */
+    var stepsSince: Long
+        get() = prefs.getLong(KEY_STEPS_SINCE, 0L)
+        set(value) = prefs.edit { putLong(KEY_STEPS_SINCE, value) }
+
+    /** The day steps were last read. */
+    var stepsReadDay: Long
+        get() = prefs.getLong(KEY_STEPS_READ, 0L)
+        set(value) = prefs.edit { putLong(KEY_STEPS_READ, value) }
+
+    /** Live step counting needs a permission of its own. It is asked for once, at the first timed walk. */
+    var wasAskedForLiveSteps: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_STEPS_ASKED, false)
+        set(value) = prefs.edit { putBoolean(KEY_LIVE_STEPS_ASKED, value) }
+
+    /** The walk being timed, written and read by WalkTracker. */
+    var savedWalk: String?
+        get() = prefs.getString(KEY_WALK, null)
+        set(value) = prefs.edit { putString(KEY_WALK, value) }
+
+    /** How often in a row a step permission was refused. Android stops asking after two. */
+    fun stepRefusals(permission: String): Int = prefs.getInt("steps_refused_$permission", 0)
+
+    fun setStepRefusals(permission: String, count: Int) = prefs.edit { putInt("steps_refused_$permission", count) }
+
     private fun stepKey(exerciseId: Int, field: SetField) = "step_${exerciseId}_${field.name}"
 
     private companion object {
         const val KEY_APPEARANCE = "appearance"
+        const val KEY_STEPS = "steps"
+        const val KEY_STEPS_SINCE = "steps_since"
+        const val KEY_STEPS_READ = "steps_read"
+        const val KEY_LIVE_STEPS_ASKED = "live_steps_asked"
+        const val KEY_WALK = "walk"
     }
 }

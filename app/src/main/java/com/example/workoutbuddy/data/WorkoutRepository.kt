@@ -269,6 +269,19 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
     suspend fun savePlanMainLift(lift: PlanMainLiftEntity) = withContext(Dispatchers.IO) { workoutDao.upsertPlanMainLifts(listOf(lift)) }
 
+    // --- Steps ---
+
+    suspend fun getStepDaysSince(day: Long): List<StepDayEntity> = withContext(Dispatchers.IO) { workoutDao.getStepDaysSince(day) }
+
+    suspend fun saveStepDays(days: List<StepDayEntity>) = withContext(Dispatchers.IO) { workoutDao.upsertStepDays(days) }
+
+    suspend fun deleteStepDays() = withContext(Dispatchers.IO) { workoutDao.deleteStepDays() }
+
+    suspend fun getTimedWalks(since: Long): List<WorkoutSetEntity> = withContext(Dispatchers.IO) { workoutDao.getTimedWalks(since) }
+
+    /** When workouts with cardio or a hold were finished. */
+    suspend fun getEnduranceWorkoutDates(since: Long): List<Long> = withContext(Dispatchers.IO) { workoutDao.getEnduranceWorkoutDates(since) }
+
     suspend fun getLoggedExerciseIds(): List<Int> = withContext(Dispatchers.IO) {
         workoutDao.getLoggedExerciseIds()
     }

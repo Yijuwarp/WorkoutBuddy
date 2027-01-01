@@ -228,4 +228,27 @@ class MigrationTest {
             assertEquals(0, it.getInt(0))
         }
     }
+
+    @Test
+    fun migrate23To24_addsEmptyStepDays() {
+        helper.createDatabase(TEST_DB, 23).close()
+        val db = helper.runMigrationsAndValidate(TEST_DB, 24, true, WorkoutDatabase.MIGRATION_23_24)
+        db.query("SELECT COUNT(*) FROM step_days").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(0, it.getInt(0))
+        }
+    }
+
+    @Test
+    fun migrate24To25_keepsStepDays() {
+        helper.createDatabase(TEST_DB, 24).apply {
+            execSQL("INSERT INTO step_days (day, counted, correction, goal, isOwnGoal, staminaGiven) VALUES (20000, 5000, 500, 6000, 0, 0.0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 25, true, WorkoutDatabase.MIGRATION_24_25)
+        db.query("SELECT counted, correction, fromWalks FROM step_days").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf(5000, 500, 0), (0..2).map(it::getInt))
+        }
+    }
 }

@@ -32,5 +32,9 @@ data class WorkoutSetEntity(
     val recommendedWeight: Double? = null,
     val recommendedReps: Int? = null,
     val recommendedTime: Int? = null,
-    val recommendedDistance: Double? = null
+    val recommendedDistance: Double? = null,
+    // Only for a walk or run done with the timer
+    val steps: Int? = null,
+    val walkStartedAt: Long? = null, // epoch ms
+    val walkEndedAt: Long? = null
 )

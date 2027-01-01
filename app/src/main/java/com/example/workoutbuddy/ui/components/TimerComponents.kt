@@ -40,7 +40,7 @@ import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 /** The exercise that comes after a timer, with [detail] such as "Set 2 · 80 kg × 8 reps". */
 data class NextUp(val name: String, val detail: String)
 
-/** Timer for an exercise done for a time, such as a plank or a run. Tapping the ring pauses it. */
+/** Timer for an exercise done for a time, such as a plank or a run. Tapping the ring pauses it. [numbers] go under the ring. */
 @Composable
 fun CountdownTimerScreen(
     exerciseName: String,
@@ -51,7 +51,8 @@ fun CountdownTimerScreen(
     onTapTimer: () -> Unit,
     onDone: () -> Unit,
     onCancel: () -> Unit,
-    onMinimize: () -> Unit
+    onMinimize: () -> Unit,
+    numbers: @Composable () -> Unit = {}
 ) {
     val soundPlayer = LocalSoundPlayer.current
     TimerScreen(
@@ -63,6 +64,7 @@ fun CountdownTimerScreen(
         onTapRing = onTapTimer,
         onMinimize = onMinimize
     ) {
+        numbers()
         NextUpText("After this", next)
         Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
         TimerButtons(

@@ -90,6 +90,8 @@ fun WorkoutScreen(
     val countdownTotal by viewModel.countdownDuration.collectAsState()
     val isCountdownActive by viewModel.isCountdownActive.collectAsState()
     val isCountdownPaused by viewModel.isCountdownPaused.collectAsState()
+    val walk by viewModel.walks.walk.collectAsState()
+    val startTimer = rememberStartTimer(viewModel)
     val allExercises by viewModel.allExercises.collectAsState()
     val exercisePreferences by viewModel.exercisePreferences.collectAsState()
 
@@ -138,6 +140,9 @@ fun WorkoutScreen(
         val bannerModifier = Modifier.padding(bottom = 10.dp)
         countdownExercise?.takeIf { isCountdownActive && !showCountdownModal }?.let {
             TimerBanner(it, countdownRemaining, "Done", { viewModel.completeCountdownEarly() }, { showCountdownModal = true }, bannerModifier)
+        }
+        walk?.takeIf { it.isDone && !it.isCheckOpen }?.let {
+            TimerBanner("${it.exerciseName} not logged", it.seconds ?: 0, "Check", { viewModel.walks.openCheck(true) }, { viewModel.walks.openCheck(true) }, bannerModifier)
         }
         cooldownExercise?.takeIf { !showRestModal }?.let {
             TimerBanner("Rest · $it", cooldownRemaining, "Skip", { viewModel.skipCooldown() }, { showRestModal = true }, bannerModifier)
@@ -287,7 +292,7 @@ fun WorkoutScreen(
                 exerciseState = exerciseState,
                 isWorkoutStarted = isStarted,
                 isPlanned = planKind != null,
-                actions = remember(viewModel, exercise) { viewModel.setActionsFor(exercise) },
+                actions = remember(viewModel, exercise) { viewModel.setActionsFor(exercise, startTimer) },
                 restSeconds = remember(restTimes, exercise) { viewModel.restSecondsFor(exercise) }
                     .takeIf { userProfileForEquipment?.restTimerEnabled != false },
                 onAdjustRest = { viewModel.adjustRestTime(exercise, it) },
@@ -349,9 +354,12 @@ fun WorkoutScreen(
                 onTapTimer = { viewModel.toggleCountdownPause() },
                 onDone = { viewModel.completeCountdownEarly() },
                 onCancel = { viewModel.cancelCountdown() },
-                onMinimize = { showCountdownModal = false }
+                onMinimize = { showCountdownModal = false },
+                numbers = { WalkNumbers(walk) }
             )
         }
+
+        walk?.takeIf { it.isDone && it.isCheckOpen }?.let { CheckWalkScreen(it, viewModel.walks, onLog = viewModel::logWalk) }
 
         // Celebratory Record Broken Dialog — deferred until the user closes the exercise
         // screen and returns to the main workout screen, rather than popping up over it.
@@ -524,14 +532,14 @@ private fun WorkoutTourOverlay(
 
 private const val HOLD_TIME_STEP = 5.0
 
-private fun WorkoutViewModel.setActionsFor(exercise: ExerciseEntity) = object : SetActions {
+private fun WorkoutViewModel.setActionsFor(exercise: ExerciseEntity, onStartTimer: (ExerciseEntity, Long, Int) -> Unit) = object : SetActions {
     override fun save(setId: Long, values: SetValues) =
         with(values) { updateSetValues(setId, weight, reps, time, distance, incline) }
 
     override fun setCompleted(setId: Long, completed: Boolean, values: SetValues) =
         with(values) { toggleSetCompletion(setId, completed, weight, reps, time, distance, incline) }
 
-    override fun startTimer(setId: Long, seconds: Int) = startCountdown(setId, exercise.name, seconds)
+    override fun startTimer(setId: Long, seconds: Int) = onStartTimer(exercise, setId, seconds)
     override fun add() = addSetToExercise(exercise.id)
     override fun remove(setId: Long) = removeSetFromExercise(setId, exercise.id)
 }
