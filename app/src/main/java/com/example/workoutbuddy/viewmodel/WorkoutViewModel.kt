@@ -20,6 +20,11 @@ import com.example.workoutbuddy.data.SetValues
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.*
 import com.example.workoutbuddy.data.defaultRestSeconds
+import com.example.workoutbuddy.data.StepsChoice
+import com.example.workoutbuddy.steps.StepAwards
+import com.example.workoutbuddy.steps.StepManager
+import com.example.workoutbuddy.steps.StepSources
+import com.example.workoutbuddy.steps.stepSources
 import com.example.workoutbuddy.plan.MuscleFatigue
 import com.example.workoutbuddy.plan.PlanManager
 import com.example.workoutbuddy.plan.PlanExercises
@@ -76,7 +81,8 @@ private fun cardioWorkoutSizing(lengthMinutes: Int): Pair<Int, Int> = WorkoutPro
 fun isTimeOnlyCardio(name: String, category: String? = null): Boolean = WorkoutPerformanceCalculator.isTimeOnlyCardio(name, category)
 class WorkoutViewModel(
     application: Application,
-    private val repository: WorkoutRepository
+    private val repository: WorkoutRepository,
+    stepSources: StepSources = stepSources(application)
 ) : AndroidViewModel(application) {
 
     val soundPlayer = SoundPlayer(application)
@@ -97,6 +103,9 @@ class WorkoutViewModel(
     val moreAfterWorkoutId = MutableStateFlow<Long?>(null)
 
     val settings = (application as? WorkoutApplication)?.settings ?: AppSettings(application)
+
+    /** The user's daily steps. They raise stamina, and nothing else. */
+    val steps = StepManager(repository, settings, stepSources)
 
     val isExerciseScreenOpen = MutableStateFlow(false)
 
@@ -284,7 +293,7 @@ class WorkoutViewModel(
         }
         viewModelScope.launch {
             repository.seedDatabaseIfEmpty()
-            evaluateScoreDecay()
+            updateScores()
             loadOrGenerateActiveWorkout()
         }
         viewModelScope.launch { repository.observePlanData().conflate().collect { updatePlanState() } }
@@ -408,17 +417,25 @@ class WorkoutViewModel(
         loadExerciseStatesForWorkout(newDraft.id)
     }
 
-    // Applies any score decay due since it was last checked. An unstarted draft was planned around
-    // the old scores, so its targets are recalculated too (keeping the same exercises).
-    private suspend fun evaluateScoreDecay() {
-        val profile = repository.getUserProfile() ?: return
-        val updated = WorkoutProgressionHelper.applyScoreDecay(profile, System.currentTimeMillis())
-        if (updated == profile) return
-        repository.saveUserProfile(updated)
-        if (updated.strengthScore == profile.strengthScore && updated.staminaScore == profile.staminaScore) return
+    private val scoreUpdates = Mutex()
 
-        val draft = repository.getActiveWorkoutDraft() ?: return
-        if (draft.isStarted) return
+    // Applies what daily steps earned and any score decay due since it was last checked. Steps come
+    // first: a day that reached the goal holds the decay back, also if the app wasn't opened then.
+    // An unstarted draft was planned around the old scores, so its targets are recalculated too
+    // (keeping the same exercises).
+    private suspend fun updateScores() = scoreUpdates.withLock {
+        steps.refresh()
+        val profile = repository.getUserProfile() ?: return@withLock
+        val now = System.currentTimeMillis()
+        // During a workout the goal waits, or it would count as part of what the workout earned.
+        val awards = if (repository.getActiveWorkoutDraft()?.isStarted == true) StepAwards(profile, emptyList()) else steps.awards(profile, now)
+        val updated = WorkoutProgressionHelper.applyScoreDecay(awards.profile, now)
+        if (updated != profile) repository.saveUserProfile(updated)
+        steps.markAwarded(awards.days, now)
+        if (updated.strengthScore == profile.strengthScore && updated.staminaScore == profile.staminaScore) return@withLock
+
+        val draft = repository.getActiveWorkoutDraft() ?: return@withLock
+        if (draft.isStarted) return@withLock
         val updatedDraft = draft.copy(
             startingStrengthScore = updated.strengthScore,
             startingStaminaScore = updated.staminaScore
@@ -428,6 +445,31 @@ class WorkoutViewModel(
         if (activeWorkout.value?.id == draft.id) {
             activeWorkout.value = updatedDraft
             loadExerciseStatesForWorkout(draft.id)
+        }
+    }
+
+    // --- Steps ---
+
+    /** Reads the latest steps. */
+    fun refreshSteps() {
+        viewModelScope.launch { updateScores() }
+    }
+
+    fun turnStepsOn() {
+        viewModelScope.launch {
+            steps.turnOn()
+            updateScores()
+        }
+    }
+
+    fun turnStepsOff(deleteDays: Boolean = false) {
+        viewModelScope.launch { steps.turnOff(deleteDays) }
+    }
+
+    fun correctSteps(day: Long, change: Int) {
+        viewModelScope.launch {
+            steps.correct(day, change)
+            updateScores()
         }
     }
 
@@ -1813,7 +1855,11 @@ class WorkoutViewModel(
             )
             repository.saveUserProfile(profile)
 
+            // Steps were offered during onboarding, so someone who passed them by isn't asked again.
+            if (settings.stepsChoice == StepsChoice.NOT_ASKED) settings.stepsChoice = StepsChoice.OFF
+
             if (plan != null) makePlan(plan)
+            updateScores()
         }
     }
 
@@ -2132,7 +2178,7 @@ class WorkoutViewModel(
         cancelNotification(isRest = true)
         cancelNotification(isRest = false)
 
-        viewModelScope.launch { evaluateScoreDecay() }
+        viewModelScope.launch { updateScores() }
 
         // Catch up workout duration
         if (isWorkoutStarted.value && !isTimerPaused.value) {

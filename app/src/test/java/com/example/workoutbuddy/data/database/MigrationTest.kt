@@ -228,4 +228,14 @@ class MigrationTest {
             assertEquals(0, it.getInt(0))
         }
     }
+
+    @Test
+    fun migrate23To24_addsEmptyStepDays() {
+        helper.createDatabase(TEST_DB, 23).close()
+        val db = helper.runMigrationsAndValidate(TEST_DB, 24, true, WorkoutDatabase.MIGRATION_23_24)
+        db.query("SELECT COUNT(*) FROM step_days").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(0, it.getInt(0))
+        }
+    }
 }

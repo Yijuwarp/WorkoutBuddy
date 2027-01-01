@@ -233,6 +233,20 @@ interface WorkoutDao {
         return planId
     }
 
+    // Step Queries
+    @Query("SELECT * FROM step_days WHERE day >= :day ORDER BY day ASC")
+    fun getStepDaysSince(day: Long): List<StepDayEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun upsertStepDays(days: List<StepDayEntity>)
+
+    @Query("DELETE FROM step_days")
+    fun deleteStepDays()
+
+    // Finished workouts with cardio or a hold
+    @Query("SELECT DISTINCT w.date FROM workouts w INNER JOIN workout_sets s ON s.workoutId = w.id INNER JOIN exercises e ON e.id = s.exerciseId WHERE w.isCompleted = 1 AND s.isCompleted = 1 AND e.type IN ('CARDIO', 'HOLD') AND w.date >= :since")
+    fun getEnduranceWorkoutDates(since: Long): List<Long>
+
     // Distinct exercises the user has logged at least one completed set for, used by the Body
     // tab's Results list to only show exercises that "have been done."
     @Query("SELECT DISTINCT s.exerciseId FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.isCompleted = 1")
