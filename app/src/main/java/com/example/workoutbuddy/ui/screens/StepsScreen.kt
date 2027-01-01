@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -133,7 +135,7 @@ private fun NoticeCard(title: String, text: String, action: String, onAction: ()
 private fun SmallCard(today: StepDayEntity, onOpen: () -> Unit) {
     WarmCard(onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ProgressRing(today.fraction, Warm.colors.good, Warm.colors.track, Modifier.size(68.dp), stroke = 8.dp) {
+            ProgressRing(today.fraction, Warm.colors.good, Warm.colors.track, Modifier.size(68.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)), stroke = 8.dp) {
                 Text("${(today.fraction * 100).toInt().coerceAtMost(100)}%", style = MaterialTheme.typography.titleSmall, maxLines = 1)
             }
             Column(Modifier.weight(1f)) {
@@ -178,7 +180,6 @@ private fun WeekBars(days: List<StepDayEntity>, barHeight: Dp, onDay: ((StepDayE
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(MaterialTheme.shapes.small)
                     .then(if (onDay == null) Modifier else Modifier.clickable { onDay(day) })
                     .clearAndSetSemantics {
                         contentDescription = description
@@ -205,7 +206,7 @@ private fun WeekBars(days: List<StepDayEntity>, barHeight: Dp, onDay: ((StepDayE
                 }
                 Text(
                     if (isToday) "Today" else dayName(day.day, "EEE"),
-                    Modifier.padding(top = 4.dp),
+                    Modifier.padding(top = 4.dp).wrapContentWidth(unbounded = true), // large text may be wider than the bar
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                     color = if (isToday) Warm.colors.ink else Warm.colors.muted,

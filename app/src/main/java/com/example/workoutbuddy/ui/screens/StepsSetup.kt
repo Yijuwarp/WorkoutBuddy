@@ -119,7 +119,7 @@ fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit {
 
 /** Opens where the permission for [source] can be changed. */
 internal fun openStepSettings(context: Context, source: StepSourceId) = context.open(
-    if (source == StepSourceId.HEALTH_CONNECT) HealthConnectSteps.settingsIntent(context)
+    if (source == StepSourceId.HEALTH_CONNECT) HealthConnectSteps.settingsIntent()
     else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
 )
 
@@ -129,6 +129,10 @@ private fun Context.open(intent: Intent) {
     try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "This couldn't be opened on your phone.", Toast.LENGTH_SHORT).show()
+        tellNotOpened()
+    } catch (_: SecurityException) {
+        tellNotOpened()
     }
 }
+
+private fun Context.tellNotOpened() = Toast.makeText(this, "This couldn't be opened on your phone.", Toast.LENGTH_SHORT).show()

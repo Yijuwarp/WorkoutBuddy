@@ -61,7 +61,8 @@ class HealthConnectSteps(private val context: Context) : StepSource {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                 SdkExtensions.getExtensionVersion(Build.VERSION_CODES.UPSIDE_DOWN_CAKE) >= 20
 
-        fun settingsIntent(context: Context): Intent = HealthConnectClient.getHealthConnectManageDataIntent(context)
+        /** Opens Health Connect itself. Only system apps may open the page for a single app. */
+        fun settingsIntent(): Intent = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
 
         /** Opens its Play Store page, to install or update it. */
         fun storeIntent(): Intent =

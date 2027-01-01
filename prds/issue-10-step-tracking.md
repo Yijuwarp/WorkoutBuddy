@@ -1,6 +1,6 @@
 # Issue #10: step tracking – build plan
 
-Status: written, waiting for a go-ahead. No app code yet. Written 2027-01-01 against master `2b17ff2` (app database version 23).
+Status: steps 2 to 5 and the phone test screen are built on branch `step-tracking` (2027-01-01). Not merged. Left: timed walks (step 6) and the release work (step 7). Written against master `2b17ff2` (app database version 23).
 Mock: https://claude.ai/artifact/19mQa6DWzcvD6b5ynvxJF1
 
 ## What we're building
@@ -181,6 +181,17 @@ Existing workouts and scores don't change. On/off, "Not now" and the date it was
 - **Existing tests** still pass. With steps off, scores and logging are identical to today.
 - **Emulators:** Android 7, 13 and a current version; phone and tablet, light and dark, large text, rotation.
 - **Your phone:** a normal day, a 10-minute walk with the screen off, a watch if you have one, permission removed and given back.
+
+## Phone test, 2027-01-01
+
+On a Galaxy A37 with Android 17, using the debug-only Step test screen. One short walk, about 2.5 minutes.
+
+- **No double counting.** Two sources held the same day (Sweatcoin 6,909, the phone itself 6,911). Health Connect's total was 6,991.
+- **Delay.** The newest steps in Health Connect were 12 to 73 seconds old during the walk.
+- **Screen off.** The live counter got updates with the screen off but lagged: 80 when the screen came back on, 189 about 13 seconds later. Step 6 should let the count settle before saving a walk, not trust the number shown the moment the screen turns on.
+- **Not tested:** a walk of 10 minutes or more, Android closing the app during a walk, a watch.
+
+Database 24 only has `step_days`. The `workout_sets` columns for timed walks come with step 6, as version 25, because version 24 is already on the test phone.
 
 ## Risks
 
