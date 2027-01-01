@@ -336,6 +336,9 @@ private fun MetricPicker(
     step: Double,
     onChange: (Double) -> Unit
 ) {
+    // The slider gives any number in between, but what is saved has to be what is shown.
+    val stepsPerUnit = 1 / step
+    fun change(to: Double) = onChange((Math.round(to * stepsPerUnit) / stepsPerUnit).coerceIn(range))
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
         CountStepper(
@@ -343,13 +346,13 @@ private fun MetricPicker(
             unit = unit,
             decreaseDescription = "Decrease $label",
             increaseDescription = "Increase $label",
-            onDecrease = { onChange((number - step).coerceAtLeast(range.start)) },
-            onIncrease = { onChange((number + step).coerceAtMost(range.endInclusive)) },
+            onDecrease = { change(number - step) },
+            onIncrease = { change(number + step) },
             repeatOnHold = true
         )
         WarmSlider(
             value = number.toFloat(),
-            onValueChange = { onChange(it.toDouble()) },
+            onValueChange = { change(it.toDouble()) },
             valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
             modifier = Modifier.semantics { contentDescription = label }
         )

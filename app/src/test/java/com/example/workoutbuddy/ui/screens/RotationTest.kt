@@ -20,6 +20,7 @@ import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutDatabase
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.viewmodel.stop
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +41,7 @@ class RotationTest {
 
     private val app = ApplicationProvider.getApplicationContext<WorkoutApplication>()
     private lateinit var db: WorkoutDatabase
+    private lateinit var viewModel: WorkoutViewModel
 
     @Before
     fun setUp() {
@@ -47,7 +49,10 @@ class RotationTest {
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        viewModel.stop()
+        db.close()
+    }
 
     @Test
     fun openExerciseStaysOpenInBothOrientations() {
@@ -61,7 +66,7 @@ class RotationTest {
                 )
             )
         }
-        val viewModel = WorkoutViewModel(app, repository)
+        viewModel = WorkoutViewModel(app, repository)
         var orientation = Configuration.ORIENTATION_PORTRAIT
         val tester = StateRestorationTester(composeRule)
         tester.setContent {

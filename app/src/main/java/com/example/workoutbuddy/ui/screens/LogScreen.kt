@@ -10,17 +10,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.database.WorkoutEntity
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
 import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.ui.components.CalendarWidget
+import com.example.workoutbuddy.ui.components.DialogPanel
 import com.example.workoutbuddy.ui.components.FullScreenDialog
+import com.example.workoutbuddy.ui.components.PrimaryButton
 import com.example.workoutbuddy.ui.components.ScreenTitle
 import com.example.workoutbuddy.ui.components.SecondaryButton
 import com.example.workoutbuddy.ui.components.WarmCard
@@ -208,6 +212,7 @@ private fun WorkoutDetailDialog(
     val dateText = remember(workout.date) {
         SimpleDateFormat("d MMMM yyyy, h:mm a", Locale.getDefault()).format(Date(workout.date))
     }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val stats = buildList {
         add(formatMinutes(workout.durationInSeconds) to "duration")
         if (workout.totalVolumeKg > 0) add(formatVolume(workout.totalVolumeKg) to "lifted")
@@ -287,10 +292,29 @@ private fun WorkoutDetailDialog(
 
             SecondaryButton(
                 text = "Delete workout",
-                onClick = onDelete,
+                onClick = { confirmDelete = true },
                 color = Warm.colors.bad,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             )
+        }
+    }
+
+    if (confirmDelete) DeleteWorkoutDialog(onDelete, onDismiss = { confirmDelete = false })
+}
+
+@Composable
+private fun DeleteWorkoutDialog(onDelete: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        DialogPanel {
+            Text("Delete this workout?", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Its sets, records and score gains are removed. This can't be undone.",
+                Modifier.padding(top = 8.dp, bottom = 18.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            SecondaryButton("Delete", onDelete, Modifier.fillMaxWidth(), color = Warm.colors.bad)
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Keep it", onDismiss, Modifier.fillMaxWidth())
         }
     }
 }
@@ -330,7 +354,9 @@ private fun setText(detail: ExerciseDetailState, set: WorkoutSetEntity): String 
         if (isTimeOnly || distance <= 0.0) {
             formatTime(set.time ?: 0)
         } else {
-            "${formatTime(set.time ?: 0)} (${formatNumber(distance)} km)"
+            // Records also go by incline, so leaving it out makes them look wrong.
+            val incline = set.inclinePct?.takeIf { it > 0.0 }?.let { ", ${formatNumber(it)}%" }.orEmpty()
+            "${formatTime(set.time ?: 0)} (${formatNumber(distance)} km$incline)"
         }
     }
     "HOLD" -> formatTime(set.time ?: 0)
@@ -339,7 +365,7 @@ private fun setText(detail: ExerciseDetailState, set: WorkoutSetEntity): String 
 
 private fun formatVolume(kg: Double): String = String.format("%,d kg", kg.roundToInt())
 
-private fun formatMinutes(seconds: Long): String =
+internal fun formatMinutes(seconds: Long): String =
     if (seconds < 60) "<1 min" else "${(seconds + 30) / 60} min"
 
 private fun formatTime(seconds: Int): String {

@@ -2,7 +2,6 @@ package com.example.workoutbuddy.viewmodel
 
 import android.app.Application
 import android.os.Looper
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +17,6 @@ import com.example.workoutbuddy.steps.StepCalendar
 import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.steps.fakeSources
 import com.example.workoutbuddy.steps.isReached
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -64,7 +62,7 @@ class StepFlowTest {
     // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
-        vm.viewModelScope.cancel()
+        vm.stop()
         db.close()
     }
 
@@ -300,7 +298,7 @@ class StepFlowTest {
     fun aWalkSurvivesAndroidClosingTheApp() {
         turnOn()
         val id = startWalk(seconds = 600)
-        vm.viewModelScope.cancel()
+        vm.stop()
         // Started 12 minutes ago, so it ended 2 minutes ago.
         val begun = System.currentTimeMillis() - 12 * 60_000
         vm.settings.savedWalk = "$id;600;;;|$begun-"

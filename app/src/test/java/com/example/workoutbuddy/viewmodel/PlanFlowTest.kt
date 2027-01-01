@@ -66,7 +66,10 @@ class PlanFlowTest {
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        vm.stop()
+        db.close()
+    }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
@@ -318,6 +321,7 @@ class PlanFlowTest {
         val restarted = WorkoutViewModel(app, repository)
         waitUntil("it loads") { restarted.activeExerciseStates.value.size == before.size }
         assertEquals(before, restarted.activeExerciseStates.value.map { it.target })
+        restarted.stop()
     }
 
     @Test

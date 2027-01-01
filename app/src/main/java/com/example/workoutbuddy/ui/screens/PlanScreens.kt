@@ -305,7 +305,7 @@ private fun DoneForToday(
                 val name = today.kind?.fullName ?: WorkoutType.from(today.workout.category)?.label.orEmpty()
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${today.workout.durationInSeconds / 60} min · ${plural(today.sets, "set")}" + if (today.kind == null) " · one-off extra" else "",
+                    "${formatMinutes(today.workout.durationInSeconds)} · ${plural(today.sets, "set")}" + if (today.kind == null) " · one-off extra" else "",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

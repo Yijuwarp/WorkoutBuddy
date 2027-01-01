@@ -299,31 +299,6 @@ class WorkoutViewModel(
     // Completion Dialog Summary
     val workoutSummary = MutableStateFlow<WorkoutSummaryState?>(null)
 
-    init {
-        viewModelScope.launch {
-            repository.getUserProfileFlow().collect { profile ->
-                _userProfile.value = profile
-                isProfileLoaded.value = true
-            }
-        }
-        viewModelScope.launch {
-            repository.seedDatabaseIfEmpty()
-            updateScores()
-            loadOrGenerateActiveWorkout()
-        }
-        viewModelScope.launch { repository.observePlanData().conflate().collect { updatePlanState() } }
-        // Anything changed before this finishes loading is newer, so it wins.
-        viewModelScope.launch { restTimes.value = repository.getRestTimes() + restTimes.value }
-        refreshExerciseUsageStats()
-        
-        // Listen for selected date changes to update history list
-        viewModelScope.launch {
-            selectedDate.collect { timestamp ->
-                updateWorkoutsForSelectedDate(timestamp)
-            }
-        }
-    }
-
     // --- Active Workout Logic ---
 
     // Opening, replacing and planning a workout each look for the current draft first. They run one
@@ -571,8 +546,7 @@ class WorkoutViewModel(
         for (exerciseId in exerciseIdsToUse) {
             val exercise = repository.getExerciseById(exerciseId) ?: continue
             val rec = recommendationFor(exercise, profile)
-            val targetSets = if (exercise.type == "CARDIO") 1 else 3
-            for (setNum in 1..targetSets) {
+            for (setNum in 1..defaultSetCount(exercise)) {
                 setsToInsert.add(
                     WorkoutSetEntity(workoutId = workout.id, exerciseId = exerciseId, setNumber = setNum).withRecommendation(rec)
                 )
@@ -581,7 +555,10 @@ class WorkoutViewModel(
         repository.insertWorkoutSets(setsToInsert)
     }
 
-    private suspend fun loadExerciseStatesForWorkout(workoutId: Long) {
+    // One at a time, so that a load which started earlier can't bring back what a later one left out.
+    private val stateLoads = Mutex()
+
+    private suspend fun loadExerciseStatesForWorkout(workoutId: Long) = stateLoads.withLock {
         val sets = repository.getSetsForWorkout(workoutId)
         val exerciseIds = sets.map { it.exerciseId }.distinct()
         
@@ -752,7 +729,7 @@ class WorkoutViewModel(
         walk: Walk? = null
     ) {
         // Logged by hand, so the timer must not log it again.
-        if (isCompleted && walk == null && walks.walk.value?.setId == setId) cancelCountdown()
+        if (isCompleted && walk == null && (walks.walk.value?.setId == setId || countdownSetId.value == setId)) cancelCountdown()
         launchSetEdit {
             val activeId = activeWorkout.value?.id ?: return@launchSetEdit
             val states = activeExerciseStates.value
@@ -950,14 +927,15 @@ class WorkoutViewModel(
                                 if (perf > oldStamina) oldStamina + 0.001 * (perf - oldStamina) + 0.1 else oldStamina + 0.1
                             }).coerceAtMost(maxStaminaThisWorkout)
 
-                            repository.saveUserProfile(
-                                profile.copy(
-                                    strengthScore = newStr.coerceIn(30.0, 999.0),
-                                    staminaScore = newStamina.coerceIn(30.0, 999.0)
-                                )
+                            val updated = profile.copy(
+                                strengthScore = newStr.coerceIn(30.0, 999.0),
+                                staminaScore = newStamina.coerceIn(30.0, 999.0)
                             )
+                            repository.saveUserProfile(updated)
+                            scoreGains[setId] = (updated.strengthScore - oldStr) to (updated.staminaScore - oldStamina)
                         }
                     } else {
+                        undoScoreGain(setId)
                         // Un-completing: remove from order map
                         val currentOrder = exerciseCompletionOrder.value.toMutableMap()
                         currentOrder.remove(state.exercise.id)
@@ -975,13 +953,36 @@ class WorkoutViewModel(
         }
     }
 
-    private fun recalculateActiveWorkoutIntensity() {
+    // What each set logged in this workout added to the strength and stamina scores, so that
+    // unticking or removing it takes that back.
+    private val scoreGains = mutableMapOf<Long, Pair<Double, Double>>()
+
+    private suspend fun undoScoreGain(setId: Long) {
+        val (strength, stamina) = scoreGains.remove(setId) ?: return
+        val profile = repository.getUserProfile() ?: return
+        repository.saveUserProfile(
+            profile.copy(
+                strengthScore = (profile.strengthScore - strength).coerceAtLeast(30.0),
+                staminaScore = (profile.staminaScore - stamina).coerceAtLeast(30.0)
+            )
+        )
+    }
+
+    // A workout's gains are measured from the scores it started with, and limited to a few points.
+    // When a score changes for another reason, those have to move along. Call from a set edit.
+    private suspend fun shiftStartingScores(strength: Double, stamina: Double) {
+        val workout = activeWorkout.value ?: return
+        val shifted = workout.copy(
+            startingStrengthScore = workout.startingStrengthScore + strength,
+            startingStaminaScore = workout.startingStaminaScore + stamina
+        )
+        activeWorkout.value = shifted
+        repository.updateWorkout(shifted)
+    }
+
+    private suspend fun recalculateActiveWorkoutIntensity() {
         val activeId = activeWorkout.value?.id ?: return
-        viewModelScope.launch {
-            val profile = repository.getUserProfile()
-            val userBodyWeight = profile?.weight ?: 70.0
-            updateWorkoutIntensity(activeId, userBodyWeight)
-        }
+        updateWorkoutIntensity(activeId, repository.getUserProfile()?.weight ?: 70.0)
     }
 
     private suspend fun updateWorkoutIntensity(workoutId: Long, userBodyWeight: Double) {
@@ -1436,6 +1437,7 @@ class WorkoutViewModel(
             workoutDuration.value = 0L
             activeExerciseStates.value = emptyList()
             exerciseCompletionOrder.value = emptyMap()
+            scoreGains.clear()
 
             loadOrGenerateActiveWorkout()
             refreshExerciseUsageStats()
@@ -1512,8 +1514,8 @@ class WorkoutViewModel(
                 if (completedCount == 0.0) continue
                 
                 // Primary muscle group gets 1.0 points per set, secondary groups get fractional
-                val bodyPart = exercise.bodyPart
-                muscleImpacts[bodyPart] = (muscleImpacts[bodyPart] ?: 0.0) + (completedCount * 1.0)
+                val mainMuscles = WorkoutPerformanceCalculator.muscleGroupsForBodyPart(exercise.bodyPart).ifEmpty { listOf(exercise.bodyPart) }
+                for (muscle in mainMuscles) muscleImpacts[muscle] = (muscleImpacts[muscle] ?: 0.0) + completedCount
                 
                 // Add secondary targets based on standard splits
                 when (exercise.name) {
@@ -1526,23 +1528,20 @@ class WorkoutViewModel(
                         muscleImpacts["Core"] = (muscleImpacts["Core"] ?: 0.0) + (completedCount * 0.2)
                     }
                     "Barbell Deadlift" -> {
-                        muscleImpacts["Legs"] = (muscleImpacts["Legs"] ?: 0.0) + (completedCount * 0.8) // hamstrings
+                        muscleImpacts["Glutes"] = (muscleImpacts["Glutes"] ?: 0.0) + (completedCount * 0.8)
                         muscleImpacts["Core"] = (muscleImpacts["Core"] ?: 0.0) + (completedCount * 0.3)
                     }
                     "Barbell Row", "Dumbbell Row" -> {
-                        muscleImpacts["Arms"] = (muscleImpacts["Arms"] ?: 0.0) + (completedCount * 0.5) // biceps
+                        muscleImpacts["Biceps"] = (muscleImpacts["Biceps"] ?: 0.0) + (completedCount * 0.5)
                     }
-                    "Pull-ups", "Chin-ups" -> {
-                        muscleImpacts["Arms"] = (muscleImpacts["Arms"] ?: 0.0) + (completedCount * 0.6) // biceps
+                    "Pull-ups" -> {
+                        muscleImpacts["Biceps"] = (muscleImpacts["Biceps"] ?: 0.0) + (completedCount * 0.6)
                     }
                     else -> {
                         // Catches all squat variants (the seeded name is "Barbell Back Squat",
                         // not "Barbell Squat" - exact-match would silently never fire).
                         if (exercise.name.contains("Squat", ignoreCase = true)) {
                             muscleImpacts["Core"] = (muscleImpacts["Core"] ?: 0.0) + (completedCount * 0.3)
-                        }
-                        if (exercise.name == "Running" || exercise.name == "Walking" || exercise.name == "Cycling") {
-                            muscleImpacts["Cardio"] = (muscleImpacts["Cardio"] ?: 0.0) + (completedCount * 1.0)
                         }
                     }
                 }
@@ -1561,7 +1560,7 @@ class WorkoutViewModel(
     }
 
     fun deleteCompletedWorkout(workoutId: Long) {
-        viewModelScope.launch {
+        launchSetEdit {
             val workout = repository.getWorkoutById(workoutId)
             if (workout != null) {
                 val profile = repository.getUserProfile()
@@ -1574,31 +1573,28 @@ class WorkoutViewModel(
                             staminaScore = reversedStamina
                         )
                     )
+                    shiftStartingScores(reversedStrength - profile.strengthScore, reversedStamina - profile.staminaScore)
                 }
             }
             plans.onWorkoutDeleted(workoutId)
             repository.deleteWorkoutSetsForWorkout(workoutId)
             repository.deleteWorkout(workoutId)
             selectedWorkoutDetail.value = null
-            
-            // Refresh list of completed workouts / selected date
-            selectedDate.value?.let {
-                updateWorkoutsForSelectedDate(it)
-            }
+            refreshExerciseUsageStats()
         }
     }
 
     // --- Dynamic Workout Sets & Exercises ---
 
     fun addSetToExercise(exerciseId: Int) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
+        launchSetEdit {
+            val activeId = activeWorkout.value?.id ?: return@launchSetEdit
             val sets = repository.getSetsForWorkout(activeId).filter { it.exerciseId == exerciseId }
             val nextSetNum = (sets.maxOfOrNull { it.setNumber } ?: 0) + 1
             
             // Try to copy recommendation from the last set, or use defaults
             val lastSet = sets.lastOrNull()
-            val exercise = repository.getExerciseById(exerciseId) ?: return@launch
+            val exercise = repository.getExerciseById(exerciseId) ?: return@launchSetEdit
             val profile = repository.getUserProfile()
 
             val rec = lastSet?.let {
@@ -1612,61 +1608,42 @@ class WorkoutViewModel(
         }
     }
 
-    fun removeLastSetFromExercise(exerciseId: Int) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
-            val sets = repository.getSetsForWorkout(activeId).filter { it.exerciseId == exerciseId }
-            if (sets.isEmpty()) return@launch
-            
-            // Find set with max setNumber
-            val setToDelete = sets.maxByOrNull { it.setNumber } ?: return@launch
-            repository.deleteWorkoutSet(setToDelete.id)
-            
-            // Re-order remaining sets just in case
-            val remainingSets = repository.getSetsForWorkout(activeId)
+    fun removeSetFromExercise(setId: Long, exerciseId: Int) {
+        launchSetEdit {
+            val activeId = activeWorkout.value?.id ?: return@launchSetEdit
+            repository.deleteWorkoutSet(setId)
+
+            // Re-order remaining sets
+            repository.getSetsForWorkout(activeId)
                 .filter { it.exerciseId == exerciseId }
-                .sortedBy { it.setNumber }
-            
-            remainingSets.forEachIndexed { index, set ->
-                val updated = set.copy(setNumber = index + 1)
-                repository.updateWorkoutSet(updated)
-            }
-            
-            loadExerciseStatesForWorkout(activeId)
+                .forEachIndexed { index, set -> repository.updateWorkoutSet(set.copy(setNumber = index + 1)) }
+
+            onSetsRemoved(activeId, exerciseId, listOf(setId))
         }
     }
 
-    fun removeSetFromExercise(setId: Long, exerciseId: Int) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
-            repository.deleteWorkoutSet(setId)
-            
-            // Re-order remaining sets
-            val remainingSets = repository.getSetsForWorkout(activeId)
-                .filter { it.exerciseId == exerciseId }
-                .sortedBy { it.setNumber }
-            
-            remainingSets.forEachIndexed { index, set ->
-                val updated = set.copy(setNumber = index + 1)
-                repository.updateWorkoutSet(updated)
-            }
-            
-            loadExerciseStatesForWorkout(activeId)
-        }
+    /** Logged sets can be removed too, so this takes back what they did to timers, records, scores and totals. */
+    private suspend fun onSetsRemoved(workoutId: Long, exerciseId: Int, setIds: List<Long>) {
+        if (countdownSetId.value in setIds || walks.walk.value?.setId in setIds) cancelCountdown()
+        setIds.forEach { undoScoreGain(it) }
+        reevaluatePRsForExercise(workoutId, exerciseId)
+        loadExerciseStatesForWorkout(workoutId)
+        recalculateActiveWorkoutIntensity()
     }
+
+    private fun defaultSetCount(exercise: ExerciseEntity): Int = if (exercise.type == "CARDIO") 1 else 3
 
     fun addExerciseToWorkout(exerciseId: Int) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
-            
+        launchSetEdit {
+            val activeId = activeWorkout.value?.id ?: return@launchSetEdit
+
             // Check if already exists in active workout
             val existingSets = repository.getSetsForWorkout(activeId)
-            if (existingSets.any { it.exerciseId == exerciseId }) return@launch // Already exists
-            
-            val exercise = repository.getExerciseById(exerciseId) ?: return@launch
+            if (existingSets.any { it.exerciseId == exerciseId }) return@launchSetEdit // Already exists
+
+            val exercise = repository.getExerciseById(exerciseId) ?: return@launchSetEdit
             val rec = recommendationFor(exercise, repository.getUserProfile())
-            val targetSets = if (exercise.type == "CARDIO") 1 else 3
-            val setsToInsert = (1..targetSets).map { setNum ->
+            val setsToInsert = (1..defaultSetCount(exercise)).map { setNum ->
                 WorkoutSetEntity(workoutId = activeId, exerciseId = exerciseId, setNumber = setNum).withRecommendation(rec)
             }
             repository.insertWorkoutSets(setsToInsert)
@@ -1675,38 +1652,39 @@ class WorkoutViewModel(
     }
 
     fun removeExerciseFromWorkout(exerciseId: Int) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
-            val sets = repository.getSetsForWorkout(activeId).filter { it.exerciseId == exerciseId }
-            sets.forEach { set ->
-                repository.deleteWorkoutSet(set.id)
-            }
-            loadExerciseStatesForWorkout(activeId)
+        launchSetEdit {
+            val activeId = activeWorkout.value?.id ?: return@launchSetEdit
+            val setIds = repository.getSetsForWorkout(activeId).filter { it.exerciseId == exerciseId }.map { it.id }
+            setIds.forEach { repository.deleteWorkoutSet(it) }
+            onSetsRemoved(activeId, exerciseId, setIds)
         }
     }
 
     fun replaceExerciseInWorkout(oldExerciseId: Int, newExerciseId: Int) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
-            val newExercise = repository.getExerciseById(newExerciseId) ?: return@launch
-            
+        launchSetEdit {
+            val activeId = activeWorkout.value?.id ?: return@launchSetEdit
+            val newExercise = repository.getExerciseById(newExerciseId) ?: return@launchSetEdit
+
             // Check if new exercise is already in the workout (can't replace with one that's already there)
             val existingSets = repository.getSetsForWorkout(activeId)
-            if (existingSets.any { it.exerciseId == newExerciseId }) return@launch
-            
+            if (existingSets.any { it.exerciseId == newExerciseId }) return@launchSetEdit
+
             val sets = existingSets.filter { it.exerciseId == oldExerciseId }
-            if (sets.isEmpty()) return@launch
-            
-            // Delete old sets
+            if (sets.isEmpty()) return@launchSetEdit
             sets.forEach { repository.deleteWorkoutSet(it.id) }
-            
-            // Insert new sets with same size
+
+            // As many sets as before, unless one of the two is cardio, which is a single long set.
+            val wasCardio = repository.getExerciseById(oldExerciseId)?.type == "CARDIO"
+            val count = if (wasCardio == (newExercise.type == "CARDIO")) sets.size else defaultSetCount(newExercise)
             val rec = recommendationFor(newExercise, repository.getUserProfile())
-            val setsToInsert = sets.indices.map { index ->
-                WorkoutSetEntity(workoutId = activeId, exerciseId = newExerciseId, setNumber = index + 1).withRecommendation(rec)
+            // Exercises are listed in the order of their sets' ids, so taking those over keeps the place.
+            val setsToInsert = List(count) { index ->
+                WorkoutSetEntity(
+                    id = sets.getOrNull(index)?.id ?: 0, workoutId = activeId, exerciseId = newExerciseId, setNumber = index + 1
+                ).withRecommendation(rec)
             }
             repository.insertWorkoutSets(setsToInsert)
-            loadExerciseStatesForWorkout(activeId)
+            onSetsRemoved(activeId, oldExerciseId, sets.map { it.id })
         }
     }
 
@@ -1720,7 +1698,7 @@ class WorkoutViewModel(
     ) {
         viewModelScope.launch {
             val newExercise = ExerciseEntity(
-                name = name,
+                name = name.trim(),
                 type = type,
                 bodyPart = bodyPart,
                 impactLevel = impactLevel,
@@ -1768,6 +1746,18 @@ class WorkoutViewModel(
 
     private suspend fun reevaluatePRsForExercise(workoutId: Long, exerciseId: Int) {
         val exercise = repository.getExerciseById(exerciseId) ?: return
+        markRecords(workoutId, exercise)
+
+        // The set was corrected, unticked or removed, so there is nothing left to celebrate.
+        val hasRecord = repository.getSetsForWorkout(workoutId).any { it.exerciseId == exerciseId && it.isPR }
+        if (!hasRecord && recordBrokenCelebration.value?.exerciseName == exercise.name) {
+            recordBrokenCelebration.value = null
+            celebrationBaselineForExercise.remove("$workoutId:$exerciseId")
+        }
+    }
+
+    private suspend fun markRecords(workoutId: Long, exercise: ExerciseEntity) {
+        val exerciseId = exercise.id
         val sets = repository.getSetsForWorkout(workoutId).filter { it.exerciseId == exerciseId }
         val completedSets = sets.filter { it.isCompleted }
         
@@ -2074,8 +2064,8 @@ class WorkoutViewModel(
     }
 
     fun updateUserProfile(nickname: String, age: Int, height: Double, weight: Double, gender: String) {
-        viewModelScope.launch {
-            val currentProfile = repository.getUserProfile() ?: return@launch
+        launchSetEdit {
+            val currentProfile = repository.getUserProfile() ?: return@launchSetEdit
 
             // Delegate to the same formulas used at onboarding (and its preview) so this
             // never drifts out of sync with them. Gym experience doesn't change here, so
@@ -2099,6 +2089,7 @@ class WorkoutViewModel(
                 staminaScore = newStamina
             )
             repository.saveUserProfile(updatedProfile)
+            shiftStartingScores(newStrength - currentProfile.strengthScore, newStamina - currentProfile.staminaScore)
         }
     }
 
@@ -2299,7 +2290,9 @@ class WorkoutViewModel(
         // Catch up countdown timer
         walks.refresh()
         if (isCountdownActive.value && countdownRemaining.value > 0) {
-            if (!isCountdownPaused.value) {
+            if (isCountdownPaused.value) {
+                startCountdownJob() // it waits until the timer is resumed
+            } else {
                 val remaining = (countdownRemaining.value - elapsedSeconds).toInt()
                 if (remaining > 0) {
                     countdownRemaining.value = remaining
@@ -2375,6 +2368,33 @@ class WorkoutViewModel(
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         notificationManager.cancel(if (isRest) 1001 else 1002)
+    }
+
+    // Keep this last. A query that is answered right away continues without waiting, and would
+    // find properties declared further down still null.
+    init {
+        viewModelScope.launch {
+            repository.getUserProfileFlow().collect { profile ->
+                _userProfile.value = profile
+                isProfileLoaded.value = true
+            }
+        }
+        viewModelScope.launch {
+            repository.seedDatabaseIfEmpty()
+            updateScores()
+            loadOrGenerateActiveWorkout()
+        }
+        viewModelScope.launch { repository.observePlanData().conflate().collect { updatePlanState() } }
+        // Anything changed before this finishes loading is newer, so it wins.
+        viewModelScope.launch { restTimes.value = repository.getRestTimes() + restTimes.value }
+        refreshExerciseUsageStats()
+        
+        // Listen for selected date changes to update history list
+        viewModelScope.launch {
+            // A workout finished or deleted since changes the list as well.
+            combine(selectedDate, repository.getAllCompletedWorkouts()) { timestamp, _ -> timestamp }
+                .collect { updateWorkoutsForSelectedDate(it) }
+        }
     }
 }
 
