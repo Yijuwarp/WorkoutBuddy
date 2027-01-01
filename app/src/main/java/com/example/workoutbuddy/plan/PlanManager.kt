@@ -11,16 +11,46 @@ import com.example.workoutbuddy.data.database.WorkoutSetEntity
 import com.example.workoutbuddy.viewmodel.SelectionRules
 import com.example.workoutbuddy.viewmodel.isExerciseAvailable
 import kotlinx.coroutines.flow.first
+import java.util.Calendar
 
 val PlanWorkoutEntity.planKind: PlanKind get() = PlanKind.valueOf(kind)
 
 /** A workout the user can pick next. [recovery] is how recovered (0 to 100) each focus muscle is. */
 data class PlanChoice(val workout: PlanWorkoutEntity, val readyAt: Long, val recovery: Map<String, Double>)
 
-data class PlanChoices(val done: Int, val total: Int, val choices: List<PlanChoice>) {
+/** A one-off workout outside the plan. */
+data class ExtraChoice(val kind: PlanKind, val recovery: Map<String, Double>)
+
+data class PlanChoices(
+    val done: Int,
+    val total: Int,
+    val choices: List<PlanChoice>,
+    /** Freshest first. */
+    val extras: List<ExtraChoice>,
+    /** When the last planned workout was finished, or null before the first. */
+    val lastPlannedAt: Long?
+) {
     /** When the first of the choices is ready. */
     val readyAt: Long get() = choices.minOf { it.readyAt }
 }
+
+/** The plan's latest workout, when it was done today. [kind] is null for a one-off extra. */
+data class DoneToday(val workout: WorkoutEntity, val kind: PlanKind?, val sets: Int)
+
+/** Everything the Workout tab shows about the plan, as of [now]. */
+data class PlanState(
+    val now: Long,
+    /** The latest plan, finished or not. Null for someone who never had one. */
+    val plan: PlanEntity?,
+    /** Null unless the plan is active. */
+    val choices: PlanChoices?,
+    val today: DoneToday?,
+    /** What the workout being planned or done is in the plan. Null for a one-off extra. */
+    val openKind: PlanKind?
+)
+
+fun PlanEntity.toSetup() =
+    PlanSetup(PlanGoal.valueOf(goal), daysPerWeek, PlanSplit.valueOf(split), weeks = totalWorkouts / daysPerWeek)
 
 /** A lift's best set before the plan and during it. Null when it wasn't done. */
 data class LiftResult(val exercise: ExerciseEntity, val start: WorkoutSetEntity?, val now: WorkoutSetEntity?)
@@ -39,6 +69,31 @@ data class PlanResults(
 class PlanManager(private val repository: WorkoutRepository) {
 
     suspend fun activePlan(): PlanEntity? = repository.getActivePlan()
+
+    suspend fun state(now: Long = System.currentTimeMillis()): PlanState {
+        val plan = repository.getLatestPlan()
+        val latest = plan?.let { repository.getWorkoutsInPlan(it.id) }?.maxByOrNull { it.date }
+        val today = latest?.takeIf { isSameDay(it.date, now) }?.let { workout ->
+            DoneToday(
+                workout = workout,
+                kind = workout.planWorkoutId?.let { workout(it) }?.planKind,
+                sets = repository.getSetsForWorkout(workout.id).count { it.isCompleted }
+            )
+        }
+        val openKind = repository.getActiveWorkoutDraft()?.planWorkoutId?.let { workout(it) }?.planKind
+        return PlanState(now, plan, choices(now), today, openKind)
+    }
+
+    private fun isSameDay(a: Long, b: Long): Boolean {
+        fun day(time: Long) = Calendar.getInstance().apply { timeInMillis = time }.let { it.get(Calendar.YEAR) to it.get(Calendar.DAY_OF_YEAR) }
+        return day(a) == day(b)
+    }
+
+    /** Whether to remind the user to train: not while they should rest, or once the plan is finished. */
+    suspend fun shouldRemind(now: Long = System.currentTimeMillis()): Boolean {
+        if (repository.getLatestPlan() == null) return true // updated the app, but hasn't set up a plan yet
+        return choices(now)?.let { it.readyAt <= now } ?: false
+    }
 
     suspend fun workout(id: Long): PlanWorkoutEntity? = repository.getPlanWorkout(id)
 
@@ -81,11 +136,13 @@ class PlanManager(private val repository: WorkoutRepository) {
                 PlanChoice(
                     workout = workout,
                     readyAt = PlanSchedule.readyAt(kind, fatigue, lastPlanned, plan.daysPerWeek),
-                    recovery = kind.focusMuscles.associateWith { muscle ->
-                        100.0 - (fatigue[muscle]?.let { Recovery.remaining(it, now) } ?: 0.0)
-                    }
+                    recovery = PlanSchedule.recovery(kind, fatigue, now)
                 )
-            }
+            },
+            extras = listOf(PlanKind.PUSH, PlanKind.PULL, PlanKind.LOWER, PlanKind.CARDIO)
+                .map { ExtraChoice(it, PlanSchedule.recovery(it, fatigue, now)) }
+                .sortedByDescending { it.recovery.values.min() },
+            lastPlannedAt = lastPlanned
         )
     }
 

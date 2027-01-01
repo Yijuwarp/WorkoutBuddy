@@ -14,9 +14,11 @@ Built entirely with **Jetpack Compose** + **Material 3**.
 
 | File | Responsibility |
 |---|---|
-| `WorkoutScreen.kt` | Displays the active workout: exercise cards, set rows, timers, and completion CTA |
+| `PlanScreens.kt` | The Workout tab when no workout is open: picking, done for today, progress, finished plan |
+| `PlanSetupScreen.kt` | Goal, days and suggestion questions, shared with onboarding |
+| `WorkoutScreen.kt` | Displays the active workout: preview, exercise cards, timers, completion and summary |
 | `LogScreen.kt` | Calendar view for browsing workout history; shows workout detail on tap |
-| `OnboardingScreen.kt` | First-run profile setup (nickname, age, height, weight, gender, gym experience) |
+| `OnboardingScreen.kt` | First-run profile setup (personal details, length, equipment, permissions) and the first plan |
 | `ProfileScreen.kt` | View/edit profile, lifetime stats (total workouts, volume, PRs) |
 | `UIComponents.kt` | Shared composables: rest timer overlay, countdown overlay, summary dialog, PR badge |
 | `WavyFloatingNumbers.kt` | Animated floating-number celebration effect (e.g. on PR) |
@@ -31,7 +33,7 @@ Built entirely with **Jetpack Compose** + **Material 3**.
 
 Single ViewModel for the entire app. Responsibilities:
 
-- **Workout generation** – determines next PPL category, selects exercises, seeds recommended weights/reps
+- **Workout generation** – opens planned workouts and extras, selects exercises, seeds recommended weights/reps
 - **Active session state** – tracks which sets are done, current exercise states
 - **PR detection** – re-evaluates all sets after each update to flag new personal records
 - **Timers** – three independent coroutine jobs:
@@ -71,7 +73,7 @@ The repository is the single source of truth. The ViewModel never touches the DA
 
 ### 4. Database Layer (`data/database/`)
 
-**Room** database (schema version 20, destructive-fallback migration) with a single `WorkoutDao` exposing 40+ queries.
+**Room** database (schema version 23) with a single `WorkoutDao` exposing 40+ queries.
 
 #### Entity Relationships
 
@@ -86,6 +88,7 @@ and updated after each completed workout.
 - An `ExerciseEntity` is a static definition (name, type, muscle group, etc.)
 - A `WorkoutEntity` is one gym session
 - A `WorkoutSetEntity` is a single set within a session, linked to both a workout and an exercise (cascade-deleted with its parent workout)
+- A `PlanEntity` is a workout plan, with its queue in `PlanWorkoutEntity` and kept exercises in `PlanMainLiftEntity`
 - A `UserProfileEntity` is the single user's profile and running strength/stamina scores
 
 #### Key Design Decisions
@@ -114,7 +117,19 @@ WorkoutViewModel.toggleSetCompletion(setId, true)
 
 ---
 
-## Workout Generation Flow
+## Workout Plans (`plan/`)
+
+Every user has a plan: a queue of workouts for a goal and a number of days a week. The rules are in `prds/issue-9-workout-plan.md`.
+
+| File | Responsibility |
+|---|---|
+| `PlanSchedule.kt` | Plain functions: the order of workouts, which three to offer, when each is ready |
+| `PlanExercises.kt` | Plain functions: main lifts with their fallbacks, and the extras around them |
+| `Recovery.kt` | How tired each muscle is, worked out from recent logged sets (nothing is stored) |
+| `TargetNote.kt` | What changed in a target since last time, and why |
+| `PlanManager.kt` | Reads and updates the plan in the database. `state()` is everything the Workout tab shows |
+
+`workoutPage()` in `PlanScreens.kt` decides what the Workout tab shows: set up, picking, a workout, done for today, or the finished plan. The daily reminder only notifies when a planned workout is ready (`PlanManager.shouldRemind()`).
 
 ```
 App launch / workout complete
@@ -122,25 +137,15 @@ App launch / workout complete
         ▼
 loadOrGenerateActiveWorkout()
         │
-        ├─ Draft exists? ──YES──► Load draft + its sets → display to user
-        │
-        └─ No draft ──────────► determineNextCategory()
-                                        │
-                                        ▼
-                               Check last 5 completed workouts
-                               → Pick: PUSH → PULL → LOWER_BODY → repeat
-                                        │
-                                        ▼
-                               generateExercisesForWorkout()
-                                        │
-                               ├─ Find last workout of same category
-                               ├─ Re-use same exercise IDs
-                               ├─ Calculate recommended weight/reps (progressive overload)
-                               └─ Append a random CARDIO exercise
-                                        │
-                                        ▼
-                               Insert WorkoutSetEntities → display
+        ├─ Draft exists? ──YES──► Load it
+        └─ No draft ──► plans.next() ──► createDraft() (nothing without an active plan)
+
+User picks a workout ──► openPlannedWorkout() ─┐
+User picks an extra  ──► openExtraWorkout()  ──┴─► replaces the unstarted draft
+                                                    (a planned one keeps its exercises for later)
 ```
+
+An extra belongs to the plan (`planId`) but to no planned workout (`planWorkoutId` is null), so it counts in the results without using one up.
 
 ---
 

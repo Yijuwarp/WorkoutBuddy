@@ -41,7 +41,7 @@ object WorkoutProgressionHelper {
 
     val MAIN_LIFT_REPS = 6..8
     val EXTRA_LIFT_REPS = 8..12
-    private const val WEIGHT_STEP = 2.5
+    const val WEIGHT_STEP = 2.5
     private const val BIG_LEG_LIFT_STEP = 5.0
     const val CARDIO_PROGRESSION_FACTOR = 1.05
     const val RECOVERY_PCT_PER_DAY = 20.0
@@ -311,7 +311,8 @@ object WorkoutProgressionHelper {
         }
     }
 
-    private fun weightStep(exercise: ExerciseEntity): Double {
+    /** How much a lift goes up by once it is time for more weight. */
+    fun weightStep(exercise: ExerciseEntity): Double {
         val name = exercise.name
         val bigLegLift = listOf("Back Squat", "Front Squat", "Hack Squat", "Leg Press", "Deadlift", "Hip Thrust")
             .any { name.contains(it, ignoreCase = true) } && !name.contains("Dumbbell", ignoreCase = true)

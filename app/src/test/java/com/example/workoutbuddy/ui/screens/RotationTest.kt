@@ -71,7 +71,9 @@ class RotationTest {
                 LocalSoundPlayer provides viewModel.soundPlayer
             ) { MainNavigation(viewModel) }
         }
+        viewModel.openExtraWorkout("PUSH")
         waitUntil { viewModel.activeExerciseStates.value.isNotEmpty() }
+        viewModel.startWorkout() // shows it without needing a plan
         val name = viewModel.activeExerciseStates.value.first().exercise.name
         waitUntil { composeRule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onAllNodesWithText(name).onFirst().performClick()

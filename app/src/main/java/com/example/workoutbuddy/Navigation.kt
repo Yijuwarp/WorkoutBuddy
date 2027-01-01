@@ -34,7 +34,12 @@ import com.example.workoutbuddy.ui.screens.BodyScreen
 import com.example.workoutbuddy.ui.screens.LogScreen
 import com.example.workoutbuddy.ui.screens.OnboardingScreen
 import com.example.workoutbuddy.ui.screens.ProfileScreen
+import com.example.workoutbuddy.ui.screens.PlanScreen
+import com.example.workoutbuddy.ui.screens.WorkoutPage
 import com.example.workoutbuddy.ui.screens.WorkoutScreen
+import com.example.workoutbuddy.ui.screens.WorkoutSummary
+import com.example.workoutbuddy.ui.screens.WorkoutTabTheme
+import com.example.workoutbuddy.ui.screens.workoutPage
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
 enum class WorkoutTab {
@@ -110,84 +115,96 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
         val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
-        // Workout screens take on the colour of the current workout, the others stay neutral.
         val activeWorkout by viewModel.activeWorkout.collectAsState()
         val onWorkoutTab = currentTab == WorkoutTab.WORKOUT
-        val type = if (onWorkoutTab) WorkoutType.from(activeWorkout?.category) else null
+        val planState by viewModel.planState.collectAsState()
+        val isWorkoutOpen by viewModel.isWorkoutOpen.collectAsState()
+        val isStartingPlan by viewModel.isStartingPlan.collectAsState()
+        val moreAfterWorkoutId by viewModel.moreAfterWorkoutId.collectAsState()
+        val page = workoutPage(planState, isWorkoutStarted, isWorkoutOpen, isStartingPlan, moreAfterWorkoutId)
+        val tabContent: @Composable () -> Unit = {
 
-        // Both orientations share one layout, with the screen in the same place. Separate layouts would
-        // each keep their own saved state, so rotating would close the open exercise or dialog.
-        WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = type) {
-        SystemBarIcons(onHeader = onWorkoutTab)
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = Warm.colors.page,
-            contentColor = Warm.colors.ink,
-            // Headers run up behind the status bar, so the screens take care of that side.
-            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-            bottomBar = {
-                if (!isLandscape) {
-                    AnimatedVisibility(
-                        visible = showBottomBar,
-                        enter = expandVertically(expandFrom = Alignment.Top),
-                        exit = shrinkVertically(shrinkTowards = Alignment.Top)
-                    ) {
-                        Column(Modifier.background(Warm.colors.page).navigationBarsPadding()) {
-                            HorizontalDivider(color = Warm.colors.line)
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                NavItems.forEach { item ->
-                                    NavButton(item, currentTab == item.tab, { currentTab = item.tab }, Modifier.weight(1f))
+            // Both orientations share one layout, with the screen in the same place. Separate layouts would
+            // each keep their own saved state, so rotating would close the open exercise or dialog.
+            SystemBarIcons(onHeader = onWorkoutTab)
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Warm.colors.page,
+                contentColor = Warm.colors.ink,
+                // Headers run up behind the status bar, so the screens take care of that side.
+                contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                bottomBar = {
+                    if (!isLandscape) {
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            enter = expandVertically(expandFrom = Alignment.Top),
+                            exit = shrinkVertically(shrinkTowards = Alignment.Top)
+                        ) {
+                            Column(Modifier.background(Warm.colors.page).navigationBarsPadding()) {
+                                HorizontalDivider(color = Warm.colors.line)
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    NavItems.forEach { item ->
+                                        NavButton(item, currentTab == item.tab, { currentTab = item.tab }, Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (isLandscape) {
-                    AnimatedVisibility(
-                        visible = showBottomBar,
-                        enter = expandHorizontally(),
-                        exit = shrinkHorizontally()
-                    ) {
-                        Row {
-                            Column(
-                                modifier = Modifier
-                                    .width(80.dp)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
-                                    .statusBarsPadding(),
-                                verticalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                NavItems.forEach { item ->
-                                    NavButton(item, currentTab == item.tab, { currentTab = item.tab }, Modifier.fillMaxWidth())
-                                }
-                            }
-                            VerticalDivider(color = Warm.colors.line)
-                        }
-                    }
-                }
-
-                Box(
+            ) { innerPadding ->
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .then(if (onWorkoutTab) Modifier else Modifier.statusBarsPadding())
+                        .fillMaxSize()
+                        .padding(innerPadding)
                 ) {
-                    when (currentTab) {
-                        WorkoutTab.WORKOUT -> WorkoutScreen(viewModel = viewModel)
-                        WorkoutTab.BODY -> BodyScreen(viewModel = viewModel)
-                        WorkoutTab.LOG -> LogScreen(viewModel = viewModel)
-                        WorkoutTab.PROFILE -> ProfileScreen(viewModel = viewModel)
+                    if (isLandscape) {
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            enter = expandHorizontally(),
+                            exit = shrinkHorizontally()
+                        ) {
+                            Row {
+                                Column(
+                                    modifier = Modifier
+                                        .width(80.dp)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState())
+                                        .statusBarsPadding(),
+                                    verticalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    NavItems.forEach { item ->
+                                        NavButton(item, currentTab == item.tab, { currentTab = item.tab }, Modifier.fillMaxWidth())
+                                    }
+                                }
+                                VerticalDivider(color = Warm.colors.line)
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .then(if (onWorkoutTab) Modifier else Modifier.statusBarsPadding())
+                    ) {
+                        when (currentTab) {
+                            WorkoutTab.WORKOUT ->
+                                if (page == WorkoutPage.WORKOUT) WorkoutScreen(viewModel = viewModel)
+                                else PlanScreen(viewModel = viewModel, page = page)
+                            WorkoutTab.BODY -> BodyScreen(viewModel = viewModel)
+                            WorkoutTab.LOG -> LogScreen(viewModel = viewModel)
+                            WorkoutTab.PROFILE -> ProfileScreen(viewModel = viewModel)
+                        }
                     }
                 }
             }
         }
+        // Workout screens take on the colour of their workout, the other tabs stay neutral.
+        if (onWorkoutTab) {
+            WorkoutTabTheme(page, WorkoutType.from(activeWorkout?.category), WorkoutType.from(planState?.today?.workout?.category), tabContent)
+        } else {
+            WorkoutBuddyTheme(isDark = Warm.colors.isDark, content = tabContent)
         }
+        WorkoutSummary(viewModel)
     }
 }

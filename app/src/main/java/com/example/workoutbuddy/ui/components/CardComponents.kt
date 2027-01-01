@@ -14,13 +14,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.describePlan
+import com.example.workoutbuddy.plan.TargetChange
+import com.example.workoutbuddy.plan.TargetNote
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.viewmodel.ActiveExerciseState
 
-/** An exercise of the current workout with its plan and how many sets are done. */
+/**
+ * An exercise of the current workout with its target and how many sets are done. [isPreview] shows
+ * what changed since last time instead of sets, and [isPlanned] what the exercise is for in the plan.
+ */
 @Composable
 fun ExerciseListItem(
     exerciseState: ActiveExerciseState,
+    isPreview: Boolean,
+    isPlanned: Boolean,
     onReplaceExercise: () -> Unit,
     onRemoveExercise: () -> Unit,
     onClick: () -> Unit,
@@ -40,11 +47,12 @@ fun ExerciseListItem(
             Column(Modifier.weight(1f)) {
                 Text(exercise.name, style = MaterialTheme.typography.titleMedium, color = Warm.colors.ink)
                 Text(
-                    text = "${exercise.bodyPart} · ${describePlan(exercise, exerciseState.sets).keepTogether()}",
+                    text = "${if (isPreview && isPlanned) exerciseState.role else exercise.bodyPart} · ${describePlan(exercise, exerciseState.sets).keepTogether()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = Warm.colors.muted
                 )
             }
+            if (isPreview) exerciseState.target?.note?.let { TargetChangeLabel(it) }
             if (total > 0 && completed == total) {
                 CheckMark(checked = true, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = "Completed" })
             }
@@ -52,11 +60,13 @@ fun ExerciseListItem(
                 Icon(Icons.Default.MoreVert, contentDescription = "Exercise Options", tint = Warm.colors.muted)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            WarmProgressBar(if (total > 0) completed.toFloat() / total else 0f, Modifier.weight(1f))
-            Spacer(Modifier.width(12.dp))
-            Text("$completed/$total", style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
+        if (!isPreview) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                WarmProgressBar(if (total > 0) completed.toFloat() / total else 0f, Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Text("$completed/$total", style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
+            }
         }
     }
 
@@ -86,6 +96,26 @@ fun ExerciseListItem(
             }
         }
     }
+}
+
+/** What an exercise is for in a planned workout. */
+val ActiveExerciseState.role: String
+    get() = when {
+        exercise.type == "CARDIO" -> "Cardio"
+        target?.isMainLift == true -> "Main lift"
+        else -> "Extra"
+    }
+
+/** How the target differs from last time, such as "↑ +5 kg". Nothing the first time. */
+@Composable
+fun TargetChangeLabel(note: TargetNote, modifier: Modifier = Modifier) {
+    val label = note.label ?: return
+    val (sign, color) = when (note.change) {
+        TargetChange.UP -> "↑" to Warm.colors.good
+        TargetChange.SAME -> "=" to Warm.colors.muted
+        TargetChange.DOWN -> "↓" to Warm.colors.warning
+    }
+    Text("$sign $label", modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
 }
 
 /** Stops "3 × 8" from being split over two lines. */

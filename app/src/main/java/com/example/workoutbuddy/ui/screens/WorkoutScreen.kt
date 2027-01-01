@@ -1,6 +1,7 @@
 package com.example.workoutbuddy.ui.screens
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,9 +13,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -62,7 +63,6 @@ fun WorkoutScreen(
     val isStarted by viewModel.isWorkoutStarted.collectAsState()
     val durationSec by viewModel.workoutDuration.collectAsState()
     val exercises by viewModel.activeExerciseStates.collectAsState()
-    val summary by viewModel.workoutSummary.collectAsState()
     val recordBrokenCelebration by viewModel.recordBrokenCelebration.collectAsState()
     val displayedCalories by viewModel.displayedCalories.collectAsState()
     val performanceScore by viewModel.performanceScore.collectAsState()
@@ -70,6 +70,12 @@ fun WorkoutScreen(
     val ownedEquipment = remember(userProfileForEquipment) {
         Equipment.parseCsv(userProfileForEquipment?.equipmentOwned ?: Equipment.allIdsCsv)
     }
+    val planState by viewModel.planState.collectAsState()
+    // Null for a one-off extra.
+    val planKind = planState?.openKind
+    val readyAt = planState?.choices?.choices?.find { it.workout.id == activeWorkout?.planWorkoutId }?.readyAt ?: 0L
+    BackHandler(enabled = !isStarted) { viewModel.closeWorkout() }
+
     val exerciseUsageStats by viewModel.exerciseUsageStats.collectAsState()
 
     // Countdown and Cooldown states
@@ -87,7 +93,6 @@ fun WorkoutScreen(
     val allExercises by viewModel.allExercises.collectAsState()
     val exercisePreferences by viewModel.exercisePreferences.collectAsState()
 
-    var showCategoryMenu by rememberSaveable { mutableStateOf(false) }
     var showAddExerciseDialog by rememberSaveable { mutableStateOf(false) }
     var showReplaceDialogForExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -97,9 +102,8 @@ fun WorkoutScreen(
 
     // First-open coach-mark tour state
     var tourStep by rememberSaveable { mutableStateOf(0) }
-    var categoryBadgeBounds by remember { mutableStateOf<Rect?>(null) }
+    var backBounds by remember { mutableStateOf<Rect?>(null) }
     var refreshButtonBounds by remember { mutableStateOf<Rect?>(null) }
-    var dialsBounds by remember { mutableStateOf<Rect?>(null) }
     val showTour = userProfileForEquipment?.hasSeenWorkoutTour == false && activeWorkout != null && !isStarted
 
     // These effects also run when the screen is recreated (e.g. on rotation). Remember which
@@ -151,24 +155,29 @@ fun WorkoutScreen(
             WorkoutTitle(
                 type = WorkoutType.from(activeWorkout?.category),
                 canChange = !isStarted,
-                onChangeType = { showCategoryMenu = true },
+                backDescription = if (planKind != null) "Pick another workout" else "Back",
+                onBack = { viewModel.closeWorkout() },
                 onShuffle = { viewModel.shuffleActiveWorkout() },
                 clock = { WorkoutClock(durationSec, isStarted, isPaused, onToggle = { viewModel.toggleWorkoutTimer() }) },
-                typeModifier = Modifier.onGloballyPositioned { categoryBadgeBounds = it.boundsInWindow() },
+                backModifier = Modifier.onGloballyPositioned { backBounds = it.boundsInWindow() },
                 shuffleModifier = Modifier.onGloballyPositioned { refreshButtonBounds = it.boundsInWindow() },
                 modifier = titleModifier
             )
         }
         val performance: @Composable (Boolean) -> Unit = { stacked ->
-            val sets = exercises.flatMap { it.sets }
-            PerformanceSummary(
-                score = performanceScore,
-                burnedCalories = displayedCalories,
-                completedSets = sets.count { it.isCompleted },
-                totalSets = sets.size,
-                stacked = stacked,
-                modifier = Modifier.onGloballyPositioned { dialsBounds = it.boundsInWindow() }
-            )
+            if (!isStarted) Column {
+                planKind?.focus?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                Text(if (planKind != null) "Tap an exercise to see why." else "One-off extra", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                val sets = exercises.flatMap { it.sets }
+                PerformanceSummary(
+                    score = performanceScore,
+                    burnedCalories = displayedCalories,
+                    completedSets = sets.count { it.isCompleted },
+                    totalSets = sets.size,
+                    stacked = stacked
+                )
+            }
         }
         val exerciseList: LazyListScope.() -> Unit = {
             if (exercises.isEmpty()) {
@@ -183,6 +192,8 @@ fun WorkoutScreen(
                     Box(Modifier.padding(horizontal = 16.dp)) {
                         ExerciseListItem(
                             exerciseState = exerciseState,
+                            isPreview = !isStarted,
+                            isPlanned = planKind != null,
                             onReplaceExercise = { showReplaceDialogForExerciseId = id },
                             onRemoveExercise = { viewModel.removeExerciseFromWorkout(id) },
                             onClick = {
@@ -210,6 +221,7 @@ fun WorkoutScreen(
                 WorkoutButtons(
                     isStarted = isStarted,
                     isPaused = isPaused,
+                    startText = if (readyAt > (planState?.now ?: 0L)) "Start early" else "Start workout",
                     onStart = { viewModel.startWorkout() },
                     onResume = { viewModel.toggleWorkoutTimer() },
                     onComplete = {
@@ -274,6 +286,7 @@ fun WorkoutScreen(
             ExerciseDetailScreen(
                 exerciseState = exerciseState,
                 isWorkoutStarted = isStarted,
+                isPlanned = planKind != null,
                 actions = remember(viewModel, exercise) { viewModel.setActionsFor(exercise) },
                 restSeconds = remember(restTimes, exercise) { viewModel.restSecondsFor(exercise) }
                     .takeIf { userProfileForEquipment?.restTimerEnabled != false },
@@ -304,25 +317,6 @@ fun WorkoutScreen(
                 onSkip = { viewModel.skipCooldown() },
                 onMinimize = { showRestModal = false }
             )
-        }
-
-        if (showCategoryMenu) {
-            MenuSheet("Workout type", onDismiss = { showCategoryMenu = false }) {
-                WorkoutType.entries.forEach { type ->
-                    val isCurrent = type.id == activeWorkout?.category
-                    MenuRow(
-                        text = type.label,
-                        onClick = {
-                            viewModel.loadOrGenerateActiveWorkout(type.id)
-                            showCategoryMenu = false
-                        },
-                        leading = {
-                            Box(Modifier.padding(end = 14.dp).size(22.dp).clip(CircleShape).background(Warm.colors.type(type).fill))
-                        },
-                        trailing = { CheckMark(isCurrent, Modifier.semantics { if (isCurrent) contentDescription = "Current" }) }
-                    )
-                }
-            }
         }
 
         if (showIncompleteWarning) {
@@ -359,18 +353,6 @@ fun WorkoutScreen(
             )
         }
 
-        // Summary Overlay Dialog on Completion
-        summary?.let { sum ->
-            // The next workout is already loaded, so this needs the finished one's colour.
-            WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = WorkoutType.from(sum.category)) {
-                WorkoutSummaryScreen(
-                    summary = sum,
-                    onDismiss = { viewModel.dismissSummary() },
-                    onUpdateDuration = { viewModel.updateCompletedWorkoutDuration(sum.workoutId, it) }
-                )
-            }
-        }
-
         // Celebratory Record Broken Dialog — deferred until the user closes the exercise
         // screen and returns to the main workout screen, rather than popping up over it.
         if (selectedExerciseId == null) {
@@ -393,7 +375,7 @@ fun WorkoutScreen(
                     showAddExerciseDialog = false
                 },
                 onCreateExercise = { name, type, bodyPart, impactLevel, usesWeight ->
-                    val cat = activeWorkout?.category ?: "PUSH"
+                    val cat = activeWorkout?.category ?: "FULL_BODY"
                     viewModel.createAndAddExerciseToWorkout(name, type, bodyPart, impactLevel, cat, usesWeight)
                     showAddExerciseDialog = false
                 },
@@ -438,11 +420,10 @@ fun WorkoutScreen(
         if (showTour) {
             WorkoutTourOverlay(
                 step = tourStep,
-                categoryBounds = relativeTo(categoryBadgeBounds, screenRootBounds),
+                backBounds = relativeTo(backBounds, screenRootBounds),
                 refreshBounds = relativeTo(refreshButtonBounds, screenRootBounds),
-                dialsBounds = relativeTo(dialsBounds, screenRootBounds),
                 onNext = {
-                    if (tourStep < 3) {
+                    if (tourStep < LAST_TOUR_STEP) {
                         tourStep += 1
                     } else {
                         viewModel.markWorkoutTourSeen()
@@ -468,27 +449,26 @@ private fun relativeTo(anchor: Rect?, root: Rect?): Rect? {
     )
 }
 
+private const val LAST_TOUR_STEP = 2
+
 @Composable
 private fun WorkoutTourOverlay(
     step: Int,
-    categoryBounds: Rect?,
+    backBounds: Rect?,
     refreshBounds: Rect?,
-    dialsBounds: Rect?,
     onNext: () -> Unit,
     onSkip: () -> Unit
 ) {
     val density = LocalDensity.current
     val anchor = when (step) {
-        0 -> categoryBounds
+        0 -> backBounds
         1 -> refreshBounds
-        2 -> dialsBounds
         else -> null
     }
     val message = when (step) {
-        0 -> "Switch workout type here."
+        0 -> "Want another workout? Go back and pick one."
         1 -> "Don't like this set? Refresh for a new one."
-        2 -> "These track your performance and calories burned during the workout."
-        else -> "We've set up your first workout. Press Start workout when you're ready."
+        else -> "That's it. Start the workout when you're ready."
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -534,8 +514,8 @@ private fun WorkoutTourOverlay(
                 Text(message, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (step < 3) SecondaryButton("Skip", onSkip, Modifier.weight(1f))
-                    PrimaryButton(if (step < 3) "Next" else "Got it", onNext, Modifier.weight(1f))
+                    if (step < LAST_TOUR_STEP) SecondaryButton("Skip", onSkip, Modifier.weight(1f))
+                    PrimaryButton(if (step < LAST_TOUR_STEP) "Next" else "Got it", onNext, Modifier.weight(1f))
                 }
             }
         }
@@ -571,32 +551,29 @@ private fun nextUp(exercises: List<ActiveExerciseState>, exerciseName: String, s
 private fun WorkoutTitle(
     type: WorkoutType?,
     canChange: Boolean,
-    onChangeType: () -> Unit,
+    backDescription: String,
+    onBack: () -> Unit,
     onShuffle: () -> Unit,
     clock: @Composable () -> Unit,
-    typeModifier: Modifier,
+    backModifier: Modifier,
     shuffleModifier: Modifier,
     modifier: Modifier = Modifier
 ) {
     val content = Warm.colors.onHeader
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            if (type != null) {
-                Row(
-                    modifier = typeModifier
-                        .weight(1f, fill = false)
-                        .clip(MaterialTheme.shapes.small)
-                        .clickable(enabled = canChange, onClickLabel = "Change workout type", onClick = onChangeType),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = type.label,
-                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                        style = if (type.label.length > 6) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-                        color = content
-                    )
-                    if (canChange) Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Change category", tint = content)
+            if (canChange) {
+                IconButton(onClick = onBack, modifier = backModifier.offset(x = (-12).dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backDescription, tint = content)
                 }
+            }
+            if (type != null) {
+                Text(
+                    text = type.label,
+                    modifier = Modifier.offset(x = if (canChange) (-8).dp else 0.dp).weight(1f, fill = false).semantics { heading() },
+                    style = if (type.label.length > 6) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
+                    color = content
+                )
                 if (canChange) {
                     IconButton(onClick = onShuffle, modifier = shuffleModifier) {
                         Icon(Icons.Default.Refresh, contentDescription = "Shuffle workout", tint = content)
@@ -604,7 +581,7 @@ private fun WorkoutTitle(
                 }
             }
         }
-        clock()
+        if (!canChange) clock()
     }
 }
 
@@ -636,13 +613,14 @@ private fun WorkoutClock(seconds: Long, isStarted: Boolean, isPaused: Boolean, o
 private fun WorkoutButtons(
     isStarted: Boolean,
     isPaused: Boolean,
+    startText: String,
     onStart: () -> Unit,
     onResume: () -> Unit,
     onComplete: () -> Unit
 ) {
     val soundPlayer = LocalSoundPlayer.current
     when {
-        !isStarted -> PrimaryButton("Start workout", { soundPlayer.play(AppSound.WHOOSH); onStart() }, Modifier.fillMaxWidth())
+        !isStarted -> PrimaryButton(startText, { soundPlayer.play(AppSound.WHOOSH); onStart() }, Modifier.fillMaxWidth())
         isPaused -> Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("Complete", onComplete, Modifier.weight(1f).fillMaxHeight())
             PrimaryButton("Continue workout", onResume, Modifier.weight(1.4f).fillMaxHeight())
@@ -714,6 +692,21 @@ private fun RecordValue(label: String, value: String, color: Color, modifier: Mo
 }
 
 // --- Workout summary ---
+
+/** The finished workout's summary, until it is dismissed. Shown over whatever comes next. */
+@Composable
+fun WorkoutSummary(viewModel: WorkoutViewModel) {
+    val summary by viewModel.workoutSummary.collectAsState()
+    summary?.let { finished ->
+        WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = WorkoutType.from(finished.category)) {
+            WorkoutSummaryScreen(
+                summary = finished,
+                onDismiss = { viewModel.dismissSummary() },
+                onUpdateDuration = { viewModel.updateCompletedWorkoutDuration(finished.workoutId, it) }
+            )
+        }
+    }
+}
 
 @Composable
 private fun WorkoutSummaryScreen(summary: WorkoutSummaryState, onDismiss: () -> Unit, onUpdateDuration: (Long) -> Unit) {

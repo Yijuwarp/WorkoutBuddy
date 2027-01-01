@@ -17,6 +17,8 @@ data class PlanSetup(
         require(daysPerWeek in 2..6) { "daysPerWeek must be 2 to 6" }
         require(weeks > 0) { "weeks must be positive" }
     }
+
+    val totalWorkouts: Int get() = daysPerWeek * weeks
 }
 
 /**
@@ -50,7 +52,7 @@ object PlanSchedule {
     /** The plan's workouts, in order. */
     fun workouts(setup: PlanSetup): List<PlanKind> {
         val cycle = cycleFor(setup)
-        return List(setup.daysPerWeek * setup.weeks) { cycle[it % cycle.size] }
+        return List(setup.totalWorkouts) { cycle[it % cycle.size] }
     }
 
     // Every cycle holds at least three different kinds, so the picker always has a real choice.
@@ -76,6 +78,10 @@ object PlanSchedule {
         val spaced = lastPlannedWorkoutAt?.let { it + spacingMillis(daysPerWeek) } ?: 0L
         return maxOf(recovered, spaced)
     }
+
+    /** How recovered (0 to 100) each of the workout's focus muscles is. */
+    fun recovery(kind: PlanKind, fatigue: Map<String, MuscleFatigue>, now: Long): Map<String, Double> =
+        kind.focusMuscles.associateWith { muscle -> 100.0 - (fatigue[muscle]?.let { Recovery.remaining(it, now) } ?: 0.0) }
 
     fun spacingMillis(daysPerWeek: Int): Long {
         val hours = (HOURS_PER_WEEK / daysPerWeek - SPACING_SLACK_HOURS).coerceAtLeast(MIN_SPACING_HOURS)

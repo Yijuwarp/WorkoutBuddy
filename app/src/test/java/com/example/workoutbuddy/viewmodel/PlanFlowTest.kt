@@ -17,11 +17,14 @@ import com.example.workoutbuddy.plan.PlanGoal
 import com.example.workoutbuddy.plan.PlanKind
 import com.example.workoutbuddy.plan.PlanSetup
 import com.example.workoutbuddy.plan.planKind
+import com.example.workoutbuddy.ui.screens.WorkoutPage
+import com.example.workoutbuddy.ui.screens.workoutPage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -59,7 +62,7 @@ class PlanFlowTest {
             )
         }
         vm = WorkoutViewModel(app, repository)
-        waitUntil("a workout is planned") { vm.activeExerciseStates.value.isNotEmpty() }
+        waitUntil("the profile loads") { vm.userProfile.value != null && vm.planState.value != null }
     }
 
     @After
@@ -78,6 +81,9 @@ class PlanFlowTest {
     private fun names() = vm.activeExerciseStates.value.map { it.exercise.name }
     private fun choices() = runBlocking { vm.plans.choices() }
     private fun kinds() = choices()!!.choices.map { it.workout.planKind }
+    private fun page() =
+        workoutPage(vm.planState.value, vm.isWorkoutStarted.value, vm.isWorkoutOpen.value, vm.isStartingPlan.value, vm.moreAfterWorkoutId.value)
+
     private fun draft() = runBlocking { repository.getActiveWorkoutDraft() }
 
     private fun waitUntilOpen(planWorkoutId: Long?) = waitUntil("planned workout $planWorkoutId is open") {
@@ -108,7 +114,12 @@ class PlanFlowTest {
         vm.activeExerciseStates.value.first().sets.take(setsToLog).forEach { vm.toggleSetCompletion(it.id, true) }
         waitUntil("the sets are logged") { runBlocking { repository.getSetsForWorkout(id) }.count { it.isCompleted } == setsToLog }
         vm.completeWorkout()
-        waitUntil("the next workout is ready") { vm.activeWorkout.value?.let { it.id != id } ?: false && vm.activeExerciseStates.value.isNotEmpty() }
+        waitUntil("the next workout is ready, if there is one") {
+            val next = runBlocking { vm.plans.next() }?.id
+            runBlocking { repository.getWorkoutById(id) }!!.isCompleted && vm.workoutSummary.value?.workoutId == id &&
+                vm.activeWorkout.value?.planWorkoutId == next && vm.activeWorkout.value?.id != id &&
+                (next == null || vm.activeExerciseStates.value.isNotEmpty())
+        }
         return id
     }
 
@@ -174,7 +185,7 @@ class PlanFlowTest {
     @Test
     fun extrasCountInResultsWithoutUsingUpAWorkout() {
         val plan = startPlan()
-        vm.loadOrGenerateActiveWorkout("PULL")
+        vm.openExtraWorkout("PULL")
         waitUntil("the extra is open") { vm.activeWorkout.value?.category == "PULL" && vm.activeExerciseStates.value.isNotEmpty() }
         waitUntilOpen(null)
         val row = exercise("Barbell Row")
@@ -211,7 +222,9 @@ class PlanFlowTest {
         assertEquals(PlanEntity.FINISHED, finished.status)
         assertNotNull(finished.endStaminaScore)
         assertNull(choices())
-        assertNull("without a plan, workouts take turns again", vm.activeWorkout.value!!.planWorkoutId)
+        assertNull(vm.activeWorkout.value)
+        waitUntil("the results show") { page() == WorkoutPage.FINISHED }
+        assertFalse(runBlocking { vm.plans.shouldRemind() })
         val results = runBlocking { vm.plans.results(plan.id) }!!
         assertEquals(1, results.workoutsDone)
         assertTrue(results.staminaScore > plan.startStaminaScore)
@@ -249,6 +262,62 @@ class PlanFlowTest {
         vm.setExerciseFrequency(exercise("Barbell Back Squat").id, Frequency.NEVER)
         waitUntil("today's workout changes") { "Leg Press" in names() && "Barbell Back Squat" !in names() }
         assertTrue(runBlocking { repository.getPlanMainLifts(plan.id) }.any { it.lift == "SQUAT" && it.exerciseId == exercise("Leg Press").id })
+    }
+
+    @Test
+    fun theTabFollowsTheWorkoutFromPickingToDone() {
+        assertEquals(WorkoutPage.SETUP, page())
+        assertTrue("there is no plan to rest for", runBlocking { vm.plans.shouldRemind() })
+        startPlan()
+        waitUntil("it can be picked") { page() == WorkoutPage.PICK }
+        assertTrue(runBlocking { vm.plans.shouldRemind() })
+
+        open(1)
+        waitUntil("it opens") { page() == WorkoutPage.WORKOUT }
+        assertEquals(PlanKind.FULL_PUSH, vm.planState.value!!.openKind)
+        vm.closeWorkout()
+        assertEquals(WorkoutPage.PICK, page())
+        open(1)
+        waitUntil("it opens again") { page() == WorkoutPage.WORKOUT }
+
+        finishWorkout(setsToLog = 2)
+        waitUntil("today is done") { page() == WorkoutPage.DONE_TODAY }
+        val today = vm.planState.value!!.today!!
+        assertEquals(PlanKind.FULL_PUSH, today.kind)
+        assertEquals(2, today.sets)
+        assertFalse("the next workout isn't ready", runBlocking { vm.plans.shouldRemind() })
+
+        vm.openExtraWorkout("CARDIO")
+        waitUntil("the extra opens") { page() == WorkoutPage.WORKOUT && vm.activeWorkout.value?.category == "CARDIO" && vm.activeExerciseStates.value.isNotEmpty() }
+        assertNull(vm.planState.value!!.openKind)
+        finishWorkout()
+        waitUntil("the extra is done") { page() == WorkoutPage.DONE_TODAY && vm.planState.value!!.today!!.kind == null }
+
+        vm.moreAfterWorkoutId.value = vm.planState.value!!.today!!.workout.id
+        assertEquals(WorkoutPage.PICK, page())
+    }
+
+    @Test
+    fun onboardingStartsThePlan() {
+        vm.saveUserProfile("Alex", 30, 170.0, 70.0, "Female", "Beginner", plan = PlanSetup(PlanGoal.STAMINA, 4))
+        assertEquals(WorkoutPage.LOADING, page())
+        waitUntil("the plan is ready") { page() == WorkoutPage.PICK && vm.activeExerciseStates.value.isNotEmpty() }
+        assertEquals(PlanGoal.STAMINA.name, vm.planState.value!!.plan!!.goal)
+        assertEquals(vm.userProfile.value!!.strengthScore, vm.activeWorkout.value!!.startingStrengthScore, 0.001)
+    }
+
+    @Test
+    fun targetsSayWhyAlsoAfterRestarting() {
+        startPlan()
+        val squat = vm.activeExerciseStates.value.first()
+        assertTrue(squat.target!!.isMainLift)
+        assertNull(squat.target!!.note.label)
+        finishWorkout(setsToLog = 3)
+        open(0)
+        val before = vm.activeExerciseStates.value.map { it.target }
+        val restarted = WorkoutViewModel(app, repository)
+        waitUntil("it loads") { restarted.activeExerciseStates.value.size == before.size }
+        assertEquals(before, restarted.activeExerciseStates.value.map { it.target })
     }
 
     @Test

@@ -69,6 +69,8 @@ class WorkoutFlowTest {
     }
 
     private fun startViewModel(): WorkoutViewModel = WorkoutViewModel(app, repository).also { vm ->
+        // Without a plan nothing is prepared, unless a workout was left open.
+        if (runBlocking { repository.getActiveWorkoutDraft() } == null) vm.openExtraWorkout("PUSH")
         waitUntil("a workout is planned") { vm.activeExerciseStates.value.isNotEmpty() }
     }
 
@@ -78,7 +80,7 @@ class WorkoutFlowTest {
     fun alwaysPullUpsJoinTodaysPullWorkoutForAnEasyUser() {
         seedWith(profile)
         val vm = startViewModel()
-        vm.loadOrGenerateActiveWorkout("PULL")
+        vm.openExtraWorkout("PULL")
         waitUntil("it is a pull day") { vm.activeWorkout.value?.category == "PULL" && vm.activeExerciseStates.value.isNotEmpty() }
         assertTrue("Pull-ups" !in vm.names())
 

@@ -208,6 +208,10 @@ interface WorkoutDao {
     @Query("UPDATE plan_workouts SET exerciseIds = NULL WHERE completedWorkoutId IS NULL")
     fun clearPlannedExercises()
 
+    /** Emits whenever plans or logged workouts change. The number itself means nothing. */
+    @Query("SELECT (SELECT COUNT(*) FROM plans) + (SELECT COUNT(*) FROM plan_workouts) + (SELECT COUNT(*) FROM workouts) + (SELECT COUNT(*) FROM workout_sets)")
+    fun observePlanData(): Flow<Int>
+
     @Query("SELECT MAX(date) FROM workouts WHERE isCompleted = 1 AND planWorkoutId IS NOT NULL")
     fun getLastPlannedWorkoutDate(): Long?
 

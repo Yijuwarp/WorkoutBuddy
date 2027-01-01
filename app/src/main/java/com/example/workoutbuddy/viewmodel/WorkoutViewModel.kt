@@ -22,10 +22,13 @@ import com.example.workoutbuddy.data.database.*
 import com.example.workoutbuddy.data.defaultRestSeconds
 import com.example.workoutbuddy.plan.MuscleFatigue
 import com.example.workoutbuddy.plan.PlanManager
-import com.example.workoutbuddy.plan.PlanSetup
 import com.example.workoutbuddy.plan.PlanExercises
+import com.example.workoutbuddy.plan.PlanSetup
+import com.example.workoutbuddy.plan.PlanState
 import com.example.workoutbuddy.plan.Recovery
+import com.example.workoutbuddy.plan.TargetNote
 import com.example.workoutbuddy.plan.planKind
+import com.example.workoutbuddy.plan.targetNote
 import com.example.workoutbuddy.data.describeSet
 import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.data.formatTime
@@ -80,6 +83,19 @@ class WorkoutViewModel(
 
     /** The user's workout plan. Without one, workouts simply take turns. */
     val plans = PlanManager(repository)
+
+    /** What the Workout tab shows about the plan. Null until loaded. */
+    val planState = MutableStateFlow<PlanState?>(null)
+
+    /** True while a new plan is being made, so the old state isn't shown in between. */
+    val isStartingPlan = MutableStateFlow(false)
+
+    /** Whether the user opened a workout from the plan, rather than looking at what to pick. */
+    val isWorkoutOpen = MutableStateFlow(false)
+
+    /** The finished workout after which the user asked for another one the same day. */
+    val moreAfterWorkoutId = MutableStateFlow<Long?>(null)
+
     val settings = (application as? WorkoutApplication)?.settings ?: AppSettings(application)
 
     val isExerciseScreenOpen = MutableStateFlow(false)
@@ -271,6 +287,7 @@ class WorkoutViewModel(
             evaluateScoreDecay()
             loadOrGenerateActiveWorkout()
         }
+        viewModelScope.launch { repository.observePlanData().conflate().collect { updatePlanState() } }
         // Anything changed before this finishes loading is newer, so it wins.
         viewModelScope.launch { restTimes.value = repository.getRestTimes() + restTimes.value }
         refreshExerciseUsageStats()
@@ -294,19 +311,11 @@ class WorkoutViewModel(
     }
 
     /**
-     * Shows the workout being planned or done. Without one it plans the next: from the user's plan
-     * if they have one, else the next type in turn. [forceCategory] plans that type instead, as a
-     * one-off that doesn't use up a planned workout.
+     * Loads the workout being planned or done. Without one it prepares the next from the user's
+     * plan, or nothing when there is no active plan.
      */
-    fun loadOrGenerateActiveWorkout(forceCategory: String? = null) = launchDraftChange {
-        var draft = repository.getActiveWorkoutDraft()
-
-        // If user forces a category, delete current draft and start fresh
-        if (forceCategory != null && draft != null && (draft.category != forceCategory || draft.planWorkoutId != null)) {
-            setAside(draft)
-            draft = null
-        }
-
+    fun loadOrGenerateActiveWorkout() = launchDraftChange {
+        val draft = repository.getActiveWorkoutDraft()
         if (draft != null) {
             activeWorkout.value = draft
             displayedIntensity.value = draft.intensityScore
@@ -319,25 +328,62 @@ class WorkoutViewModel(
             }
             loadExerciseStatesForWorkout(draft.id)
         } else {
-            val planned = if (forceCategory == null) plans.next() else null
-            createDraft(forceCategory ?: planned?.planKind?.category ?: determineNextCategory(), planned?.id)
+            plans.next()?.let { createDraft(it.planKind.category, it.id) }
         }
     }
 
     /** Opens one of the plan's workouts. Does nothing while a workout is in progress. */
     fun openPlannedWorkout(planWorkoutId: Long) = launchDraftChange {
         val planned = plans.workout(planWorkoutId)?.takeIf { it.completedWorkoutId == null } ?: return@launchDraftChange
+        openWorkout(planned.planKind.category, planned.id)
+    }
+
+    /** Opens a one-off workout that doesn't use up a planned one. Does nothing while a workout is in progress. */
+    fun openExtraWorkout(category: String) = launchDraftChange { openWorkout(category, null) }
+
+    private suspend fun openWorkout(category: String, planWorkoutId: Long?) {
         val draft = repository.getActiveWorkoutDraft()
-        if (draft?.isStarted == true || draft?.planWorkoutId == planWorkoutId) return@launchDraftChange
-        draft?.let { setAside(it) }
-        createDraft(planned.planKind.category, planned.id)
+        if (draft?.isStarted == true) return
+        if (draft == null || draft.category != category || draft.planWorkoutId != planWorkoutId) {
+            draft?.let { setAside(it) }
+            createDraft(category, planWorkoutId)
+        } else if (refreshTargets(draft, repository.getUserProfile())) {
+            // It was prepared a while ago, and time off since then lowers its targets.
+            loadExerciseStatesForWorkout(draft.id)
+        }
+        updatePlanState()
+        isWorkoutOpen.value = true
+    }
+
+    /** Back from an opened workout to picking one. */
+    fun closeWorkout() {
+        isWorkoutOpen.value = false
+    }
+
+    private val planStateUpdates = Mutex()
+
+    // One at a time, so an older answer can't replace a newer one.
+    private suspend fun updatePlanState() = planStateUpdates.withLock { planState.value = plans.state() }
+
+    /** Brings the countdown and recovery up to the current time. */
+    fun refreshPlanState() {
+        viewModelScope.launch { updatePlanState() }
     }
 
     /** Starts a new plan in place of the current one. Does nothing while a workout is in progress. */
     fun startPlan(setup: PlanSetup) {
-        viewModelScope.launch {
-            val started = draftChanges.withLock { plans.start(setup) }
-            if (started != null) loadOrGenerateActiveWorkout()
+        viewModelScope.launch { makePlan(setup) }
+    }
+
+    private suspend fun makePlan(setup: PlanSetup) {
+        isStartingPlan.value = true
+        try {
+            draftChanges.withLock { plans.start(setup) } ?: return
+            isWorkoutOpen.value = false
+            loadOrGenerateActiveWorkout()
+            updatePlanState()
+        } finally {
+            isStartingPlan.value = false
         }
     }
 
@@ -378,20 +424,31 @@ class WorkoutViewModel(
             startingStaminaScore = updated.staminaScore
         )
         repository.updateWorkout(updatedDraft)
-        for ((exerciseId, sets) in repository.getSetsForWorkout(draft.id).groupBy { it.exerciseId }) {
-            val exercise = repository.getExerciseById(exerciseId) ?: continue
-            val rec = recommendationFor(exercise, updated)
-            sets.forEach { repository.updateWorkoutSet(it.withRecommendation(rec)) }
-        }
+        refreshTargets(updatedDraft, updated)
         if (activeWorkout.value?.id == draft.id) {
             activeWorkout.value = updatedDraft
             loadExerciseStatesForWorkout(draft.id)
         }
     }
 
+    /** Works out the targets of an unstarted workout again. True when any of them changed. */
+    private suspend fun refreshTargets(draft: WorkoutEntity, profile: UserProfileEntity?): Boolean {
+        var changed = false
+        for ((exerciseId, sets) in repository.getSetsForWorkout(draft.id).groupBy { it.exerciseId }) {
+            val exercise = repository.getExerciseById(exerciseId) ?: continue
+            val target = recommendationFor(exercise, profile)
+            sets.filter { it.withRecommendation(target) != it }.forEach {
+                repository.updateWorkoutSet(it.withRecommendation(target))
+                changed = true
+            }
+        }
+        return changed
+    }
+
     private suspend fun recommendationFor(exercise: ExerciseEntity, profile: UserProfileEntity?): SetRecommendation {
         val sessions = repository.getRecentSessions(exercise.id)
         val lastWorkout = sessions.firstOrNull()?.let { repository.getWorkoutById(it.first().workoutId) }
+        val isMainLift = plans.isMainLift(exercise.id)
         val target = WorkoutProgressionHelper.recommendSet(
             exercise = exercise,
             recentSessions = sessions,
@@ -400,12 +457,25 @@ class WorkoutViewModel(
             strengthScore = profile?.strengthScore ?: 100.0,
             staminaScore = profile?.staminaScore ?: 100.0,
             bodyWeight = profile?.weight ?: 75.0,
-            isMainLift = plans.isMainLift(exercise.id)
+            isMainLift = isMainLift
         )
         // In a planned lifting workout, cardio is a short finish rather than a session of its own.
         val draft = repository.getActiveWorkoutDraft()
         val isFinisher = exercise.type == "CARDIO" && draft?.planWorkoutId != null && draft.category != "CARDIO"
+        if (draft != null) {
+            targetNotes[draft.id to exercise.id] = ExerciseTarget(isMainLift, targetNote(exercise, target, isMainLift, isFinisher))
+        }
         return if (isFinisher) WorkoutProgressionHelper.shortenCardio(target, CARDIO_FINISHER_SECONDS) else target
+    }
+
+    // Why each target in the current workout is what it is, by workout and exercise. Worked out with
+    // the target, or again when the app was restarted since.
+    private val targetNotes = mutableMapOf<Pair<Long, Int>, ExerciseTarget>()
+
+    private suspend fun targetFor(workoutId: Long, exercise: ExerciseEntity): ExerciseTarget? {
+        val key = workoutId to exercise.id
+        if (key !in targetNotes) recommendationFor(exercise, repository.getUserProfile())
+        return targetNotes[key]
     }
 
     private fun WorkoutSetEntity.withRecommendation(rec: SetRecommendation) = copy(
@@ -414,18 +484,6 @@ class WorkoutViewModel(
         recommendedTime = rec.time,
         recommendedDistance = rec.distance
     )
-
-    private suspend fun determineNextCategory(): String {
-        val last5 = repository.getLast5CompletedWorkouts()
-        if (last5.isEmpty()) return "PUSH"
-        
-        return when (last5.first().category) {
-            "PUSH" -> "PULL"
-            "PULL" -> "LOWER_BODY"
-            "LOWER_BODY" -> "PUSH"
-            else -> "PUSH"
-        }
-    }
 
     private suspend fun generateExercisesForWorkout(workout: WorkoutEntity) {
         val profile = repository.getUserProfile()
@@ -494,7 +552,8 @@ class WorkoutViewModel(
                     exercise = exercise,
                     sets = exerciseSets,
                     best = best?.valuesFor(exercise),
-                    last = lastCompletedSet?.valuesFor(exercise)
+                    last = lastCompletedSet?.valuesFor(exercise),
+                    target = targetFor(workoutId, exercise)
                 )
             )
         }
@@ -1103,6 +1162,7 @@ class WorkoutViewModel(
                 repository.deleteWorkout(workout.id)
                 activeWorkout.value = null
                 isWorkoutStarted.value = false
+                isWorkoutOpen.value = false
                 loadOrGenerateActiveWorkout()
                 return@launchSetEdit
             }
@@ -1162,6 +1222,7 @@ class WorkoutViewModel(
             timerJob?.cancel()
             cooldownJob?.cancel()
             cooldownExerciseName.value = null
+            recordBrokenCelebration.value = null // the summary lists every record
 
             // Delete all uncompleted sets for this workout from the database
             allSets.filter { !it.isCompleted }.forEach {
@@ -1231,7 +1292,10 @@ class WorkoutViewModel(
                 staminaScoreDelta = staminaDelta
             )
 
-            // Clear state and prep next
+            // Clear state and prep next. The plan goes first, so the tab never offers this workout again.
+            updatePlanState()
+            isWorkoutOpen.value = false
+            targetNotes.clear()
             activeWorkout.value = null
             isWorkoutStarted.value = false
             isTimerPaused.value = false
@@ -1526,7 +1590,7 @@ class WorkoutViewModel(
                 type = type,
                 bodyPart = bodyPart,
                 impactLevel = impactLevel,
-                category = category,
+                category = categoryForNewExercise(category, bodyPart),
                 calorieBurnRate = when (type) {
                     "LIFT" -> 3.0
                     "CARDIO" -> 8.0
@@ -1717,8 +1781,11 @@ class WorkoutViewModel(
         gender: String,
         gymExperience: String,
         equipmentOwned: Set<com.example.workoutbuddy.data.Equipment> = com.example.workoutbuddy.data.Equipment.entries.toSet(),
-        workoutLengthMinutes: Int = 45
+        workoutLengthMinutes: Int = 45,
+        plan: PlanSetup? = null
     ) {
+        // Set before the profile exists, which is what ends onboarding.
+        if (plan != null) isStartingPlan.value = true
         viewModelScope.launch {
             val initialStrength = calculateInitialStrengthScore(age, height, weight, gender, gymExperience)
             val initialStamina = calculateInitialStaminaScore(age, height, weight, gender, gymExperience)
@@ -1746,21 +1813,7 @@ class WorkoutViewModel(
             )
             repository.saveUserProfile(profile)
 
-            // Update active draft workout if exists to match user starting scores & regenerate recommended sets
-            val draft = activeWorkout.value
-            if (draft != null && !draft.isCompleted) {
-                val updatedDraft = draft.copy(
-                    startingStrengthScore = initialStrength,
-                    startingStaminaScore = profile.staminaScore
-                )
-                repository.updateWorkout(updatedDraft)
-                activeWorkout.value = updatedDraft
-                
-                repository.deleteWorkoutSetsForWorkout(draft.id)
-                plans.forgetExercises()
-                generateExercisesForWorkout(updatedDraft)
-                loadExerciseStatesForWorkout(draft.id)
-            }
+            if (plan != null) makePlan(plan)
         }
     }
 
@@ -2217,8 +2270,11 @@ data class ActiveExerciseState(
     val sets: List<WorkoutSetEntity>,
     /** Best set and latest set from earlier workouts, or null when it hasn't been done before. */
     val best: SetValues? = null,
-    val last: SetValues? = null
+    val last: SetValues? = null,
+    val target: ExerciseTarget? = null
 )
+
+data class ExerciseTarget(val isMainLift: Boolean, val note: TargetNote)
 
 data class WorkoutSummaryState(
     val workoutId: Long,

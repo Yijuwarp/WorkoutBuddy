@@ -39,6 +39,20 @@ fun exercisePools(category: String, all: List<ExerciseEntity>): Pair<List<Exerci
     }
 }
 
+/**
+ * The category for an exercise the user creates during a workout. Upper and full body workouts pick
+ * from the push, pull and lower body exercises, so a new one has to go into one of those.
+ */
+fun categoryForNewExercise(workoutCategory: String, bodyPart: String): String {
+    if (workoutCategory != "UPPER_BODY" && workoutCategory != "FULL_BODY") return workoutCategory
+    if (bodyPart.contains("Full Body", ignoreCase = true)) return "FULL_BODY"
+    return when (WorkoutPerformanceCalculator.muscleGroupsForBodyPart(bodyPart).firstOrNull()) {
+        "Back", "Biceps" -> "PULL"
+        "Quads", "Hamstrings", "Glutes", "Calves" -> "LOWER_BODY"
+        else -> "PUSH"
+    }
+}
+
 // Bucket key for the per-muscle cap. Goes by the main muscle, so "Chest" and "Upper Chest" share one. Any "Full Body" variant ("Full Body",
 // "Core & Full Body", ...) shares one bucket, so a workout can hold at most
 // maxPerBodyPart full-body exercises in total — they're valid on every day, but

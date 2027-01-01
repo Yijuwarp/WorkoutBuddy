@@ -11,13 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,17 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -47,11 +38,9 @@ import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.ui.components.*
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private const val STEP_COUNT = 9
+private const val STEP_COUNT = 12
 
 // Workout length choices shared by onboarding and Profile settings.
 val WORKOUT_LENGTH_OPTIONS = listOf(
@@ -80,6 +69,7 @@ fun OnboardingScreen(
     var gymExperience by rememberSaveable { mutableStateOf("Beginner") }
     var equipmentOwned by rememberSaveable { mutableStateOf(Equipment.entries.toSet()) }
     var workoutLength by rememberSaveable { mutableStateOf(45) }
+    var plan by rememberSaveable(stateSaver = PlanSetupSaver) { mutableStateOf(DefaultPlanSetup) }
 
     // Keep height/weight defaults matched to gender until the user manually adjusts either
     // slider, so switching gender on the previous step doesn't silently keep stale defaults.
@@ -103,7 +93,10 @@ fun OnboardingScreen(
         6 -> "How long should workouts be?"
         7 -> "What equipment do you have?"
         8 -> "App permissions"
-        else -> "Your fitness profile"
+        9 -> "Your fitness profile"
+        10 -> "What's your goal?"
+        11 -> "How many days a week?"
+        else -> "We suggest"
     }
     val nextEnabled = when (step) {
         1 -> nickname.isNotBlank()
@@ -127,7 +120,7 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (step in 2 until STEP_COUNT) {
+                if (step > 1) {
                     SecondaryButton(text = "Back", onClick = { step-- }, modifier = Modifier.weight(1f))
                 }
                 if (step < STEP_COUNT) {
@@ -139,11 +132,11 @@ fun OnboardingScreen(
                     )
                 } else {
                     PrimaryButton(
-                        text = "Continue to app",
+                        text = "Start this plan",
                         onClick = {
-                            viewModel.saveUserProfile(nickname.ifBlank { "Buddy" }, age, height, weight, gender, gymExperience, equipmentOwned, workoutLength)
+                            viewModel.saveUserProfile(nickname.ifBlank { "Buddy" }, age, height, weight, gender, gymExperience, equipmentOwned, workoutLength, plan)
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1.25f)
                     )
                 }
             }
@@ -206,13 +199,19 @@ fun OnboardingScreen(
                                 onDeselectAll = { equipmentOwned = emptySet() }
                             )
                             8 -> PermissionsStep()
-                            STEP_COUNT -> ReadyStep(
+                            9 -> ReadyStep(
                                 gender = gender,
                                 age = age,
                                 height = height,
                                 weight = weight,
                                 gymExperience = gymExperience
                             )
+                            10 -> GoalStep(plan.goal) { plan = plan.copy(goal = it) }
+                            11 -> DaysStep(plan.daysPerWeek) { plan = plan.copy(daysPerWeek = it) }
+                            STEP_COUNT -> {
+                                Text(plan.goal.title, style = MaterialTheme.typography.titleLarge)
+                                SuggestionStep(plan) { plan = it }
+                            }
                         }
                     }
                 }
@@ -277,7 +276,7 @@ private fun AgeStep(
 ) {
     val soundPlayer = LocalSoundPlayer.current
     HelperText("Age affects fitness and recovery estimates.")
-    NumberStepper(
+    CountStepper(
         value = "$age",
         unit = "years old",
         decreaseDescription = "Decrease Age",
@@ -338,7 +337,7 @@ private fun MetricPicker(
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-        NumberStepper(
+        CountStepper(
             value = value,
             unit = unit,
             decreaseDescription = "Decrease $label",
@@ -353,76 +352,6 @@ private fun MetricPicker(
             valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
             modifier = Modifier.semantics { contentDescription = label }
         )
-    }
-}
-
-@Composable
-private fun NumberStepper(
-    value: String,
-    unit: String,
-    decreaseDescription: String,
-    increaseDescription: String,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
-    repeatOnHold: Boolean = false
-) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RoundButton("−", decreaseDescription, repeatOnHold, onDecrease)
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.displayMedium, color = Warm.colors.ink, maxLines = 1)
-            Text(unit, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted, textAlign = TextAlign.Center)
-        }
-        RoundButton("+", increaseDescription, repeatOnHold, onIncrease)
-    }
-}
-
-@Composable
-private fun RoundButton(
-    symbol: String,
-    description: String,
-    repeatOnHold: Boolean,
-    onClick: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var pressed by remember { mutableStateOf(false) }
-    val currentOnClick by rememberUpdatedState(onClick)
-    val press = Modifier.pointerInput(repeatOnHold) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            pressed = true
-            currentOnClick()
-            val job = scope.launch {
-                delay(350L)
-                while (isActive) {
-                    currentOnClick()
-                    delay(80L)
-                }
-            }
-            try {
-                do {
-                    val event = awaitPointerEvent()
-                } while (event.changes.any { it.pressed })
-            } finally {
-                job.cancel()
-                pressed = false
-            }
-        }
-    }
-    Box(
-        modifier = Modifier
-            .size(60.dp)
-            .cardShadow(Warm.colors, CircleShape)
-            .clip(CircleShape)
-            .background(if (pressed) Warm.colors.tint else Warm.colors.surface)
-            .then(if (repeatOnHold) press else Modifier.clickable(onClick = onClick))
-            .clearAndSetSemantics {
-                contentDescription = description
-                role = Role.Button
-                onClick { currentOnClick(); true }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(symbol, style = MaterialTheme.typography.headlineSmall, color = Warm.colors.ink)
     }
 }
 

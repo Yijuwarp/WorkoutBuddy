@@ -70,6 +70,7 @@ interface SetActions {
 fun ExerciseDetailScreen(
     exerciseState: ActiveExerciseState,
     isWorkoutStarted: Boolean,
+    isPlanned: Boolean,
     actions: SetActions,
     restSeconds: Int?,
     onAdjustRest: (Int) -> Unit,
@@ -164,7 +165,7 @@ fun ExerciseDetailScreen(
         )
     }
     val title: @Composable () -> Unit = {
-        ExerciseTitle(exerciseState, isWorkoutStarted, onDismissRequest, onHowTo = { showHowTo = true }, onOptions = { showOptions = true })
+        ExerciseTitle(exerciseState, isWorkoutStarted, isPlanned, onDismissRequest, onHowTo = { showHowTo = true }, onOptions = { showOptions = true })
     }
     val setCount: @Composable (WorkoutSetEntity) -> Unit = { set ->
         Text(
@@ -237,6 +238,7 @@ private fun beatsRecord(state: ActiveExerciseState, set: WorkoutSetEntity, value
 private fun ExerciseTitle(
     state: ActiveExerciseState,
     isWorkoutStarted: Boolean,
+    isPlanned: Boolean,
     onBack: () -> Unit,
     onHowTo: () -> Unit,
     onOptions: () -> Unit
@@ -264,6 +266,15 @@ private fun ExerciseTitle(
         TextButton(onClick = onHowTo) {
             Text("How-to", style = MaterialTheme.typography.labelLarge, color = Warm.colors.ink, maxLines = 1)
         }
+    }
+    // Once sets are being logged, the numbers need the room.
+    state.target?.takeIf { state.sets.none { it.isCompleted } }?.let { target ->
+        val role = if (isPlanned) "${state.role}. " else ""
+        Text(
+            role + target.note.why,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            style = MaterialTheme.typography.bodyMedium
+        )
     }
 }
 

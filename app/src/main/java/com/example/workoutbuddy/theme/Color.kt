@@ -6,11 +6,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-/** The five kinds of workout, each with its own colour. [id] is the category stored in the database. */
+/** The kinds of workout, each with its own colour. [id] is the category stored in the database. */
 enum class WorkoutType(val id: String, val label: String) {
     PUSH("PUSH", "Push"),
     PULL("PULL", "Pull"),
     LOWER_BODY("LOWER_BODY", "Lower body"),
+    UPPER_BODY("UPPER_BODY", "Upper body"),
     CARDIO("CARDIO", "Cardio"),
     FULL_BODY("FULL_BODY", "Full body");
 
@@ -28,6 +29,7 @@ private val LightTypes = mapOf(
     WorkoutType.PUSH to TypeColor(Color(0xFFFF9580), Aubergine, Color(0xFFCB766F)),
     WorkoutType.PULL to TypeColor(Color(0xFF8FCDF2), Aubergine, Color(0xFF7297BB)),
     WorkoutType.LOWER_BODY to TypeColor(Color(0xFFFFD264), Aubergine, Color(0xFFAB8853)),
+    WorkoutType.UPPER_BODY to TypeColor(Color(0xFFF79AC0), Aubergine, Color(0xFFBC6F95)),
     WorkoutType.CARDIO to TypeColor(Color(0xFF8EDCB5), Aubergine, Color(0xFF6C988A)),
     WorkoutType.FULL_BODY to TypeColor(Color(0xFFCDB2F5), Aubergine, Color(0xFF9D84BD))
 )
@@ -37,6 +39,7 @@ private val DarkTypes = mapOf(
     WorkoutType.PULL to TypeColor(Color(0xFF40789A), Color.White, Color(0xFF40789A)),
     // Yellow turns muddy when darkened like the others, so it stays golden with dark text.
     WorkoutType.LOWER_BODY to TypeColor(Color(0xFFDDAA3C), Aubergine, Color(0xFFDDAA3C)),
+    WorkoutType.UPPER_BODY to TypeColor(Color(0xFFA34C73), Color.White, Color(0xFFB45C84)),
     WorkoutType.CARDIO to TypeColor(Color(0xFF3D7D5D), Color.White, Color(0xFF3D7D5D)),
     WorkoutType.FULL_BODY to TypeColor(Color(0xFF8064A8), Color.White, Color(0xFF8064A8))
 )
@@ -46,6 +49,7 @@ private val LightWash = mapOf(
     WorkoutType.PUSH to Color(0xFFFFEEEB),
     WorkoutType.PULL to Color(0xFFEDF7FD),
     WorkoutType.LOWER_BODY to Color(0xFFFFF8E6),
+    WorkoutType.UPPER_BODY to Color(0xFFFEF0F6),
     WorkoutType.CARDIO to Color(0xFFEDF9F3),
     WorkoutType.FULL_BODY to Color(0xFFF7F3FD)
 )
@@ -85,6 +89,11 @@ data class WarmColors(
 
     /** Pill on the header, such as the workout clock. Moves away from the text so it stays readable. */
     val headerChip: Color get() = lerp(header, if (onHeader == Color.White) Color.Black else Color.White, 0.2f)
+    /** Quiet header for screens about the plan rather than one workout. */
+    fun withPlainHeader(): WarmColors =
+        if (isDark) copy(header = Color(0xFF43304F), onHeader = Color.White, mark = Color(0xFF9D84BD))
+        else copy(header = Color(0xFFE3D6EC), onHeader = Aubergine, mark = Color(0xFF8064A8))
+
     val headerTrack: Color get() = lerp(header, onHeader, 0.2f)
     val hillBack: Color get() = lerp(header, Aubergine, 0.13f)
     val hillFront: Color get() = lerp(header, Aubergine, 0.24f)

@@ -7,9 +7,27 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.example.workoutbuddy.MainActivity
+import com.example.workoutbuddy.WorkoutApplication
+import com.example.workoutbuddy.plan.PlanManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class DailyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as WorkoutApplication
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (PlanManager(app.repository).shouldRemind()) showReminder(context)
+            } finally {
+                DailyReminderScheduler.scheduleNext(context)
+                pending.finish()
+            }
+        }
+    }
+
+    private fun showReminder(context: Context) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -34,9 +52,6 @@ class DailyReminderReceiver : BroadcastReceiver() {
             .build()
 
         notificationManager.notify(NOTIFICATION_ID, notification)
-
-        // Re-schedule for the next day
-        DailyReminderScheduler.scheduleNext(context)
     }
 
     companion object {

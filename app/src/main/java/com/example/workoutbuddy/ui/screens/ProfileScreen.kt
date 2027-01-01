@@ -249,7 +249,7 @@ fun ProfileScreen(
     if (showWorkoutLengthDialog) {
         MenuSheet("Workout length", onDismiss = { showWorkoutLengthDialog = false }) {
             Text(
-                "Short workouts skip the cardio finisher.",
+                "Your next workouts are sized to fit.",
                 modifier = Modifier.padding(bottom = 12.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = Warm.colors.muted

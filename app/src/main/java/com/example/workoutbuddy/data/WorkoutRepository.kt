@@ -259,6 +259,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
     suspend fun clearPlannedExercises() = withContext(Dispatchers.IO) { workoutDao.clearPlannedExercises() }
 
+    fun observePlanData(): Flow<Int> = workoutDao.observePlanData()
+
     suspend fun getLastPlannedWorkoutDate(): Long? = withContext(Dispatchers.IO) { workoutDao.getLastPlannedWorkoutDate() }
 
     suspend fun getWorkoutsInPlan(planId: Long): List<WorkoutEntity> = withContext(Dispatchers.IO) { workoutDao.getWorkoutsInPlan(planId) }
