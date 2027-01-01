@@ -2,6 +2,7 @@ package com.example.workoutbuddy.viewmodel
 
 import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
+import com.example.workoutbuddy.data.database.isBodyweightLift
 import kotlin.math.abs
 
 private const val PERFORMANCE_MULTIPLIER = 1.5
@@ -20,7 +21,10 @@ object WorkoutPerformanceCalculator {
         TIME_ONLY_CARDIO.any { name.contains(it, ignoreCase = true) }
 
     fun muscleGroupsForBodyPart(bodyPart: String): List<String> {
-        val parts = bodyPart.split("&").map { it.trim() }
+        // Built-in exercises join parts with "&", custom ones with ",". "Legs" was a choice for
+        // custom exercises before it was split into the muscles recovery actually tracks.
+        val parts = bodyPart.split('&', ',').map { it.trim() }
+            .flatMap { if (it.equals("Legs", ignoreCase = true)) listOf("Quads", "Hamstrings", "Glutes") else listOf(it) }
         return parts.mapNotNull { part ->
             when {
                 part.contains("Chest", ignoreCase = true) -> "Chest"
@@ -131,7 +135,8 @@ object WorkoutPerformanceCalculator {
         )
         val expected = calculateSetPerformance(
             exerciseName = exercise.name,
-            weight = set.recommendedWeight,
+            // A plan made before the exercise became reps-only can still carry a weight.
+            weight = if (exercise.isBodyweightLift) 0.0 else set.recommendedWeight,
             reps = set.recommendedReps,
             time = set.recommendedTime,
             distance = set.recommendedDistance,

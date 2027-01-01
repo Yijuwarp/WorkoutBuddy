@@ -453,19 +453,16 @@ fun SetRowItem(
                                 value = distanceInput,
                                 onValueChange = {
                                     distanceInput = it
+                                    // Save as it's typed: logging or starting the timer doesn't
+                                    // reliably move focus away first.
+                                    val inc = if (isIncline) inclineInput.text.toDoubleOrNull() else null
+                                    onValuesChanged(null, null, localTime, it.text.toDoubleOrNull(), inc)
                                 },
                                 modifier = Modifier
                                     .width(if (isIncline) 64.dp else 72.dp)
                                     .height(50.dp)
                                     .onFocusChanged { focusState ->
-                                        val wasFocused = distanceFocused
                                         distanceFocused = focusState.isFocused
-                                        if (wasFocused && !focusState.isFocused) {
-                                            val d = distanceInput.text.toDoubleOrNull()
-                                            val t = localTime
-                                            val inc = if (isIncline) inclineInput.text.toDoubleOrNull() else null
-                                            onValuesChanged(null, null, t, d, inc)
-                                        }
                                     },
                                 textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -485,19 +482,13 @@ fun SetRowItem(
                                     value = inclineInput,
                                     onValueChange = {
                                         inclineInput = it
+                                        onValuesChanged(null, null, localTime, distanceInput.text.toDoubleOrNull(), it.text.toDoubleOrNull())
                                     },
                                     modifier = Modifier
                                         .width(64.dp)
                                         .height(50.dp)
                                         .onFocusChanged { focusState ->
-                                            val wasFocused = inclineFocused
                                             inclineFocused = focusState.isFocused
-                                            if (wasFocused && !focusState.isFocused) {
-                                                val inc = inclineInput.text.toDoubleOrNull()
-                                                val d = distanceInput.text.toDoubleOrNull()
-                                                val t = localTime
-                                                onValuesChanged(null, null, t, d, inc)
-                                            }
                                         },
                                     textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

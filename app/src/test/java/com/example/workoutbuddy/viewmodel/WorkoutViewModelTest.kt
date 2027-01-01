@@ -244,5 +244,11 @@ class WorkoutViewModelTest {
         assertEquals("CARDIO", walking?.category)
     }
 
-}
 
+    @Test
+    fun customExercisesCountEveryBodyPartTheyList() {
+        assertEquals(listOf("Calves", "Glutes"), WorkoutPerformanceCalculator.muscleGroupsForBodyPart("Calves, Glutes"))
+        assertEquals(listOf("Quads", "Glutes"), WorkoutPerformanceCalculator.muscleGroupsForBodyPart("Quads & Glutes"))
+        assertEquals(listOf("Quads", "Hamstrings", "Glutes"), WorkoutPerformanceCalculator.muscleGroupsForBodyPart("Legs"))
+    }
+}

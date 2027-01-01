@@ -38,7 +38,7 @@ import com.example.workoutbuddy.ui.components.FrequencySlider
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
 private val MUSCLE_GROUPS = listOf(
-    "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Legs", "Core", "Glutes", "Calves", "Cardio", "Full Body"
+    "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Core", "Glutes", "Calves", "Cardio", "Full Body"
 )
 
 /**
@@ -77,7 +77,8 @@ fun ManageExercisesScreen(
             EquipmentFilterMode.BODYWEIGHT -> exercise.equipment.isBlank()
             EquipmentFilterMode.AVAILABLE -> {
                 val required = Equipment.parseCsv(exercise.equipment)
-                required.isEmpty() || required.all { it in ownedEquipment }
+                // Keep "Always" picks in view so the reason they're blocked can be seen.
+                required.all { it in ownedEquipment } || preferences[exercise.id] == Frequency.ALWAYS
             }
         }
     }
@@ -148,17 +149,18 @@ fun ManageExercisesScreen(
                     equipmentFilter = equipmentFilter,
                     onEquipmentFilterChange = { equipmentFilter = it }
                 )
-                val filtered = remember(searchQuery, allExercises, sortMode, equipmentFilter, usageStats) {
-                    sortExercises(
-                        allExercises.filter {
-                            (it.name.contains(searchQuery, ignoreCase = true) ||
-                                it.bodyPart.contains(searchQuery, ignoreCase = true)) &&
-                                passesEquipmentFilter(it)
-                        }
-                    )
+                val matches = remember(searchQuery, allExercises) {
+                    allExercises.filter {
+                        it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true)
+                    }
+                }
+                val filtered = remember(matches, sortMode, equipmentFilter, usageStats, preferences, ownedEquipment) {
+                    sortExercises(matches.filter { passesEquipmentFilter(it) })
                 }
                 ExerciseFrequencyList(
                     exercises = filtered,
+                    hiddenByFilter = matches.size - filtered.size,
+                    onShowAll = { equipmentFilter = EquipmentFilterMode.ALL },
                     ownedEquipment = ownedEquipment,
                     preferences = preferences,
                     onSetFrequency = { id, freq -> viewModel.setExerciseFrequency(id, freq) }
@@ -215,17 +217,19 @@ fun ManageExercisesScreen(
                     equipmentFilter = equipmentFilter,
                     onEquipmentFilterChange = { equipmentFilter = it }
                 )
-                val filtered = remember(searchQuery, allExercises, selectedMuscleGroup, sortMode, equipmentFilter, usageStats) {
-                    sortExercises(
-                        allExercises.filter {
-                            it.bodyPart.contains(selectedMuscleGroup!!, ignoreCase = true) &&
-                                (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true)) &&
-                                passesEquipmentFilter(it)
-                        }
-                    )
+                val matches = remember(searchQuery, allExercises, selectedMuscleGroup) {
+                    allExercises.filter {
+                        it.bodyPart.contains(selectedMuscleGroup!!, ignoreCase = true) &&
+                            (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true))
+                    }
+                }
+                val filtered = remember(matches, sortMode, equipmentFilter, usageStats, preferences, ownedEquipment) {
+                    sortExercises(matches.filter { passesEquipmentFilter(it) })
                 }
                 ExerciseFrequencyList(
                     exercises = filtered,
+                    hiddenByFilter = matches.size - filtered.size,
+                    onShowAll = { equipmentFilter = EquipmentFilterMode.ALL },
                     ownedEquipment = ownedEquipment,
                     preferences = preferences,
                     onSetFrequency = { id, freq -> viewModel.setExerciseFrequency(id, freq) }
@@ -327,6 +331,8 @@ private fun SearchAndFilterRow(
 @Composable
 private fun ExerciseFrequencyList(
     exercises: List<ExerciseEntity>,
+    hiddenByFilter: Int,
+    onShowAll: () -> Unit,
     ownedEquipment: Set<Equipment>,
     preferences: Map<Int, Frequency>,
     onSetFrequency: (Int, Frequency?) -> Unit
@@ -335,6 +341,9 @@ private fun ExerciseFrequencyList(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     ) {
+        if (exercises.isEmpty()) {
+            item { com.example.workoutbuddy.ui.components.NoExercisesNotice(hiddenByFilter, onShowAll) }
+        }
         items(exercises) { exercise ->
             ManageExerciseRow(
                 exercise = exercise,

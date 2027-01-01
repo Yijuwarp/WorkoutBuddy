@@ -16,6 +16,8 @@ import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Calendar
 
 private const val PERFORMANCE_MULTIPLIER = 1.5
@@ -593,6 +595,14 @@ class WorkoutViewModel(
 
     // --- Logging & Set Updates ---
 
+    // Typing in a set, logging it and finishing the workout each read, change and save the same
+    // rows. They run one at a time so none of them overwrites another with stale values.
+    private val setEdits = Mutex()
+
+    private fun launchSetEdit(block: suspend () -> Unit) {
+        viewModelScope.launch { setEdits.withLock { block() } }
+    }
+
     fun updateSetValues(
         setId: Long,
         weight: Double?,
@@ -601,7 +611,7 @@ class WorkoutViewModel(
         distance: Double?,
         inclinePct: Double? = null
     ) {
-        viewModelScope.launch {
+        launchSetEdit {
             val states = activeExerciseStates.value
             for (state in states) {
                 val match = state.sets.find { it.id == setId }
@@ -632,7 +642,7 @@ class WorkoutViewModel(
                         ))
                     }
 
-                    val activeId = activeWorkout.value?.id ?: return@launch
+                    val activeId = activeWorkout.value?.id ?: return@launchSetEdit
                     reevaluatePRsForExercise(activeId, match.exerciseId)
                     loadExerciseStatesForWorkout(activeId)
                     recalculateActiveWorkoutIntensity()
@@ -651,8 +661,8 @@ class WorkoutViewModel(
         distance: Double? = null,
         inclinePct: Double? = null
     ) {
-        viewModelScope.launch {
-            val activeId = activeWorkout.value?.id ?: return@launch
+        launchSetEdit {
+            val activeId = activeWorkout.value?.id ?: return@launchSetEdit
             val states = activeExerciseStates.value
             
             for (state in states) {
@@ -685,7 +695,7 @@ class WorkoutViewModel(
                         reps = finalReps,
                         time = finalTime,
                         distance = finalDistance,
-                        inclinePct = match.inclinePct
+                        inclinePct = finalIncline
                     )
                     repository.updateWorkoutSet(updatedSet)
 
@@ -799,7 +809,7 @@ class WorkoutViewModel(
                                 distance = finalDistance,
                                 exerciseType = state.exercise.type,
                                 userBodyWeight = profile.weight,
-                                inclinePct = match.inclinePct
+                                inclinePct = finalIncline
                             )
                             val oldStr = profile.strengthScore
                             val oldStamina = profile.staminaScore
@@ -1036,7 +1046,8 @@ class WorkoutViewModel(
 
     fun completeCountdownEarly() {
         val setId = countdownSetId.value
-        val elapsed = countdownDuration.value - countdownRemaining.value
+        val planned = countdownDuration.value
+        val elapsed = planned - countdownRemaining.value
         
         countdownJob?.cancel()
         isCountdownActive.value = false
@@ -1045,27 +1056,13 @@ class WorkoutViewModel(
         isCountdownPaused.value = false
         
         if (setId != null && elapsed > 0) {
-            viewModelScope.launch {
-                val states = activeExerciseStates.value
-                for (state in states) {
-                    val match = state.sets.find { it.id == setId }
-                    if (match != null) {
-                        val updatedSet = match.copy(
-                            time = elapsed,
-                            isCompleted = true
-                        )
-                        repository.updateWorkoutSet(updatedSet)
-
-                        val activeId = activeWorkout.value?.id ?: return@launch
-                        reevaluatePRsForExercise(activeId, match.exerciseId)
-                        applyFatigue(updatedSet, state.exercise)
-                        loadExerciseStatesForWorkout(activeId)
-                        recalculateActiveWorkoutIntensity()
-                        triggerCooldown(state.exercise)
-                        break
-                    }
-                }
+            val set = activeExerciseStates.value.flatMap { it.sets }.find { it.id == setId }
+            // Only part of the planned time was done, so credit the same share of the suggested
+            // distance. A distance the user typed in themselves is kept as is.
+            val distance = set?.distance?.takeIf { it != set.recommendedDistance } ?: set?.recommendedDistance?.let {
+                Math.round(it * elapsed / planned * 100) / 100.0
             }
+            toggleSetCompletion(setId, true, time = elapsed, distance = distance)
         }
     }
 
@@ -1109,8 +1106,8 @@ class WorkoutViewModel(
 
     fun completeWorkout() {
         stopAllWorkoutTimers()
-        viewModelScope.launch {
-            val workout = activeWorkout.value ?: return@launch
+        launchSetEdit {
+            val workout = activeWorkout.value ?: return@launchSetEdit
             val states = activeExerciseStates.value
             val allSets = states.flatMap { it.sets }
             val completedSets = allSets.filter { it.isCompleted }
@@ -1126,7 +1123,7 @@ class WorkoutViewModel(
                 activeWorkout.value = null
                 isWorkoutStarted.value = false
                 loadOrGenerateActiveWorkout()
-                return@launch
+                return@launchSetEdit
             }
 
             // Calculations

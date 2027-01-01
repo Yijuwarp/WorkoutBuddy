@@ -363,6 +363,58 @@ fun WorkoutScreen(
             }
         }
 
+        // Exercise Detail Bottom Sheet (Slide-Up View). Must stay ahead of the other
+        // dialogs: when the activity is recreated they stack in this order, and the timers and
+        // Replace picker have to end up on top of it.
+        selectedExerciseState?.let { exerciseState ->
+            ExerciseDetailBottomSheet(
+                exerciseState = exerciseState,
+                isWorkoutStarted = isStarted,
+                cooldownExerciseName = cooldownExercise,
+                cooldownRemaining = cooldownRemaining,
+                cooldownDuration = cooldownTotal,
+                isRestTimerExpanded = showRestModal,
+                onSkipCooldown = { viewModel.skipCooldown() },
+                onShowRestTimer = { showRestModal = true },
+                countdownExerciseName = countdownExercise,
+                countdownRemaining = countdownRemaining,
+                countdownDuration = countdownTotal,
+                isCountdownExpanded = showCountdownModal,
+                onShowCountdownTimer = { showCountdownModal = true },
+                onCompleteCountdownEarly = { viewModel.completeCountdownEarly() },
+                onDismissRequest = {
+                    viewModel.onExerciseScreenClosed(exerciseState.exercise.id)
+                    selectedExerciseId = null
+                },
+                onSetValuesChanged = { setId, w, r, t, d, inc ->
+                    viewModel.updateSetValues(setId, w, r, t, d, inc)
+                },
+                onSetCompleteToggled = { setId, complete, w, r, t, d, inc ->
+                    viewModel.toggleSetCompletion(setId, complete, w, r, t, d, inc)
+                },
+                onStartCountdown = { setId, name, seconds ->
+                    viewModel.startCountdown(setId, name, seconds)
+                },
+                onAddSet = {
+                    viewModel.addSetToExercise(exerciseState.exercise.id)
+                },
+                onRemoveSet = { setId ->
+                    viewModel.removeSetFromExercise(setId, exerciseState.exercise.id)
+                },
+                onReplaceExercise = {
+                    showReplaceDialogForExerciseId = exerciseState.exercise.id
+                },
+                onRemoveExercise = {
+                    viewModel.removeExerciseFromWorkout(exerciseState.exercise.id)
+                    viewModel.onExerciseScreenClosed(exerciseState.exercise.id)
+                    selectedExerciseId = null
+                },
+                onStartWorkout = {
+                    viewModel.startWorkout()
+                }
+            )
+        }
+
         // Rest Timer Modal (shows on top of everything)
         if (cooldownExercise != null && showRestModal) {
             RestTimerModal(
@@ -781,56 +833,6 @@ fun WorkoutScreen(
                 usageStats = exerciseUsageStats,
                 initialTab = if (hasSameMuscleGroup) 1 else 0,
                 initialMuscleGroup = if (hasSameMuscleGroup) replacedBodyPart else null
-            )
-        }
-
-        // Exercise Detail Bottom Sheet (Slide-Up View)
-        selectedExerciseState?.let { exerciseState ->
-            ExerciseDetailBottomSheet(
-                exerciseState = exerciseState,
-                isWorkoutStarted = isStarted,
-                cooldownExerciseName = cooldownExercise,
-                cooldownRemaining = cooldownRemaining,
-                cooldownDuration = cooldownTotal,
-                isRestTimerExpanded = showRestModal,
-                onSkipCooldown = { viewModel.skipCooldown() },
-                onShowRestTimer = { showRestModal = true },
-                countdownExerciseName = countdownExercise,
-                countdownRemaining = countdownRemaining,
-                countdownDuration = countdownTotal,
-                isCountdownExpanded = showCountdownModal,
-                onShowCountdownTimer = { showCountdownModal = true },
-                onCompleteCountdownEarly = { viewModel.completeCountdownEarly() },
-                onDismissRequest = {
-                    viewModel.onExerciseScreenClosed(exerciseState.exercise.id)
-                    selectedExerciseId = null
-                },
-                onSetValuesChanged = { setId, w, r, t, d, inc ->
-                    viewModel.updateSetValues(setId, w, r, t, d, inc)
-                },
-                onSetCompleteToggled = { setId, complete, w, r, t, d, inc ->
-                    viewModel.toggleSetCompletion(setId, complete, w, r, t, d, inc)
-                },
-                onStartCountdown = { setId, name, seconds ->
-                    viewModel.startCountdown(setId, name, seconds)
-                },
-                onAddSet = {
-                    viewModel.addSetToExercise(exerciseState.exercise.id)
-                },
-                onRemoveSet = { setId ->
-                    viewModel.removeSetFromExercise(setId, exerciseState.exercise.id)
-                },
-                onReplaceExercise = {
-                    showReplaceDialogForExerciseId = exerciseState.exercise.id
-                },
-                onRemoveExercise = {
-                    viewModel.removeExerciseFromWorkout(exerciseState.exercise.id)
-                    viewModel.onExerciseScreenClosed(exerciseState.exercise.id)
-                    selectedExerciseId = null
-                },
-                onStartWorkout = {
-                    viewModel.startWorkout()
-                }
             )
         }
 

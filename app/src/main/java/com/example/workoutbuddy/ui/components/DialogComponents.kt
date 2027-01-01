@@ -668,6 +668,30 @@ enum class EquipmentFilterMode(val label: String) {
     BODYWEIGHT("Bodyweight")
 }
 
+/** Shown in place of an empty exercise list, so a filter never looks like missing exercises. */
+@Composable
+fun NoExercisesNotice(hiddenByFilter: Int, onShowAll: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = when (hiddenByFilter) {
+                0 -> "No exercises found"
+                1 -> "1 match is hidden by your equipment filter"
+                else -> "$hiddenByFilter matches are hidden by your equipment filter"
+            },
+            color = TextMuted,
+            textAlign = TextAlign.Center
+        )
+        if (hiddenByFilter > 0) {
+            TextButton(onClick = onShowAll) {
+                Text("Show all", color = BluePrimary, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 fun ExercisePickerDialog(
     title: String,
@@ -720,13 +744,11 @@ fun ExercisePickerDialog(
         }
     }
 
-    val filteredExercises = remember(searchQuery, exercises, sortMode, equipmentFilter) {
-        sortExercises(
-            exercises.filter {
-                (it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true)) &&
-                    passesEquipmentFilter(it)
-            }
-        )
+    val searchMatches = remember(searchQuery, exercises) {
+        exercises.filter { it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true) }
+    }
+    val filteredExercises = remember(searchMatches, sortMode, equipmentFilter) {
+        sortExercises(searchMatches.filter { passesEquipmentFilter(it) })
     }
 
     Dialog(
@@ -877,7 +899,9 @@ fun ExercisePickerDialog(
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextDark
                         )
-                        Row(
+                        // Four chips don't fit on one line of a phone.
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -1023,6 +1047,11 @@ fun ExercisePickerDialog(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (filteredExercises.isEmpty()) {
+                                item {
+                                    NoExercisesNotice(searchMatches.size, onShowAll = { equipmentFilter = EquipmentFilterMode.ALL })
+                                }
+                            }
                             items(filteredExercises) { exercise ->
                                 Row(
                                     modifier = Modifier
@@ -1299,7 +1328,7 @@ fun BodyPartPickerDialog(
     onApply: (Set<String>) -> Unit
 ) {
     var tempSelected by rememberSaveable(selectedParts) { mutableStateOf(selectedParts) }
-    val bodyPartsList = listOf("Chest", "Back", "Shoulders", "Biceps", "Triceps", "Legs", "Core", "Glutes", "Calves", "Cardio", "Full Body")
+    val bodyPartsList = listOf("Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Core", "Glutes", "Calves", "Cardio", "Full Body")
  
     Dialog(
         onDismissRequest = onDismissRequest,

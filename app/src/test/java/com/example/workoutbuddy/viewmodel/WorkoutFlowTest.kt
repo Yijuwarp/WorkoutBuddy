@@ -150,6 +150,59 @@ class WorkoutFlowTest {
         assertNull(set.weight)
     }
 
+    private fun WorkoutViewModel.addAndGet(name: String): ActiveExerciseState {
+        addExerciseToWorkout(exercise(name).id)
+        waitUntil("$name is added") { name in names() }
+        return activeExerciseStates.value.first { it.exercise.name == name }
+    }
+
+    private fun WorkoutViewModel.saved(name: String) =
+        activeExerciseStates.value.first { it.exercise.name == name }.sets
+
+    @Test
+    fun valuesTypedJustBeforeLoggingAreKept() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val walk = vm.addAndGet("Walking").sets.single()
+        vm.startWorkout()
+        vm.updateSetValues(walk.id, null, null, 900, 1.5, 3.0)
+        vm.toggleSetCompletion(walk.id, true)
+        waitUntil("the walk is logged") { vm.saved("Walking").single().isCompleted }
+        val logged = vm.saved("Walking").single()
+        assertEquals(listOf(900, 1.5, 3.0), listOf(logged.time, logged.distance, logged.inclinePct))
+    }
+
+    @Test
+    fun stoppingCardioEarlyCreditsPartOfTheSuggestedDistance() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val walk = vm.addAndGet("Walking").sets.single()
+        vm.startWorkout()
+        // Entering an incline also saves the suggested distance shown next to it.
+        vm.updateSetValues(walk.id, null, null, 600, walk.recommendedDistance, 3.0)
+        vm.startCountdown(walk.id, "Walking", 600)
+        vm.countdownRemaining.value = 300
+        vm.completeCountdownEarly()
+        waitUntil("the walk is logged") { vm.saved("Walking").single().isCompleted }
+        val logged = vm.saved("Walking").single()
+        assertEquals(300, logged.time)
+        assertEquals(walk.recommendedDistance!! / 2, logged.distance!!, 0.01)
+    }
+
+    @Test
+    fun loggingAllSetsAtOnceCountsEveryOne() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val sets = vm.addAndGet("Step-ups").sets
+        vm.startWorkout()
+        waitUntil("the profile loads") { vm.userProfile.value != null }
+        sets.forEach { vm.toggleSetCompletion(it.id, true) }
+        waitUntil("all sets are logged") { vm.saved("Step-ups").all { it.isCompleted } }
+        // Each lift set nudges stamina; overlapping saves used to lose all but one. Logged sets
+        // beat the score here, so each adds at least 0.1.
+        waitUntil("every set counted") { vm.userProfile.value!!.staminaScore >= 150.3 }
+    }
+
     private fun logPastWorkout(exercise: ExerciseEntity, weight: Double, reps: Int, daysAgo: Int) = runBlocking {
         val workout: WorkoutEntity = repository.createActiveWorkoutDraft(exercise.category, 150.0, 150.0)
         repository.insertWorkoutSets(
