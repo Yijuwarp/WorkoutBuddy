@@ -20,6 +20,7 @@ A smart, adaptive Android workout tracker built with **Jetpack Compose**, **Room
 | **Calorie Estimation** | Per-set calorie calculations for lifts, cardio, and holds |
 | **User Profiling & Onboarding** | First-run setup (nickname, age, height, weight, gender, gym experience) drives adaptive weight recommendations |
 | **Strength/Stamina Scoring** | Tracks a running strength and stamina score per user, updated after every completed workout |
+| **Steps** | Optional daily steps and goal from Health Connect or the phone. Timed walks and runs count real steps |
 | **Timer Notifications** | Posts a system notification + chime when the rest/countdown timer expires, even if the app isn't in the foreground |
 
 ---
@@ -48,7 +49,7 @@ WorkoutBuddy follows **MVVM (Model-View-ViewModel)** with a clean unidirectional
 └────────────────────────┬─────────────────────────────────┘
                          │ Room DAO
 ┌────────────────────────▼─────────────────────────────────┐
-│                  Database Layer (Room, v10)                │
+│                  Database Layer (Room, v25)                │
 │   WorkoutDatabase  │  WorkoutDao                          │
 │   ExerciseEntity │ WorkoutEntity │ WorkoutSetEntity │      │
 │   UserProfileEntity                                        │
@@ -73,7 +74,7 @@ app/src/main/java/com/example/workoutbuddy/
 ├── data/
 │   ├── WorkoutRepository.kt      # Main repo: abstracts all DB operations (Dispatchers.IO)
 │   └── database/
-│       ├── WorkoutDatabase.kt    # Room DB singleton (v20, destructive fallback migration)
+│       ├── WorkoutDatabase.kt    # Room DB singleton (v25)
 │       ├── WorkoutDao.kt         # 40+ SQL queries via Room annotations
 │       ├── ExerciseEntity.kt     # Exercise table (name, type, body part, etc.)
 │       ├── WorkoutEntity.kt      # Workout session table
@@ -217,7 +218,7 @@ cd WorkoutBuddy
 | **Kotlin Coroutines** | Async operations & timers |
 | **Navigation3** | Compose navigation |
 | **KSP** | Kotlin Symbol Processing for Room code-gen |
-| **Version** | v1.7 (versionCode 8, DB schema v20) |
+| **Version** | v3.0 (versionCode 13, DB schema v25) |
 
 ---
 
@@ -228,7 +229,12 @@ cd WorkoutBuddy
 | `POST_NOTIFICATIONS` | Required on Android 13+ to show timer-expiry notifications |
 | `VIBRATE` | Vibration feedback on timer expiry |
 | `SCHEDULE_EXACT_ALARM` | Precise timer/notification scheduling |
-| `INTERNET` | Reserved for future use (e.g. loading YouTube tutorial links) |
+| `RECEIVE_BOOT_COMPLETED` | Sets the daily reminder again after a restart |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Optional, so timers aren't delayed |
+| `health.READ_STEPS` | Optional: reads steps from Health Connect |
+| `ACTIVITY_RECOGNITION` | Optional: counts steps with the phone's own counter |
+
+The app has no `INTERNET` permission. Keep it that way: the privacy policy and the Play Store answers say so.
 
 ---
 
