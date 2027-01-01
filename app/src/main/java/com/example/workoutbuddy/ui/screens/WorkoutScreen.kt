@@ -742,9 +742,9 @@ fun WorkoutScreen(
                     viewModel.addExerciseToWorkout(exercise.id)
                     showAddExerciseDialog = false
                 },
-                onCreateExercise = { name, type, bodyPart, impactLevel ->
+                onCreateExercise = { name, type, bodyPart, impactLevel, usesWeight ->
                     val cat = activeWorkout?.category ?: "PUSH"
-                    viewModel.createAndAddExerciseToWorkout(name, type, bodyPart, impactLevel, cat)
+                    viewModel.createAndAddExerciseToWorkout(name, type, bodyPart, impactLevel, cat, usesWeight)
                     showAddExerciseDialog = false
                 },
                 ownedEquipment = ownedEquipment,
@@ -1081,13 +1081,15 @@ fun WorkoutSummaryDialog(
                             )
                         }
                     }
-                    // Volume card (records moved to the hero row above)
-                    StatBox(
-                        value = "$animatedVolume",
-                        label = "kg",
-                        subtext = "Lifted",
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    // Volume card, hidden when nothing weighted was lifted
+                    if (summary.totalVolumeKg > 0) {
+                        StatBox(
+                            value = "$animatedVolume",
+                            label = "kg",
+                            subtext = "Lifted",
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     // Strength & Stamina Gained deltas
                     if (summary.strengthScoreDelta > 0.001 && summary.staminaScoreDelta > 0.001) {
                         Row(

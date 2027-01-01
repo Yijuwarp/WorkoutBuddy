@@ -140,4 +140,48 @@ class MigrationTest {
         assertEquals(45, cursorProf.getInt(cursorProf.getColumnIndexOrThrow("workoutLengthMinutes")))
         cursorProf.close()
     }
+
+    @Test
+    fun migrate20To21_marksBodyweightLiftsAndStartsDecayClocks() {
+        helper.createDatabase(TEST_DB, 20).apply {
+            listOf("Step-ups" to "LIFT", "Barbell Row" to "LIFT", "Plank" to "HOLD").forEachIndexed { i, (name, type) ->
+                execSQL(
+                    "INSERT INTO exercises (id, name, category, type, bodyPart, calorieBurnRate, description, howToSteps, impactLevel, youtubeUrl, equipment, difficulty) " +
+                        "VALUES (${i + 1}, '$name', 'PULL', '$type', 'Back', 1.0, '', '', 'LOW', '', '', 'EASY')"
+                )
+            }
+            execSQL(
+                "INSERT INTO user_profile (id, nickname, age, height, weight, gender, strengthScore, staminaScore, gymExperience, restTimerEnabled, equipmentOwned, difficultyCeiling, hasSeenWorkoutTour, workoutLengthMinutes) " +
+                    "VALUES (1, 'John', 25, 175.0, 70.0, 'Male', 120.0, 110.0, 'Beginner', 1, 'DUMBBELL', 'EASY', 1, 30)"
+            )
+            execSQL(
+                "INSERT INTO workouts (id, date, category, isCompleted, totalCalories, totalSteps, prCount, durationInSeconds, totalVolumeKg, startingStrengthScore, startingStaminaScore, intensityScore, isStarted, strengthGain, staminaGain) " +
+                    "VALUES (1, 5000, 'PULL', 1, 0, 0, 0, 0, 0, 100, 100, 0, 1, 0, 0)"
+            )
+            execSQL("INSERT INTO workout_sets (workoutId, exerciseId, setNumber, weight, reps, isCompleted, isPR) VALUES (1, 1, 1, 7.5, 10, 1, 0)")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 21, true, WorkoutDatabase.MIGRATION_20_21)
+
+        val usesWeight = mutableMapOf<String, Int>()
+        db.query("SELECT name, usesWeight FROM exercises").use { while (it.moveToNext()) usesWeight[it.getString(0)] = it.getInt(1) }
+        assertEquals(mapOf("Step-ups" to 0, "Barbell Row" to 1, "Plank" to 0), usesWeight)
+
+        // Logged history is untouched.
+        db.query("SELECT weight, reps FROM workout_sets").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(7.5, it.getDouble(0), 0.001)
+            assertEquals(10, it.getInt(1))
+        }
+        // Strength was last trained in that workout; stamina never was, so its clock starts now.
+        // Neither score may drop for time that passed before the update.
+        db.query("SELECT lastStrengthActivityAt, lastStaminaActivityAt, lastStrengthDecayAt, lastStaminaDecayAt, strengthScore, equipmentOwned FROM user_profile").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(5000L, it.getLong(0))
+            (1..3).forEach { col -> assertTrue(it.getLong(col) > 1_000_000_000_000L) }
+            assertEquals(120.0, it.getDouble(4), 0.001)
+            assertEquals("DUMBBELL", it.getString(5))
+        }
+    }
 }

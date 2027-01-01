@@ -245,7 +245,8 @@ fun SetRowItem(
     onStartCountdown: (Long, String, Int) -> Unit,
     onValuesChanged: (Double?, Int?, Int?, Double?, Double?) -> Unit,
     onCompleteToggled: (Boolean, Double?, Int?, Int?, Double?, Double?) -> Unit,
-    category: String? = null
+    category: String? = null,
+    usesWeight: Boolean = true
 ) {
     var weightInput by remember(set.id) {
         val initialText = set.weight?.toString() ?: set.recommendedWeight?.toString() ?: ""
@@ -369,19 +370,18 @@ fun SetRowItem(
             if (isWorkoutStarted) {
                 when (type) {
                     "LIFT" -> { // Reps input first
-                        val isFullBody = category == "FULL_BODY" || exerciseName.contains("Full Body", ignoreCase = true)
                         OutlinedTextField(
                             value = repsInput,
                             onValueChange = {
                                 repsInput = it
                                 val r = it.text.toIntOrNull()
                                 if (r != null) {
-                                    val w = if (isFullBody) 0.0 else weightInput.text.toDoubleOrNull()
+                                    val w = if (!usesWeight) 0.0 else weightInput.text.toDoubleOrNull()
                                     onValuesChanged(w, r, null, null, null)
                                 }
                             },
                             modifier = Modifier
-                                .width(if (isFullBody) 180.dp else 80.dp)
+                                .width(if (!usesWeight) 180.dp else 80.dp)
                                 .height(50.dp)
                                 .onFocusChanged { focusState ->
                                     repsFocused = focusState.isFocused
@@ -395,7 +395,7 @@ fun SetRowItem(
                             ),
                             placeholder = { Text("reps", fontSize = 14.sp) }
                         )
-                        if (!isFullBody) {
+                        if (usesWeight) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("x", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.width(6.dp))
@@ -552,7 +552,7 @@ fun SetRowItem(
                 .width(48.dp)
                 .clickable(enabled = isWorkoutStarted) {
                     val isTimeOnlyCardio = type == "CARDIO" && com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseName, category)
-                    val w = if (type == "LIFT") weightInput.text.toDoubleOrNull() else null
+                    val w = if (type != "LIFT") null else if (!usesWeight) 0.0 else weightInput.text.toDoubleOrNull()
                     val r = if (type == "LIFT") repsInput.text.toIntOrNull() else null
                     val t = if (type == "CARDIO" || type == "HOLD") (set.time ?: set.recommendedTime) else null
                     val d = if (type == "CARDIO" && !isTimeOnlyCardio) distanceInput.text.toDoubleOrNull() else null

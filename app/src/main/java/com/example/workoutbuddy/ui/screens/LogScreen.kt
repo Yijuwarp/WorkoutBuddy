@@ -566,7 +566,7 @@ fun WorkoutDetailDialog(
                                             )
                                             
                                             val statsText = when (exerciseDetail.exercise.type) {
-                                                "LIFT" -> "${formatDecimal(set.weight ?: 0.0)}kg x ${set.reps ?: 0}"
+                                                "LIFT" -> if ((set.weight ?: 0.0) > 0.0) "${formatDecimal(set.weight ?: 0.0)}kg x ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
                                                 "CARDIO" -> {
                                                     val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseDetail.exercise.name, exerciseDetail.exercise.category)
                                                     if (isTimeOnly || (set.distance ?: 0.0) <= 0.0) {

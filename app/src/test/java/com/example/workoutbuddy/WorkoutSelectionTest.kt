@@ -80,10 +80,11 @@ class WorkoutSelectionTest {
     }
 
     @Test
-    fun alwaysExerciseStillExcludedByDifficultyCeiling() {
+    fun alwaysExerciseOverridesDifficultyCeiling() {
         val pool = listOf(
             exercise(1, difficulty = Difficulty.HARD),
-            exercise(2, difficulty = Difficulty.EASY)
+            exercise(2, difficulty = Difficulty.EASY),
+            exercise(3, difficulty = Difficulty.HARD)
         )
         val preferences = mapOf(1 to Frequency.ALWAYS)
 
@@ -97,7 +98,7 @@ class WorkoutSelectionTest {
             maxPerBodyPart = 2
         )
 
-        assertFalse(1 in result)
+        assertEquals(setOf(1, 2), result.toSet())
     }
 
     @Test

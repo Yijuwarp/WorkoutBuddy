@@ -100,6 +100,10 @@ interface WorkoutDao {
     @Query("SELECT s.* FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY s.weight DESC, s.reps DESC LIMIT 1")
     fun getBestSetForExercise(exerciseId: Int): WorkoutSetEntity?
 
+    // Bodyweight lifts are ranked on reps alone, even if old sets have a weight logged.
+    @Query("SELECT s.* FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY s.reps DESC LIMIT 1")
+    fun getBestRepsSetForExercise(exerciseId: Int): WorkoutSetEntity?
+
     @Query("SELECT s.* FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY s.distance DESC, COALESCE(s.inclinePct, 0.0) DESC, s.time ASC LIMIT 1")
     fun getBestDistanceSetForExercise(exerciseId: Int): WorkoutSetEntity?
 

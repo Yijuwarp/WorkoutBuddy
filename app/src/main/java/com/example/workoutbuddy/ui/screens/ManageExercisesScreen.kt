@@ -27,6 +27,7 @@ import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.theme.BluePrimary
 import com.example.workoutbuddy.theme.BorderLight
+import com.example.workoutbuddy.theme.GoldPR
 import com.example.workoutbuddy.theme.LightBackground
 import com.example.workoutbuddy.theme.LightBlueContainer
 import com.example.workoutbuddy.theme.TextDark
@@ -35,7 +36,6 @@ import com.example.workoutbuddy.ui.components.EquipmentFilterMode
 import com.example.workoutbuddy.ui.components.ExerciseSortMode
 import com.example.workoutbuddy.ui.components.FrequencySlider
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import com.example.workoutbuddy.viewmodel.isExerciseAvailable
 
 private val MUSCLE_GROUPS = listOf(
     "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Legs", "Core", "Glutes", "Calves", "Cardio", "Full Body"
@@ -338,7 +338,7 @@ private fun ExerciseFrequencyList(
         items(exercises) { exercise ->
             ManageExerciseRow(
                 exercise = exercise,
-                isAvailable = isExerciseAvailable(exercise, ownedEquipment),
+                missingEquipment = Equipment.parseCsv(exercise.equipment) - ownedEquipment,
                 currentFrequency = preferences[exercise.id],
                 onSetFrequency = { freq -> onSetFrequency(exercise.id, freq) }
             )
@@ -350,11 +350,14 @@ private fun ExerciseFrequencyList(
 @Composable
 private fun ManageExerciseRow(
     exercise: ExerciseEntity,
-    isAvailable: Boolean,
+    missingEquipment: Set<Equipment>,
     currentFrequency: Frequency?,
     onSetFrequency: (Frequency?) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().alpha(if (isAvailable) 1f else 0.45f).padding(vertical = 12.dp)) {
+    val isAvailable = missingEquipment.isEmpty()
+    // "Always" can't include an exercise the user has no equipment for, so say what's blocking it.
+    val isBlockedAlways = !isAvailable && currentFrequency == Frequency.ALWAYS
+    Column(modifier = Modifier.fillMaxWidth().alpha(if (isAvailable || isBlockedAlways) 1f else 0.45f).padding(vertical = 12.dp)) {
         Text(
             text = exercise.name,
             fontWeight = FontWeight.Bold,
@@ -362,8 +365,12 @@ private fun ManageExerciseRow(
             fontSize = 15.sp
         )
         Text(
-            text = if (!isAvailable) "Requires equipment you don't own" else "${exercise.bodyPart} • ${exercise.type}",
-            color = TextMuted,
+            text = when {
+                isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
+                !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
+                else -> "${exercise.bodyPart} • ${exercise.type}"
+            },
+            color = if (isBlockedAlways) GoldPR else TextMuted,
             fontSize = 11.sp
         )
         Spacer(modifier = Modifier.height(10.dp))

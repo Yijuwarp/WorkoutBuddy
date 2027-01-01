@@ -50,11 +50,6 @@ private const val MAX_EXERCISES_PER_BODY_PART = 2
 // finisher entirely, longer ones add main exercises (full-body moves fill out the pool).
 private fun workoutSizing(lengthMinutes: Int): Pair<Int, Int> = WorkoutProgressionHelper.workoutSizing(lengthMinutes)
 private fun cardioWorkoutSizing(lengthMinutes: Int): Pair<Int, Int> = WorkoutProgressionHelper.cardioWorkoutSizing(lengthMinutes)
-private fun progressLift(lastWeight: Double, lastReps: Int): Pair<Double, Int> = WorkoutProgressionHelper.progressLift(lastWeight, lastReps)
-private fun progressCardio(lastDistance: Double?, lastTime: Int): Pair<Double?, Int> = WorkoutProgressionHelper.progressCardio(lastDistance, lastTime)
-private fun getAdaptiveStartWeight(name: String, strengthScore: Double, bodyWeight: Double): Double = WorkoutProgressionHelper.getAdaptiveStartWeight(name, strengthScore, bodyWeight)
-private fun getStandardStartDuration(name: String, staminaScore: Double): Int = WorkoutProgressionHelper.getStandardStartDuration(name, staminaScore)
-private fun getStandardStartDistance(name: String, staminaScore: Double): Double = WorkoutProgressionHelper.getStandardStartDistance(name, staminaScore)
 fun isTimeOnlyCardio(name: String, category: String? = null): Boolean = WorkoutPerformanceCalculator.isTimeOnlyCardio(name, category)
 private fun muscleGroupsForBodyPart(bodyPart: String): List<String> = WorkoutPerformanceCalculator.muscleGroupsForBodyPart(bodyPart)
 class WorkoutViewModel(
@@ -177,7 +172,7 @@ class WorkoutViewModel(
                 // CARDIO: Primary = Distance, Secondary = Time
                 // HOLDS / OTHER: Primary = Duration (Time), Secondary = Weight
                 val setComparator = when (exercise.type) {
-                    "LIFT" -> compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
+                    "LIFT" -> liftComparator(exercise)
                     "CARDIO" -> compareBy<WorkoutSetEntity> { it.distance ?: 0.0 }.thenBy { it.time ?: 0 }
                     else -> compareBy<WorkoutSetEntity> { it.time ?: 0 }.thenBy { it.weight ?: 0.0 }
                 }
@@ -190,7 +185,7 @@ class WorkoutViewModel(
                     "LIFT" -> {
                         val w = bestOverall?.weight ?: 0.0
                         val r = bestOverall?.reps ?: 0
-                        if (w == 0.0) "$r reps" else "${formatDecimal(w)} kg x $r"
+                        if (w == 0.0 || !exercise.usesWeight) "$r reps" else "${formatDecimal(w)} kg x $r"
                     }
                     "CARDIO" -> {
                         if ((bestOverall?.distance ?: 0.0) > 0.0) "${formatDecimal(bestOverall?.distance ?: 0.0)} km"
@@ -217,6 +212,14 @@ class WorkoutViewModel(
         }
     }
 
+    // Bodyweight lifts rank on reps alone; weighted ones on weight, then reps.
+    private fun liftComparator(exercise: ExerciseEntity): Comparator<WorkoutSetEntity> =
+        if (exercise.usesWeight) compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
+        else compareBy { it.reps ?: 0 }
+
+    private fun liftLabel(exercise: ExerciseEntity, set: WorkoutSetEntity): String =
+        if (exercise.usesWeight) "${formatDecimal(set.weight ?: 0.0)} kg x ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
+
     private fun refreshExerciseUsageStats() {
         viewModelScope.launch {
             exerciseUsageStats.value = repository.getExerciseUsageStats().associateBy { it.exerciseId }
@@ -238,6 +241,7 @@ class WorkoutViewModel(
         }
         viewModelScope.launch {
             repository.seedDatabaseIfEmpty()
+            evaluateScoreDecay()
             loadOrGenerateActiveWorkout()
         }
         refreshExerciseUsageStats()
@@ -293,6 +297,54 @@ class WorkoutViewModel(
         }
     }
 
+    // Applies any score decay due since it was last checked. An unstarted draft was planned around
+    // the old scores, so its targets are recalculated too (keeping the same exercises).
+    private suspend fun evaluateScoreDecay() {
+        val profile = repository.getUserProfile() ?: return
+        val updated = WorkoutProgressionHelper.applyScoreDecay(profile, System.currentTimeMillis())
+        if (updated == profile) return
+        repository.saveUserProfile(updated)
+        if (updated.strengthScore == profile.strengthScore && updated.staminaScore == profile.staminaScore) return
+
+        val draft = repository.getActiveWorkoutDraft() ?: return
+        if (draft.isStarted) return
+        val updatedDraft = draft.copy(
+            startingStrengthScore = updated.strengthScore,
+            startingStaminaScore = updated.staminaScore
+        )
+        repository.updateWorkout(updatedDraft)
+        for ((exerciseId, sets) in repository.getSetsForWorkout(draft.id).groupBy { it.exerciseId }) {
+            val exercise = repository.getExerciseById(exerciseId) ?: continue
+            val rec = recommendationFor(exercise, updated)
+            sets.forEach { repository.updateWorkoutSet(it.withRecommendation(rec)) }
+        }
+        if (activeWorkout.value?.id == draft.id) {
+            activeWorkout.value = updatedDraft
+            loadExerciseStatesForWorkout(draft.id)
+        }
+    }
+
+    private suspend fun recommendationFor(exercise: ExerciseEntity, profile: UserProfileEntity?): SetRecommendation {
+        val lastSets = repository.getPreviousWorkoutSetsForExercise(exercise.id).filter { it.isCompleted }
+        val lastWorkout = lastSets.firstOrNull()?.let { repository.getWorkoutById(it.workoutId) }
+        return WorkoutProgressionHelper.recommendSet(
+            exercise = exercise,
+            lastCompletedSets = lastSets,
+            lastStrengthScore = lastWorkout?.startingStrengthScore,
+            lastStaminaScore = lastWorkout?.startingStaminaScore,
+            strengthScore = profile?.strengthScore ?: 100.0,
+            staminaScore = profile?.staminaScore ?: 100.0,
+            bodyWeight = profile?.weight ?: 75.0
+        )
+    }
+
+    private fun WorkoutSetEntity.withRecommendation(rec: SetRecommendation) = copy(
+        recommendedWeight = rec.weight,
+        recommendedReps = rec.reps,
+        recommendedTime = rec.time,
+        recommendedDistance = rec.distance
+    )
+
     private suspend fun determineNextCategory(): String {
         val last5 = repository.getLast5CompletedWorkouts()
         if (last5.isEmpty()) return "PUSH"
@@ -305,36 +357,10 @@ class WorkoutViewModel(
         }
     }
 
-    private suspend fun generateExercisesForWorkout(workoutId: Long, category: String) {
-        // Fetch user profile for adaptive weight recommendations, and to know what equipment
-        // is available so generation never picks an exercise the user has no way to do.
-        val profile = repository.getUserProfile()
-        val strengthScore = profile?.strengthScore ?: 100.0
-        val staminaScore = profile?.staminaScore ?: 100.0
-        val bodyWeight = profile?.weight ?: 75.0
-        val ownedEquipment = com.example.workoutbuddy.data.Equipment.parseCsv(
-            profile?.equipmentOwned ?: com.example.workoutbuddy.data.Equipment.allIdsCsv
-        )
-        // Ceiling is set at profile creation (proxied from gym experience) or by migration, so
-        // this should always resolve - MEDIUM is just a defensive fallback if it's ever unset.
-        val difficultyCeiling = com.example.workoutbuddy.data.Difficulty.fromName(profile?.difficultyCeiling)
-            ?: com.example.workoutbuddy.data.Difficulty.MEDIUM
-        val preferences = repository.getAllPreferencesOnce()
-            .associate { it.exerciseId to com.example.workoutbuddy.data.Frequency.fromName(it.frequency) }
-            .filterValues { it != null }
-            .mapValues { it.value!! }
-
-        // Selection (gates + Always/Often/Less/Never weighting, applied identically to the
-        // main category pool and the cardio pool) lives in selectWorkoutExercises - kept as a
-        // pure function so it's unit-testable without Room/coroutines.
+    // The exercises a day of this category can draw from: main pool to cardio pool.
+    private suspend fun exercisePoolsFor(category: String): Pair<List<ExerciseEntity>, List<ExerciseEntity>> {
         val allExs = repository.getAllExercises().filter { it.isNotEmpty() }.first()
         val isCardioDay = category == "CARDIO"
-        val lengthMinutes = profile?.workoutLengthMinutes ?: 45
-        val (mainCount, cardioCount) = if (isCardioDay) {
-            cardioWorkoutSizing(lengthMinutes)
-        } else {
-            workoutSizing(lengthMinutes)
-        }
         val categoryExercises = if (isCardioDay) {
             // Cardio day: actual cardio exercises take the hero cardio slots; full-body moves
             // (burpees, jumping jacks, mountain climbers, deadlifts, ...) fill the rest.
@@ -352,6 +378,36 @@ class WorkoutViewModel(
         } else {
             allExs.filter { it.category == "CARDIO" || (it.type == "CARDIO" && it.category != "FULL_BODY") }
         }
+        return categoryExercises to cardioExercises
+    }
+
+    private suspend fun generateExercisesForWorkout(workoutId: Long, category: String) {
+        // Fetch user profile for adaptive weight recommendations, and to know what equipment
+        // is available so generation never picks an exercise the user has no way to do.
+        val profile = repository.getUserProfile()
+        val ownedEquipment = com.example.workoutbuddy.data.Equipment.parseCsv(
+            profile?.equipmentOwned ?: com.example.workoutbuddy.data.Equipment.allIdsCsv
+        )
+        // Ceiling is set at profile creation (proxied from gym experience) or by migration, so
+        // this should always resolve - MEDIUM is just a defensive fallback if it's ever unset.
+        val difficultyCeiling = com.example.workoutbuddy.data.Difficulty.fromName(profile?.difficultyCeiling)
+            ?: com.example.workoutbuddy.data.Difficulty.MEDIUM
+        val preferences = repository.getAllPreferencesOnce()
+            .associate { it.exerciseId to com.example.workoutbuddy.data.Frequency.fromName(it.frequency) }
+            .filterValues { it != null }
+            .mapValues { it.value!! }
+
+        // Selection (gates + Always/Often/Less/Never weighting, applied identically to the
+        // main category pool and the cardio pool) lives in selectWorkoutExercises - kept as a
+        // pure function so it's unit-testable without Room/coroutines.
+        val isCardioDay = category == "CARDIO"
+        val lengthMinutes = profile?.workoutLengthMinutes ?: 45
+        val (mainCount, cardioCount) = if (isCardioDay) {
+            cardioWorkoutSizing(lengthMinutes)
+        } else {
+            workoutSizing(lengthMinutes)
+        }
+        val (categoryExercises, cardioExercises) = exercisePoolsFor(category)
 
         val exerciseIdsToUse = selectWorkoutExercises(
             categoryPool = categoryExercises,
@@ -367,179 +423,15 @@ class WorkoutViewModel(
         val setsToInsert = mutableListOf<WorkoutSetEntity>()
         for (exerciseId in exerciseIdsToUse) {
             val exercise = repository.getExerciseById(exerciseId) ?: continue
-            val prevSets = repository.getPreviousWorkoutSetsForExercise(exerciseId)
-            val bestWeight = repository.getBestWeightForExercise(exerciseId)
-            val bestTime = repository.getBestTimeForExercise(exerciseId)
-            val bestDistance = repository.getBestDistanceForExercise(exerciseId)
-
+            val rec = recommendationFor(exercise, profile)
             val targetSets = if (exercise.type == "CARDIO") 1 else 3
             for (setNum in 1..targetSets) {
-                var recWeight: Double? = null
-                var recReps: Int? = null
-                var recTime: Int? = null
-                var recDistance: Double? = null
-
-                when (exercise.type) {
-                    "LIFT" -> {
-                        // Progress from the most recently logged set, not the all-time best,
-                        // so the recommendation compounds week over week instead of reverting
-                        // to an old peak.
-                        val lastSet = prevSets.maxWithOrNull(
-                            compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
-                        )
-                        if (lastSet?.weight != null && lastSet.reps != null) {
-                            val (nextWeight, nextReps) = progressLift(lastSet.weight, lastSet.reps)
-                            recWeight = nextWeight
-                            recReps = nextReps
-                        } else {
-                            recWeight = getAdaptiveStartWeight(exercise.name, strengthScore, bodyWeight)
-                            recReps = if (exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)) 20 else 10
-                        }
-                    }
-                    "CARDIO" -> {
-                        val lastSet = prevSets.firstOrNull()
-                        if (lastSet != null) {
-                            val (nextDistance, nextTime) = progressCardio(lastSet.distance, lastSet.time ?: 0)
-                            recTime = nextTime
-                            recDistance = if (isTimeOnlyCardio(exercise.name)) null else nextDistance
-                        } else {
-                            recTime = getStandardStartDuration(exercise.name, staminaScore)
-                            recDistance = if (isTimeOnlyCardio(exercise.name)) null else getStandardStartDistance(exercise.name, staminaScore)
-                        }
-                    }
-                    "HOLD" -> {
-                        recTime = prevSets.firstOrNull()?.time ?: 60
-                    }
-                }
-
                 setsToInsert.add(
-                    WorkoutSetEntity(
-                        workoutId = workoutId,
-                        exerciseId = exerciseId,
-                        setNumber = setNum,
-                        recommendedWeight = recWeight,
-                        recommendedReps = recReps,
-                        recommendedTime = recTime,
-                        recommendedDistance = recDistance
-                    )
+                    WorkoutSetEntity(workoutId = workoutId, exerciseId = exerciseId, setNumber = setNum).withRecommendation(rec)
                 )
             }
         }
         repository.insertWorkoutSets(setsToInsert)
-    }
-
-    /**
-     * Steps a lift exercise's recommendation forward from its most recently logged set:
-     * reps increase by 1 each session up to a cap of 12, then the weight steps up by one
-     * plate increment (2.5kg) and reps reset to a fixed starting value (8).
-     */
-    private fun progressLift(lastWeight: Double, lastReps: Int): Pair<Double, Int> {
-        return if (lastReps < WorkoutProgressionHelper.LIFT_REP_CAP) {
-            lastWeight to (lastReps + 1)
-        } else {
-            nextWeightIncrement(lastWeight) to WorkoutProgressionHelper.LIFT_REPS_RESET
-        }
-    }
-
-    private fun nextWeightIncrement(weight: Double): Double = weight + 2.5
-
-    /**
-     * Steps a cardio exercise's recommendation forward by a flat 5% increase to both
-     * distance and time, which holds pace constant since both scale by the same factor.
-     */
-    private fun progressCardio(lastDistance: Double?, lastTime: Int): Pair<Double?, Int> {
-        val nextDistance = lastDistance?.let { it * WorkoutProgressionHelper.CARDIO_PROGRESSION_FACTOR }
-        val nextTime = Math.round(lastTime * WorkoutProgressionHelper.CARDIO_PROGRESSION_FACTOR).toInt()
-        return nextDistance to nextTime
-    }
-
-    /**
-     * Returns an adaptive starting weight based on the user's strength score and body weight.
-     * Used only when no PR exists for the exercise. Scales proportionally so stronger
-     * users get heavier defaults without the original hardcoded values.
-     *
-     * Rationale fractions (of body weight) are calibrated to be an easy starting point:
-     *   Squat 0.75x, Deadlift 0.40x, Bench 0.40x, OHP 0.15x, Row 0.30x, Dumbbell 0.15x
-     * These are then blended with the strength score (S) as a secondary scaling factor
-     * so that a user with a higher S gets nudged toward heavier weights.
-     */
-    private fun getAdaptiveStartWeight(name: String, strengthScore: Double, bodyWeight: Double): Double {
-        // Strength score modifier: S=100 is baseline, scales linearly
-        val sFactor = (strengthScore / 100.0).coerceIn(0.5, 3.0)
-        val raw = when {
-            // Bodyweight/unloaded exercises must be checked first - matched before the
-            // "Squat" check below so "Bodyweight Squats" doesn't pick up a barbell ratio.
-            name.contains("Bodyweight", ignoreCase = true) ||
-                name.contains("Push-ups", ignoreCase = true) ||
-                name.contains("Dips", ignoreCase = true) ||
-                name.contains("Pull-ups", ignoreCase = true) ||
-                name.contains("Chin-ups", ignoreCase = true) ||
-                name.contains("Pike Push-ups", ignoreCase = true) ||
-                name.contains("Inverted Row", ignoreCase = true)  -> 0.0  // bodyweight exercises
-            // Matches "Barbell Back Squat" (the actual seeded name) without also matching
-            // Front/Goblet/Hack Squat, which intentionally use the generic ratio below.
-            name.contains("Barbell", ignoreCase = true) && name.contains("Squat", ignoreCase = true) -> bodyWeight * 0.75
-            name.contains("Deadlift", ignoreCase = true)          -> bodyWeight * 0.40
-            name.contains("Barbell Bench Press", ignoreCase = true) -> bodyWeight * 0.40
-            name.contains("Barbell Overhead Press", ignoreCase = true) -> bodyWeight * 0.15
-            name.contains("Barbell Row", ignoreCase = true)       -> bodyWeight * 0.30
-            name.contains("Dumbbell", ignoreCase = true)          -> bodyWeight * 0.15
-            else -> bodyWeight * 0.10
-        }
-        // Round to nearest 2.5kg plate increment
-        val scaled = raw * sFactor
-        return (Math.round(scaled / 2.5) * 2.5).coerceAtLeast(0.0)
-    }
-
-    /**
-     * Default starting duration, driven by stamina score so the user always has a
-     * sensible amount of time to complete their recommended distance.
-     * - Distance-tracked cardio (Running/Walking/Cycling/Elliptical/etc.): derived from
-     *   the recommended distance at an easy default pace, so the time actually matches
-     *   the distance instead of being picked independently.
-     * - Pure time-based cardio (Jump Rope): anchored directly off stamina, so a stamina
-     *   score of 50 maps to a 1-minute default.
-     */
-    private fun getStandardStartDuration(name: String, staminaScore: Double): Int {
-        if (isTimeOnlyCardio(name)) {
-            val staminaFactor = staminaScore / 50.0
-            val seconds = staminaFactor * 60.0
-            return (Math.round(seconds / 15.0) * 15).toInt().coerceAtLeast(15)
-        }
-        val distanceKm = getStandardStartDistance(name, staminaScore)
-        val paceKmh = when {
-            name.contains("Running", ignoreCase = true) -> 8.0
-            name.contains("Walking", ignoreCase = true) -> 5.0
-            name.contains("Cycling", ignoreCase = true) -> 15.0
-            name.contains("Elliptical", ignoreCase = true) -> 7.0
-            name.contains("Rowing", ignoreCase = true) -> 12.0
-            name.contains("Stair Climber", ignoreCase = true) -> 4.0
-            name.contains("Battle Ropes", ignoreCase = true) -> 3.0
-            else -> 5.0
-        }
-        val seconds = (distanceKm / paceKmh) * 3600.0
-        return (Math.round(seconds / 30.0) * 30).toInt().coerceAtLeast(60)
-    }
-
-    /**
-     * Default starting distance, driven entirely by stamina score. Anchored so a
-     * stamina score of 50 maps to a 1km running default; other cardio exercises are
-     * scaled relative to running. Always rounded to the nearest 0.5km.
-     */
-    private fun getStandardStartDistance(name: String, staminaScore: Double): Double {
-        val staminaFactor = staminaScore / 50.0
-        val relativeFactor = when {
-            name.contains("Running", ignoreCase = true) -> 1.0
-            name.contains("Walking", ignoreCase = true) -> 0.8
-            name.contains("Cycling", ignoreCase = true) -> 2.0
-            name.contains("Elliptical", ignoreCase = true) -> 1.2
-            name.contains("Rowing", ignoreCase = true) -> 2.5
-            name.contains("Stair Climber", ignoreCase = true) -> 0.6
-            name.contains("Battle Ropes", ignoreCase = true) -> 0.5
-            else -> 0.4
-        }
-        val raw = staminaFactor * relativeFactor
-        return (Math.round(raw / 0.5) * 0.5).coerceAtLeast(0.5)
     }
 
     private suspend fun loadExerciseStatesForWorkout(workoutId: Long) {
@@ -552,7 +444,7 @@ class WorkoutViewModel(
             val exerciseSets = sets.filter { it.exerciseId == exerciseId }
             
             // Best lift representation
-            val bestSet = repository.getBestSetForExercise(exerciseId)
+            val bestSet = repository.getBestLiftSet(exercise)
             val bestDistanceSet = repository.getBestDistanceSetForExercise(exerciseId)
             val bestTimeSet = repository.getBestTimeSetForExercise(exerciseId)
             
@@ -561,7 +453,7 @@ class WorkoutViewModel(
                     if (bestSet != null) {
                         val reps = bestSet.reps ?: 0
                         val weight = bestSet.weight ?: 0.0
-                        if (weight == 0.0) "BEST ${reps} reps" else "BEST ${reps}x${formatDecimal(weight)}kg"
+                        if (weight == 0.0 || !exercise.usesWeight) "BEST ${reps} reps" else "BEST ${reps}x${formatDecimal(weight)}kg"
                     } else {
                         "BEST None"
                     }
@@ -596,7 +488,8 @@ class WorkoutViewModel(
             // Previous lift representation
             val prevSets = repository.getPreviousWorkoutSetsForExercise(exerciseId)
             val lastCompletedSet = prevSets.filter { it.isCompleted }.maxByOrNull { 
-                if (exercise.type == "LIFT") it.weight ?: 0.0 
+                if (exercise.isBodyweightLift) (it.reps ?: 0).toDouble()
+                else if (exercise.type == "LIFT") it.weight ?: 0.0
                 else if (exercise.type == "CARDIO") it.distance ?: 0.0 
                 else (it.time ?: 0).toDouble()
             } ?: prevSets.firstOrNull()
@@ -606,7 +499,7 @@ class WorkoutViewModel(
                     "LIFT" -> {
                         val reps = lastCompletedSet.reps ?: lastCompletedSet.recommendedReps ?: 0
                         val weight = lastCompletedSet.weight ?: lastCompletedSet.recommendedWeight ?: 0.0
-                        "LAST ${reps}x${formatDecimal(weight)}kg"
+                        if (weight == 0.0 || !exercise.usesWeight) "LAST ${reps} reps" else "LAST ${reps}x${formatDecimal(weight)}kg"
                     }
                     "CARDIO" -> {
                         val time = lastCompletedSet.time ?: lastCompletedSet.recommendedTime ?: 0
@@ -713,8 +606,10 @@ class WorkoutViewModel(
             for (state in states) {
                 val match = state.sets.find { it.id == setId }
                 if (match != null) {
+                    // Also clears weights left on sets planned before the exercise became reps-only.
+                    val loggedWeight = if (state.exercise.isBodyweightLift) 0.0 else weight
                     val updatedSet = match.copy(
-                        weight = weight,
+                        weight = loggedWeight,
                         reps = reps,
                         time = time,
                         distance = distance,
@@ -729,7 +624,7 @@ class WorkoutViewModel(
                     }
                     for (cascadeSet in setsToUpdate) {
                         repository.updateWorkoutSet(cascadeSet.copy(
-                            weight = weight,
+                            weight = loggedWeight,
                             reps = reps,
                             time = time,
                             distance = distance,
@@ -771,7 +666,7 @@ class WorkoutViewModel(
                         newlyCompletedSetIds.remove(setId)
                     }
 
-                    var finalWeight = weight ?: match.weight
+                    var finalWeight = if (state.exercise.isBodyweightLift) 0.0 else weight ?: match.weight
                     var finalReps = reps ?: match.reps
                     var finalTime = time ?: match.time
                     var finalDistance = distance ?: match.distance
@@ -847,7 +742,7 @@ class WorkoutViewModel(
                     // Snapshot the pre-existing best set BEFORE reevaluation overwrites it,
                     // so we can measure the PR margin (how much this set beat the old best by).
                     val pastBestSetForScoring = if (state.exercise.type == "LIFT") {
-                        repository.getBestSetForExercise(match.exerciseId)
+                        repository.getBestLiftSet(state.exercise)
                     } else null
 
                     reevaluatePRsForExercise(activeId, match.exerciseId)
@@ -927,7 +822,7 @@ class WorkoutViewModel(
                                 val pastBestPerf = pastBestSetForScoring?.let { past ->
                                     calculateSetPerformance(
                                         exerciseName = state.exercise.name,
-                                        weight = past.weight,
+                                        weight = if (state.exercise.usesWeight) past.weight else 0.0,
                                         reps = past.reps,
                                         time = past.time,
                                         distance = past.distance,
@@ -1250,7 +1145,7 @@ class WorkoutViewModel(
                     // Calorie calculations
                     when (exercise.type) {
                         "LIFT" -> {
-                            val w = set.weight ?: 0.0
+                            val w = if (exercise.usesWeight) set.weight ?: 0.0 else 0.0
                             val r = set.reps ?: 0
                             totalVolumeKg += w * r
                             totalCalories += if (w == 0.0) {
@@ -1306,7 +1201,15 @@ class WorkoutViewModel(
             val hitHighPerformance = performanceRatio >= HIGH_INTENSITY_RATIO_THRESHOLD
             val hitHighCalories = caloriesRatio >= HIGH_INTENSITY_RATIO_THRESHOLD
 
-            var profileBeforeCompletion = repository.getUserProfile()
+            // Finishing a workout restarts the decay clock for whichever scores it trained.
+            val trainedTypes = states.filter { s -> s.sets.any { it.isCompleted } }.map { it.exercise.type }.toSet()
+            val completedAt = System.currentTimeMillis()
+            var profileBeforeCompletion = repository.getUserProfile()?.let { p ->
+                p.copy(
+                    lastStrengthActivityAt = if ("LIFT" in trainedTypes) completedAt else p.lastStrengthActivityAt,
+                    lastStaminaActivityAt = if ("CARDIO" in trainedTypes || "HOLD" in trainedTypes) completedAt else p.lastStaminaActivityAt
+                ).also { repository.saveUserProfile(it) }
+            }
             if (profileBeforeCompletion != null && (hitHighPerformance || hitHighCalories)) {
                 val bonusedProfile = profileBeforeCompletion.copy(
                     strengthScore = if (hitHighPerformance) (profileBeforeCompletion.strengthScore + HIGH_INTENSITY_BONUS).coerceIn(30.0, 999.0) else profileBeforeCompletion.strengthScore,
@@ -1519,22 +1422,11 @@ class WorkoutViewModel(
             val exercise = repository.getExerciseById(exerciseId) ?: return@launch
             val profile = repository.getUserProfile()
 
-            val newSet = WorkoutSetEntity(
-                workoutId = activeId,
-                exerciseId = exerciseId,
-                setNumber = nextSetNum,
-                recommendedWeight = lastSet?.recommendedWeight ?: run {
-                    val bestSet = repository.getBestSetForExercise(exerciseId)
-                    bestSet?.weight
-                        ?: getAdaptiveStartWeight(exercise.name, profile?.strengthScore ?: 100.0, profile?.weight ?: 75.0)
-                },
-                recommendedReps = lastSet?.recommendedReps ?: run {
-                    val bestSet = repository.getBestSetForExercise(exerciseId)
-                    bestSet?.reps ?: if (exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)) 20 else 10
-                },
-                recommendedTime = lastSet?.recommendedTime ?: (if (exercise.type == "CARDIO") getStandardStartDuration(exercise.name, profile?.staminaScore ?: 100.0) else if (exercise.type == "HOLD") 60 else null),
-                recommendedDistance = lastSet?.recommendedDistance ?: (if (exercise.type == "CARDIO" && !isTimeOnlyCardio(exercise.name, exercise.category)) getStandardStartDistance(exercise.name, profile?.staminaScore ?: 100.0) else null)
-            )
+            val rec = lastSet?.let {
+                SetRecommendation(it.recommendedWeight, it.recommendedReps, it.recommendedTime, it.recommendedDistance)
+            } ?: recommendationFor(exercise, profile)
+            val newSet = WorkoutSetEntity(workoutId = activeId, exerciseId = exerciseId, setNumber = nextSetNum)
+                .withRecommendation(rec)
 
             repository.insertWorkoutSet(newSet)
             loadExerciseStatesForWorkout(activeId)
@@ -1593,63 +1485,10 @@ class WorkoutViewModel(
             if (existingSets.any { it.exerciseId == exerciseId }) return@launch // Already exists
             
             val exercise = repository.getExerciseById(exerciseId) ?: return@launch
-            val prevSets = repository.getPreviousWorkoutSetsForExercise(exerciseId)
-            val bestWeight = repository.getBestWeightForExercise(exerciseId)
-            
-            val setsToInsert = mutableListOf<WorkoutSetEntity>()
+            val rec = recommendationFor(exercise, repository.getUserProfile())
             val targetSets = if (exercise.type == "CARDIO") 1 else 3
-
-            var recWeight: Double? = null
-            var recReps: Int? = null
-            var recTime: Int? = null
-            var recDistance: Double? = null
-
-            if (exercise.type == "LIFT") {
-                val isFullBody = exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)
-                val p = repository.getUserProfile()
-                val baseWeight = bestWeight ?: getAdaptiveStartWeight(exercise.name, p?.strengthScore ?: 100.0, p?.weight ?: 75.0)
-                recWeight = baseWeight
-                val pastWorkoutCount = repository.getCompletedWorkoutCountForExercise(exerciseId)
-                if (pastWorkoutCount > 0) {
-                    val lastCompletedSet = prevSets.lastOrNull { it.isCompleted && it.reps != null && it.weight != null } ?: prevSets.lastOrNull()
-                    val lastWeight = lastCompletedSet?.weight ?: lastCompletedSet?.recommendedWeight ?: baseWeight
-                    val lastReps = lastCompletedSet?.reps ?: lastCompletedSet?.recommendedReps ?: (if (isFullBody) 20 else 8)
-
-                    if (pastWorkoutCount == 1) {
-                        recWeight = if (lastWeight > 0.0) lastWeight + 2.5 else 0.0
-                        recReps = if (isFullBody) 20 else 8
-                    } else {
-                        if (lastReps >= 12 && lastWeight > 0.0) {
-                            recWeight = lastWeight + 2.5
-                            recReps = 8
-                        } else {
-                            recWeight = lastWeight
-                            recReps = lastReps + 1
-                        }
-                    }
-                } else {
-                    recReps = if (isFullBody) 20 else 12
-                }
-            } else if (exercise.type == "CARDIO") {
-                val p = repository.getUserProfile()
-                recTime = prevSets.firstOrNull()?.time ?: getStandardStartDuration(exercise.name, p?.staminaScore ?: 100.0)
-                recDistance = if (isTimeOnlyCardio(exercise.name, exercise.category)) null else (prevSets.firstOrNull()?.distance ?: getStandardStartDistance(exercise.name, p?.staminaScore ?: 100.0))
-            } else if (exercise.type == "HOLD") {
-                recTime = prevSets.firstOrNull()?.time ?: 60
-            }
-
-            for (setNum in 1..targetSets) {
-                setsToInsert.add(
-                    WorkoutSetEntity(
-                        workoutId = activeId,
-                        exerciseId = exerciseId,
-                        setNumber = setNum,
-                        recommendedWeight = recWeight,
-                        recommendedReps = recReps,
-                        recommendedTime = recTime,
-                        recommendedDistance = recDistance
-                    )
-                )
+            val setsToInsert = (1..targetSets).map { setNum ->
+                WorkoutSetEntity(workoutId = activeId, exerciseId = exerciseId, setNumber = setNum).withRecommendation(rec)
             }
             repository.insertWorkoutSets(setsToInsert)
             loadExerciseStatesForWorkout(activeId)
@@ -1683,52 +1522,10 @@ class WorkoutViewModel(
             sets.forEach { repository.deleteWorkoutSet(it.id) }
             
             // Insert new sets with same size
-            val prevSets = repository.getPreviousWorkoutSetsForExercise(newExerciseId)
-            val bestWeight = repository.getBestWeightForExercise(newExerciseId)
-            
-            val setsToInsert = mutableListOf<WorkoutSetEntity>()
-            sets.forEachIndexed { index, _ ->
-                val setNum = index + 1
-                var recWeight: Double? = null
-                var recReps: Int? = null
-                var recTime: Int? = null
-                var recDistance: Double? = null
-                
-                when (newExercise.type) {
-                    "LIFT" -> {
-                        val bestSet = repository.getBestSetForExercise(newExerciseId)
-                        if (bestSet != null) {
-                            recWeight = bestSet.weight
-                            recReps = bestSet.reps
-                        } else {
-                            val p = repository.getUserProfile()
-                            recWeight = getAdaptiveStartWeight(newExercise.name, p?.strengthScore ?: 100.0, p?.weight ?: 75.0)
-                            recReps = if (newExercise.category == "FULL_BODY" || newExercise.bodyPart.contains("Full Body", ignoreCase = true)) 20 else 10
-                        }
-                    }
-                    "CARDIO" -> {
-                        val p = repository.getUserProfile()
-                        recTime = prevSets.firstOrNull()?.time ?: getStandardStartDuration(newExercise.name, p?.staminaScore ?: 100.0)
-                        recDistance = if (isTimeOnlyCardio(newExercise.name, newExercise.category)) null else (prevSets.firstOrNull()?.distance ?: getStandardStartDistance(newExercise.name, p?.staminaScore ?: 100.0))
-                    }
-                    "HOLD" -> {
-                        recTime = prevSets.firstOrNull()?.time ?: 60
-                    }
-                }
-                
-                setsToInsert.add(
-                    WorkoutSetEntity(
-                        workoutId = activeId,
-                        exerciseId = newExerciseId,
-                        setNumber = setNum,
-                        recommendedWeight = recWeight,
-                        recommendedReps = recReps,
-                        recommendedTime = recTime,
-                        recommendedDistance = recDistance
-                    )
-                )
+            val rec = recommendationFor(newExercise, repository.getUserProfile())
+            val setsToInsert = sets.indices.map { index ->
+                WorkoutSetEntity(workoutId = activeId, exerciseId = newExerciseId, setNumber = index + 1).withRecommendation(rec)
             }
-            
             repository.insertWorkoutSets(setsToInsert)
             loadExerciseStatesForWorkout(activeId)
         }
@@ -1739,7 +1536,8 @@ class WorkoutViewModel(
         type: String,
         bodyPart: String,
         impactLevel: String,
-        category: String
+        category: String,
+        usesWeight: Boolean
     ) {
         viewModelScope.launch {
             val newExercise = ExerciseEntity(
@@ -1756,6 +1554,7 @@ class WorkoutViewModel(
                 },
                 description = "Custom exercise",
                 howToSteps = "Perform exercise.",
+                usesWeight = usesWeight,
                 id = 0
             )
             val exerciseId = repository.insertExercise(newExercise).toInt()
@@ -1837,17 +1636,13 @@ class WorkoutViewModel(
         
         when (exercise.type) {
             "LIFT" -> {
-                val currentBestSet = completedSets.maxWithOrNull(compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 })
-                val pastBestSet = repository.getBestSetForExercise(exerciseId)
+                val currentBestSet = completedSets.maxWithOrNull(liftComparator(exercise))
+                val pastBestSet = repository.getBestLiftSet(exercise)
                 val hasNewPR = if (currentBestSet == null || pastBestSet == null) {
                     // No prior history for this exercise: nothing to break yet.
                     false
                 } else {
-                    val currentWeight = currentBestSet.weight ?: 0.0
-                    val pastWeight = pastBestSet.weight ?: 0.0
-                    val currentReps = currentBestSet.reps ?: 0
-                    val pastReps = pastBestSet.reps ?: 0
-                    currentWeight > pastWeight || (currentWeight == pastWeight && currentReps > pastReps)
+                    liftComparator(exercise).compare(currentBestSet, pastBestSet) > 0
                 }
                 
                 // No !isPR guard here: a set edited after it was already flagged as the PR
@@ -1855,8 +1650,8 @@ class WorkoutViewModel(
                 // celebrateRecordBroken so the pending dialog shows the corrected value.
                 // Repeat-pop protection lives in celebrateRecordBroken's per-workout latch.
                 if (hasNewPR && currentBestSet != null && pastBestSet != null) {
-                    val freshOldRec = "${formatDecimal(pastBestSet.weight ?: 0.0)} kg x ${pastBestSet.reps ?: 0}"
-                    val newRec = "${formatDecimal(currentBestSet.weight ?: 0.0)} kg x ${currentBestSet.reps ?: 0}"
+                    val freshOldRec = liftLabel(exercise, pastBestSet)
+                    val newRec = liftLabel(exercise, currentBestSet)
                     celebrateRecordBroken(workoutId, exerciseId, exercise.name, freshOldRec, newRec)
                 }
 
@@ -2013,6 +1808,7 @@ class WorkoutViewModel(
             val initialStrength = calculateInitialStrengthScore(age, height, weight, gender, gymExperience)
             val initialStamina = calculateInitialStaminaScore(age, height, weight, gender, gymExperience)
 
+            val now = System.currentTimeMillis()
             val profile = UserProfileEntity(
                 nickname = nickname,
                 age = age,
@@ -2027,7 +1823,11 @@ class WorkoutViewModel(
                 // proxied from gym experience so new users start at a sensible default and can
                 // still change it later from Profile settings.
                 difficultyCeiling = com.example.workoutbuddy.data.difficultyFromGymExperience(gymExperience).name,
-                workoutLengthMinutes = workoutLengthMinutes
+                workoutLengthMinutes = workoutLengthMinutes,
+                lastStrengthActivityAt = now,
+                lastStaminaActivityAt = now,
+                lastStrengthDecayAt = now,
+                lastStaminaDecayAt = now
             )
             repository.saveUserProfile(profile)
 
@@ -2060,7 +1860,24 @@ class WorkoutViewModel(
 
             if (freq == com.example.workoutbuddy.data.Frequency.NEVER) {
                 replaceIfInActiveWorkout(exerciseId)
+            } else if (freq == com.example.workoutbuddy.data.Frequency.ALWAYS) {
+                addToUnstartedDraft(exerciseId)
             }
+        }
+    }
+
+    // When an exercise is tagged Always, re-plan today's unstarted workout to include it, as long
+    // as it suits the day and the user has the equipment. Otherwise today's plan is left alone.
+    private suspend fun addToUnstartedDraft(exerciseId: Int) {
+        val draft = activeWorkout.value ?: return
+        if (repository.getSetsForWorkout(draft.id).any { it.exerciseId == exerciseId }) return
+        val exercise = repository.getExerciseById(exerciseId) ?: return
+        val owned = com.example.workoutbuddy.data.Equipment.parseCsv(
+            repository.getUserProfile()?.equipmentOwned ?: com.example.workoutbuddy.data.Equipment.allIdsCsv
+        )
+        val (mainPool, cardioPool) = exercisePoolsFor(draft.category)
+        if (isExerciseAvailable(exercise, owned) && (mainPool + cardioPool).any { it.id == exerciseId }) {
+            regenerateActiveDraftIfSafe()
         }
     }
 
@@ -2153,17 +1970,15 @@ class WorkoutViewModel(
             val newBaselineStamina = calculateInitialStaminaScore(age, height, weight, gender, currentProfile.gymExperience)
             val newStamina = (currentProfile.staminaScore + (newBaselineStamina - oldBaselineStamina)).coerceIn(30.0, 999.0)
 
-            val updatedProfile = UserProfileEntity(
-                id = currentProfile.id,
+            // copy() so settings that aren't on this form (equipment, difficulty, ...) survive.
+            val updatedProfile = currentProfile.copy(
                 nickname = nickname,
                 age = age,
                 height = height,
                 weight = weight,
                 gender = gender,
                 strengthScore = newStrength,
-                staminaScore = newStamina,
-                gymExperience = currentProfile.gymExperience,
-                restTimerEnabled = currentProfile.restTimerEnabled
+                staminaScore = newStamina
             )
             repository.saveUserProfile(updatedProfile)
         }
@@ -2334,6 +2149,8 @@ class WorkoutViewModel(
         cancelNotification(isRest = true)
         cancelNotification(isRest = false)
 
+        viewModelScope.launch { evaluateScoreDecay() }
+
         // Catch up workout duration
         if (isWorkoutStarted.value && !isTimerPaused.value) {
             workoutDuration.value += elapsedSeconds
@@ -2397,11 +2214,15 @@ class WorkoutViewModel(
                 true
             }
             if (canScheduleExact) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
-                } else {
-                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
-                }
+                // setAlarmClock is the one exact alarm Doze never defers or rate-limits, so
+                // back-to-back rest timers still fire on time with the screen off.
+                val showIntent = PendingIntent.getActivity(
+                    context,
+                    0,
+                    Intent(context, com.example.workoutbuddy.MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerTime, showIntent), pendingIntent)
             } else {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)

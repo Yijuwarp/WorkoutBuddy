@@ -1,11 +1,23 @@
 package com.example.workoutbuddy.viewmodel
 
 import com.example.workoutbuddy.R
+import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.MuscleGroupRecoveryEntity
+import com.example.workoutbuddy.data.database.UserProfileEntity
+import com.example.workoutbuddy.data.database.WorkoutSetEntity
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 // Canonical individual muscles the Body tab's Recovery view tracks/displays, in display order.
 val RECOVERY_MUSCLE_GROUPS = listOf(
     "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Core"
+)
+
+data class SetRecommendation(
+    val weight: Double? = null,
+    val reps: Int? = null,
+    val time: Int? = null,
+    val distance: Double? = null
 )
 
 object WorkoutProgressionHelper {
@@ -18,6 +30,11 @@ object WorkoutProgressionHelper {
     const val FATIGUE_INTENSITY_MAX = 2.0
     const val RECOVERY_PCT_PER_DAY = 20.0
     const val MS_PER_DAY = 86400000.0
+    const val DECAY_GRACE_DAYS = 5
+    const val DECAY_RATE_PER_DAY = 0.03
+    // Below this share of last session's score, recommendations go down instead of up.
+    const val DETRAINED_RATIO = 0.98
+    const val MIN_DETRAINING_RATIO = 0.4
 
     fun workoutSizing(lengthMinutes: Int): Pair<Int, Int> = when {
         lengthMinutes <= 15 -> 2 to 0
@@ -48,55 +65,212 @@ object WorkoutProgressionHelper {
 
     fun progressCardio(lastDistance: Double?, lastTime: Int): Pair<Double?, Int> {
         val nextDist = lastDistance?.let { it * CARDIO_PROGRESSION_FACTOR }
-        val nextTime = (lastTime * CARDIO_PROGRESSION_FACTOR).toInt()
+        val nextTime = Math.round(lastTime * CARDIO_PROGRESSION_FACTOR).toInt()
         return nextDist to nextTime
     }
 
+    /**
+     * Returns an adaptive starting weight based on the user's strength score and body weight.
+     * Used only when no PR exists for the exercise. Scales proportionally so stronger
+     * users get heavier defaults without the original hardcoded values.
+     *
+     * Rationale fractions (of body weight) are calibrated to be an easy starting point:
+     *   Squat 0.75x, Deadlift 0.40x, Bench 0.40x, OHP 0.15x, Row 0.30x, Dumbbell 0.15x
+     * These are then blended with the strength score (S) as a secondary scaling factor
+     * so that a user with a higher S gets nudged toward heavier weights.
+     */
     fun getAdaptiveStartWeight(name: String, strengthScore: Double, bodyWeight: Double): Double {
-        val ratio = when {
-            name.contains("Barbell Squat", ignoreCase = true) -> 0.75
-            name.contains("Bench Press", ignoreCase = true) -> 0.60
-            name.contains("Deadlift", ignoreCase = true) -> 0.40
-            name.contains("Overhead Press", ignoreCase = true) -> 0.35
-            name.contains("Barbell Row", ignoreCase = true) -> 0.45
-            name.contains("Dumbbell", ignoreCase = true) -> 0.25
-            name.contains("Push-ups", ignoreCase = true) -> 0.0
-            name.contains("Pull-ups", ignoreCase = true) -> 0.0
-            name.contains("Jumping Jacks", ignoreCase = true) -> 0.0
-            name.contains("High Knees", ignoreCase = true) -> 0.0
-            name.contains("Burpees", ignoreCase = true) -> 0.0
-            name.contains("Mountain Climbers", ignoreCase = true) -> 0.0
-            name.contains("Butt Kicks", ignoreCase = true) -> 0.0
-            name.contains("Skater Jumps", ignoreCase = true) -> 0.0
-            else -> 0.30
+        // Strength score modifier: S=100 is baseline, scales linearly
+        val sFactor = (strengthScore / 100.0).coerceIn(0.5, 3.0)
+        val raw = when {
+            // Bodyweight/unloaded exercises must be checked first - matched before the
+            // "Squat" check below so "Bodyweight Squats" doesn't pick up a barbell ratio.
+            name.contains("Bodyweight", ignoreCase = true) ||
+                name.contains("Push-ups", ignoreCase = true) ||
+                name.contains("Dips", ignoreCase = true) ||
+                name.contains("Pull-ups", ignoreCase = true) ||
+                name.contains("Chin-ups", ignoreCase = true) ||
+                name.contains("Pike Push-ups", ignoreCase = true) ||
+                name.contains("Inverted Row", ignoreCase = true)  -> 0.0  // bodyweight exercises
+            // Matches "Barbell Back Squat" (the actual seeded name) without also matching
+            // Front/Goblet/Hack Squat, which intentionally use the generic ratio below.
+            name.contains("Barbell", ignoreCase = true) && name.contains("Squat", ignoreCase = true) -> bodyWeight * 0.75
+            name.contains("Deadlift", ignoreCase = true)          -> bodyWeight * 0.40
+            name.contains("Barbell Bench Press", ignoreCase = true) -> bodyWeight * 0.40
+            name.contains("Barbell Overhead Press", ignoreCase = true) -> bodyWeight * 0.15
+            name.contains("Barbell Row", ignoreCase = true)       -> bodyWeight * 0.30
+            name.contains("Dumbbell", ignoreCase = true)          -> bodyWeight * 0.15
+            else -> bodyWeight * 0.10
         }
-        if (ratio == 0.0) return 0.0
-        val strengthFactor = strengthScore / 100.0
-        val rawWeight = bodyWeight * ratio * strengthFactor
-        return (Math.round(rawWeight / 2.5) * 2.5).coerceAtLeast(2.5)
+        // Round to nearest 2.5kg plate increment
+        val scaled = raw * sFactor
+        return (Math.round(scaled / 2.5) * 2.5).coerceAtLeast(0.0)
     }
 
+    /**
+     * Default starting duration, driven by stamina score so the user always has a
+     * sensible amount of time to complete their recommended distance.
+     * - Distance-tracked cardio (Running/Walking/Cycling/Elliptical/etc.): derived from
+     *   the recommended distance at an easy default pace, so the time actually matches
+     *   the distance instead of being picked independently.
+     * - Pure time-based cardio (Jump Rope): anchored directly off stamina, so a stamina
+     *   score of 50 maps to a 1-minute default.
+     */
     fun getStandardStartDuration(name: String, staminaScore: Double): Int {
-        val baseSeconds = when {
-            name.contains("Jump Rope", ignoreCase = true) -> 300
-            name.contains("Running", ignoreCase = true) -> 1800
-            name.contains("Cycling", ignoreCase = true) -> 2400
-            name.contains("Walking", ignoreCase = true) -> 1800
-            else -> 1200
+        if (WorkoutPerformanceCalculator.isTimeOnlyCardio(name)) {
+            val staminaFactor = staminaScore / 50.0
+            val seconds = staminaFactor * 60.0
+            return (Math.round(seconds / 15.0) * 15).toInt().coerceAtLeast(15)
         }
-        val factor = staminaScore / 100.0
-        return (baseSeconds * factor).toInt().coerceAtLeast(300)
-    }
-
-    fun getStandardStartDistance(name: String, staminaScore: Double): Double {
-        val baseKm = when {
-            name.contains("Running", ignoreCase = true) -> 5.0
+        val distanceKm = getStandardStartDistance(name, staminaScore)
+        val paceKmh = when {
+            name.contains("Running", ignoreCase = true) -> 8.0
+            name.contains("Walking", ignoreCase = true) -> 5.0
             name.contains("Cycling", ignoreCase = true) -> 15.0
-            name.contains("Walking", ignoreCase = true) -> 3.0
+            name.contains("Elliptical", ignoreCase = true) -> 7.0
+            name.contains("Rowing", ignoreCase = true) -> 12.0
+            name.contains("Stair Climber", ignoreCase = true) -> 4.0
+            name.contains("Battle Ropes", ignoreCase = true) -> 3.0
             else -> 5.0
         }
-        val factor = staminaScore / 100.0
-        return (Math.round(baseKm * factor * 10.0) / 10.0).coerceAtLeast(1.0)
+        val seconds = (distanceKm / paceKmh) * 3600.0
+        return (Math.round(seconds / 30.0) * 30).toInt().coerceAtLeast(60)
+    }
+
+    /**
+     * Default starting distance, driven entirely by stamina score. Anchored so a
+     * stamina score of 50 maps to a 1km running default; other cardio exercises are
+     * scaled relative to running. Always rounded to the nearest 0.5km.
+     */
+    fun getStandardStartDistance(name: String, staminaScore: Double): Double {
+        val staminaFactor = staminaScore / 50.0
+        val relativeFactor = when {
+            name.contains("Running", ignoreCase = true) -> 1.0
+            name.contains("Walking", ignoreCase = true) -> 0.8
+            name.contains("Cycling", ignoreCase = true) -> 2.0
+            name.contains("Elliptical", ignoreCase = true) -> 1.2
+            name.contains("Rowing", ignoreCase = true) -> 2.5
+            name.contains("Stair Climber", ignoreCase = true) -> 0.6
+            name.contains("Battle Ropes", ignoreCase = true) -> 0.5
+            else -> 0.4
+        }
+        val raw = staminaFactor * relativeFactor
+        return (Math.round(raw / 0.5) * 0.5).coerceAtLeast(0.5)
+    }
+
+    /**
+     * Recommends the next set of [exercise] from the sets completed last time it was trained.
+     * Normally that is a small step up. If the relevant score has dropped since that session
+     * started (time off, see [applyScoreDecay]), last time's numbers are scaled down instead.
+     */
+    fun recommendSet(
+        exercise: ExerciseEntity,
+        lastCompletedSets: List<WorkoutSetEntity>,
+        lastStrengthScore: Double?,
+        lastStaminaScore: Double?,
+        strengthScore: Double,
+        staminaScore: Double,
+        bodyWeight: Double
+    ): SetRecommendation = when (exercise.type) {
+        "LIFT" -> {
+            val ratio = detrainingRatio(strengthScore, lastStrengthScore)
+            val last = lastCompletedSets.filter { it.reps != null }.maxWithOrNull(
+                if (exercise.usesWeight) compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
+                else compareBy<WorkoutSetEntity> { it.reps ?: 0 }
+            )
+            val lastWeight = if (exercise.usesWeight) last?.weight else 0.0
+            val lastReps = last?.reps
+            if (lastWeight == null || lastReps == null) {
+                val isFullBody = exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)
+                SetRecommendation(
+                    weight = if (exercise.usesWeight) getAdaptiveStartWeight(exercise.name, strengthScore, bodyWeight) else 0.0,
+                    reps = if (isFullBody) 20 else 10
+                )
+            } else if (ratio < DETRAINED_RATIO) {
+                // Weighted lifts take most of the cut on the weight; bodyweight lifts only have reps.
+                val repsRatio = if (lastWeight > 0.0) sqrt(ratio) else ratio
+                SetRecommendation(
+                    weight = scaleDown(lastWeight, ratio, step = 2.5, min = 2.5),
+                    reps = scaleDown(lastReps.toDouble(), repsRatio, step = 1.0, min = 5.0).toInt()
+                )
+            } else {
+                val (weight, reps) = progressLift(lastWeight, lastReps)
+                SetRecommendation(weight = weight, reps = reps)
+            }
+        }
+        "CARDIO" -> {
+            val ratio = detrainingRatio(staminaScore, lastStaminaScore)
+            val last = lastCompletedSets.firstOrNull()
+            val lastTime = last?.time
+            val timeOnly = WorkoutPerformanceCalculator.isTimeOnlyCardio(exercise.name, exercise.category)
+            val (distance, time) = when {
+                lastTime == null ->
+                    getStandardStartDistance(exercise.name, staminaScore) to getStandardStartDuration(exercise.name, staminaScore)
+                ratio < DETRAINED_RATIO ->
+                    last.distance?.let { scaleDown(it, ratio, step = 0.5, min = 0.5) } to
+                        scaleDown(lastTime.toDouble(), ratio, step = 15.0, min = 60.0).toInt()
+                else -> progressCardio(last.distance, lastTime)
+            }
+            SetRecommendation(time = time, distance = if (timeOnly) null else distance)
+        }
+        "HOLD" -> {
+            val ratio = detrainingRatio(staminaScore, lastStaminaScore)
+            val lastTime = lastCompletedSets.firstOrNull()?.time
+            SetRecommendation(
+                time = when {
+                    lastTime == null -> 60
+                    ratio < DETRAINED_RATIO -> scaleDown(lastTime.toDouble(), ratio, step = 15.0, min = 30.0).toInt()
+                    else -> lastTime
+                }
+            )
+        }
+        else -> SetRecommendation()
+    }
+
+    private fun detrainingRatio(current: Double, last: Double?): Double =
+        if (last == null || last <= 0.0) 1.0 else (current / last).coerceIn(MIN_DETRAINING_RATIO, 1.0)
+
+    // Rounds to the nearest step, but never below min or above what was actually done last time.
+    private fun scaleDown(last: Double, ratio: Double, step: Double, min: Double): Double =
+        (Math.round(last * ratio / step) * step).coerceAtLeast(min).coerceAtMost(last)
+
+    /**
+     * After [DECAY_GRACE_DAYS] without training, a score loses [DECAY_RATE_PER_DAY] of whatever it
+     * has above [baseline] each day. Only time since [lastDecayAt] counts, so evaluating often or
+     * rarely gives the same result. A score at or below the baseline is left alone.
+     */
+    fun decayScore(score: Double, baseline: Double, lastActivityAt: Long, lastDecayAt: Long, now: Long): Double {
+        val decayFrom = maxOf(lastActivityAt + (DECAY_GRACE_DAYS * MS_PER_DAY).toLong(), lastDecayAt)
+        if (now <= decayFrom || score <= baseline) return score
+        val days = (now - decayFrom) / MS_PER_DAY
+        return baseline + (score - baseline) * (1.0 - DECAY_RATE_PER_DAY).pow(days)
+    }
+
+    // Within the grace period nothing is due, so there is nothing to record.
+    private fun decayCheckedAt(lastActivityAt: Long, lastDecayAt: Long, now: Long): Long =
+        if (now > lastActivityAt + (DECAY_GRACE_DAYS * MS_PER_DAY).toLong()) maxOf(lastDecayAt, now) else lastDecayAt
+
+    /** Brings both scores up to date. Strength and stamina run on separate activity clocks. */
+    fun applyScoreDecay(profile: UserProfileEntity, now: Long): UserProfileEntity {
+        // 0 means the clock was never started: start it now rather than decaying from 1970.
+        val strengthActivity = profile.lastStrengthActivityAt.takeIf { it > 0L } ?: now
+        val staminaActivity = profile.lastStaminaActivityAt.takeIf { it > 0L } ?: now
+        return with(profile) {
+            copy(
+                strengthScore = decayScore(
+                    strengthScore, calculateInitialStrengthScore(age, height, weight, gender, gymExperience),
+                    strengthActivity, lastStrengthDecayAt, now
+                ),
+                staminaScore = decayScore(
+                    staminaScore, calculateInitialStaminaScore(age, height, weight, gender, gymExperience),
+                    staminaActivity, lastStaminaDecayAt, now
+                ),
+                lastStrengthActivityAt = strengthActivity,
+                lastStaminaActivityAt = staminaActivity,
+                lastStrengthDecayAt = decayCheckedAt(strengthActivity, lastStrengthDecayAt, now),
+                lastStaminaDecayAt = decayCheckedAt(staminaActivity, lastStaminaDecayAt, now)
+            )
+        }
     }
 
     fun currentRecoveryPct(entity: MuscleGroupRecoveryEntity?, now: Long = System.currentTimeMillis()): Double {

@@ -38,7 +38,7 @@ class WorkoutPRManager(
         when (exercise.type) {
             "LIFT" -> {
                 val currentBestSet = completedSets.maxWithOrNull(compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 })
-                val pastBestSet = repository.getBestSetForExercise(exerciseId)
+                val pastBestSet = repository.getBestLiftSet(exercise)
                 val hasNewPR = if (currentBestSet == null || pastBestSet == null) {
                     false
                 } else {

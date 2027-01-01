@@ -27,8 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.workoutbuddy.theme.*
 
+// Exercises without a photo of their own borrow the closest match.
+private val EXERCISE_PHOTO_ALIASES = mapOf(
+    "Dumbbell Walking Lunges" to "Reverse Lunge",
+    "Dumbbell Reverse Lunge" to "Reverse Lunge",
+    "Dumbbell Calf Raise" to "Standing Calf Raise",
+    "Dumbbell Step-ups" to "Step-ups"
+)
+
 fun getExerciseDrawableResourceName(name: String): String {
-    val clean = name.lowercase()
+    val clean = (EXERCISE_PHOTO_ALIASES[name] ?: name).lowercase()
         .replace(Regex("[^a-z0-9]"), "_")
         .replace(Regex("_+"), "_")
         .trim('_')

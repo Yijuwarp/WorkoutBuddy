@@ -106,7 +106,8 @@ abstract class WorkoutDatabase : RoomDatabase() {
                         "'Pull-ups', 'Chin-ups', 'Inverted Row', " +
                         "'Push-ups', 'Pike Push-ups', 'Dips', " +
                         "'Bodyweight Squats', 'Glute Bridge', 'Ab Wheel Rollout', " +
-                        "'Jumping Jacks', 'High Knees', 'Burpees', 'Mountain Climbers', 'Butt Kicks', 'Skater Jumps'" +
+                        "'Jumping Jacks', 'High Knees', 'Burpees', 'Mountain Climbers', 'Butt Kicks', 'Skater Jumps', " +
+                        "'Walking Lunges', 'Reverse Lunge', 'Standing Calf Raise', 'Step-ups'" +
                         ")"
                 )
                 db.execSQL("ALTER TABLE user_profile ADD COLUMN lastStrengthActivityAt INTEGER NOT NULL DEFAULT 0")

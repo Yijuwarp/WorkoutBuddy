@@ -19,3 +19,6 @@ data class ExerciseEntity(
     val difficulty: String = "MEDIUM", // "EASY", "MEDIUM", "HARD" - see Difficulty enum
     val usesWeight: Boolean = true // false for bodyweight/unloaded lifts (Pull-ups, Push-ups, etc.)
 )
+
+/** A lift logged as reps only, with no weight to enter, rank or recommend. */
+val ExerciseEntity.isBodyweightLift: Boolean get() = type == "LIFT" && !usesWeight

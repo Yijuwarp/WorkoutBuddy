@@ -1,25 +1,13 @@
 package com.example.workoutbuddy
 
 import com.example.workoutbuddy.data.database.MuscleGroupRecoveryEntity
+import com.example.workoutbuddy.viewmodel.WorkoutProgressionHelper.progressCardio
+import com.example.workoutbuddy.viewmodel.WorkoutProgressionHelper.progressLift
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class WorkoutProgressionTest {
-
-    // Mirrors WorkoutViewModel.progressLift: reps climb to a cap of 12, then weight steps
-    // up by 2.5kg and reps reset to 8.
-    private fun progressLift(lastWeight: Double, lastReps: Int): Pair<Double, Int> {
-        return if (lastReps < 12) lastWeight to (lastReps + 1) else (lastWeight + 2.5) to 8
-    }
-
-    // Mirrors WorkoutViewModel.progressCardio: flat 5% increase to both distance and time,
-    // which holds pace constant since both scale by the same factor.
-    private fun progressCardio(lastDistance: Double?, lastTime: Int): Pair<Double?, Int> {
-        val nextDistance = lastDistance?.let { it * 1.05 }
-        val nextTime = Math.round(lastTime * 1.05).toInt()
-        return nextDistance to nextTime
-    }
 
     @Test
     fun liftProgression_incrementsRepsBelowCap() {

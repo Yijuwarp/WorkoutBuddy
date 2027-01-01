@@ -24,8 +24,8 @@ fun isExerciseAvailable(exercise: ExerciseEntity, ownedEquipment: Set<Equipment>
 private fun bodyPartBucket(exercise: ExerciseEntity): String =
     if (exercise.bodyPart.contains("Full Body", ignoreCase = true)) "Full Body" else exercise.bodyPart
 
-// Hard gates: equipment ownership, difficulty ceiling, and "Never" are absolute and never
-// relaxed, regardless of frequency tag (including "Always" - see selectFromPool).
+// Hard gates: equipment ownership and "Never" are never relaxed. The difficulty ceiling applies
+// to everything except "Always", since that is an explicit request for that one exercise.
 private fun eligibleForSelection(
     pool: List<ExerciseEntity>,
     ownedEquipment: Set<Equipment>,
@@ -33,7 +33,8 @@ private fun eligibleForSelection(
     preferences: Map<Int, Frequency>
 ): List<ExerciseEntity> = pool.filter { exercise ->
     isExerciseAvailable(exercise, ownedEquipment) &&
-        (Difficulty.fromName(exercise.difficulty) ?: Difficulty.MEDIUM).tier <= difficultyCeiling.tier &&
+        (preferences[exercise.id] == Frequency.ALWAYS ||
+            (Difficulty.fromName(exercise.difficulty) ?: Difficulty.MEDIUM).tier <= difficultyCeiling.tier) &&
         preferences[exercise.id] != Frequency.NEVER
 }
 

@@ -147,8 +147,9 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         workoutDao.getPreviousWorkoutSetsForExercise(exerciseId)
     }
 
-    suspend fun getBestSetForExercise(exerciseId: Int): WorkoutSetEntity? = withContext(Dispatchers.IO) {
-        workoutDao.getBestSetForExercise(exerciseId)
+    suspend fun getBestLiftSet(exercise: ExerciseEntity): WorkoutSetEntity? = withContext(Dispatchers.IO) {
+        if (exercise.usesWeight) workoutDao.getBestSetForExercise(exercise.id)
+        else workoutDao.getBestRepsSetForExercise(exercise.id)
     }
 
     suspend fun getBestDistanceSetForExercise(exerciseId: Int): WorkoutSetEntity? = withContext(Dispatchers.IO) {

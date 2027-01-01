@@ -19,7 +19,11 @@ object DatabaseInitializer {
         "Burpees",
         "Mountain Climbers",
         "Butt Kicks",
-        "Skater Jumps"
+        "Skater Jumps",
+        "Walking Lunges",
+        "Reverse Lunge",
+        "Standing Calf Raise",
+        "Step-ups"
     )
 
     fun getSeedExercises(): List<ExerciseEntity> {
@@ -650,13 +654,57 @@ object DatabaseInitializer {
                 youtubeUrl = "https://www.youtube.com/watch?v=EdtPAT_1Mwg"
             ),
             ExerciseEntity(
+                name = "Dumbbell Walking Lunges",
+                category = "LOWER_BODY",
+                type = "LIFT",
+                bodyPart = "Quads & Glutes",
+                calorieBurnRate = 0.30,
+                description = "Walking lunges holding dumbbells, adding load to build single-leg strength, balance, and glutes.",
+                howToSteps = "Stand holding a dumbbell in each hand at your sides.\nStep forward with one foot, lowering back knee toward the floor.\nPush off the front foot to bring rear foot forward.\nAlternate legs with each step.",
+                impactLevel = "MEDIUM",
+                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+walking+lunges+form"
+            ),
+            ExerciseEntity(
+                name = "Dumbbell Reverse Lunge",
+                category = "LOWER_BODY",
+                type = "LIFT",
+                bodyPart = "Quads & Glutes",
+                calorieBurnRate = 0.30,
+                description = "A backward-stepping lunge holding dumbbells, loading the quads and glutes while staying easier on the knees.",
+                howToSteps = "Stand tall holding a dumbbell in each hand at your sides.\nStep one foot back and lower until both knees are bent about 90 degrees.\nKeep most of your weight on the front foot.\nDrive through the front heel to return to standing.\nAlternate legs each rep.",
+                impactLevel = "MEDIUM",
+                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+reverse+lunge+form"
+            ),
+            ExerciseEntity(
+                name = "Dumbbell Calf Raise",
+                category = "LOWER_BODY",
+                type = "LIFT",
+                bodyPart = "Calves",
+                calorieBurnRate = 0.14,
+                description = "Standing calf raise holding dumbbells to build the gastrocnemius under load.",
+                howToSteps = "Stand on the edge of a step or flat ground, holding a dumbbell in each hand.\nRise up on your toes as high as possible.\nHold briefly at the top.\nLower your heels slowly as far as comfortable.",
+                impactLevel = "LOW",
+                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+standing+calf+raise+form"
+            ),
+            ExerciseEntity(
+                name = "Dumbbell Step-ups",
+                category = "LOWER_BODY",
+                type = "LIFT",
+                bodyPart = "Quads & Glutes",
+                calorieBurnRate = 0.25,
+                description = "Step-ups holding dumbbells to build single-leg quad and glute strength under load.",
+                howToSteps = "Stand in front of a sturdy bench or box, holding a dumbbell in each hand.\nStep up with one foot, pressing through heel to stand on the box.\nBring other foot up.\nStep back down one foot at a time. Alternate lead leg.",
+                impactLevel = "LOW",
+                youtubeUrl = "https://www.youtube.com/results?search_query=dumbbell+step+ups+form"
+            ),
+            ExerciseEntity(
                 name = "Walking Lunges",
                 category = "LOWER_BODY",
                 type = "LIFT",
                 bodyPart = "Quads & Glutes",
                 calorieBurnRate = 0.30,
                 description = "Dynamic lunge variation building unilateral leg strength, balance, and glute activation.",
-                howToSteps = "Stand holding dumbbells at your sides.\nStep forward with one foot, lowering back knee toward the floor.\nPush off the front foot to bring rear foot forward.\nAlternate legs with each step.",
+                howToSteps = "Stand tall with your hands on your hips or at your sides.\nStep forward with one foot, lowering back knee toward the floor.\nPush off the front foot to bring rear foot forward.\nAlternate legs with each step.",
                 impactLevel = "MEDIUM",
                 youtubeUrl = "https://www.youtube.com/watch?v=L8fvypPrzzs"
             ),
@@ -689,7 +737,7 @@ object DatabaseInitializer {
                 bodyPart = "Quads & Glutes",
                 calorieBurnRate = 0.30,
                 description = "A lunge stepping backward instead of forward, easier on the knees while still building the quads and glutes.",
-                howToSteps = "Stand tall, optionally holding dumbbells at your sides.\nStep one foot back and lower until both knees are bent about 90 degrees.\nKeep most of your weight on the front foot.\nDrive through the front heel to return to standing.\nAlternate legs each rep.",
+                howToSteps = "Stand tall with your hands on your hips or at your sides.\nStep one foot back and lower until both knees are bent about 90 degrees.\nKeep most of your weight on the front foot.\nDrive through the front heel to return to standing.\nAlternate legs each rep.",
                 impactLevel = "MEDIUM",
                 youtubeUrl = "https://www.youtube.com/watch?v=u_zSfK5ZFU4"
             ),
@@ -776,8 +824,8 @@ object DatabaseInitializer {
                 type = "LIFT",
                 bodyPart = "Calves",
                 calorieBurnRate = 0.12,
-                description = "Machine or dumbbell calf raise done seated to target the soleus muscle.",
-                howToSteps = "Sit with weight on your lower thighs.\nRaise your heels by pressing on the balls of your feet.\nFull extension at the top, full stretch at the bottom.",
+                description = "Seated machine calf raise that targets the soleus muscle.",
+                howToSteps = "Sit at the machine with the pad resting on your lower thighs.\nRaise your heels by pressing on the balls of your feet.\nFull extension at the top, full stretch at the bottom.",
                 impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=JbyjNymZOt0"
             ),

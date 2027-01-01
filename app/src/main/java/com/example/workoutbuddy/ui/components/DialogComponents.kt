@@ -265,8 +265,7 @@ fun ExerciseDetailBottomSheet(
                 ) {
                     when (exerciseState.exercise.type) {
                         "LIFT" -> {
-                            val isFullBody = exerciseState.exercise.category == "FULL_BODY" || exerciseState.exercise.bodyPart.contains("Full Body", ignoreCase = true)
-                            if (isFullBody) {
+                            if (!exerciseState.exercise.usesWeight) {
                                 Text("Reps", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                             } else {
                                 Text("Reps", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -350,7 +349,8 @@ fun ExerciseDetailBottomSheet(
                                  }
                                  onSetCompleteToggled(set.id, complete, w, r, t, d, inc)
                             },
-                            category = exerciseState.exercise.category
+                            category = exerciseState.exercise.category,
+                            usesWeight = exerciseState.exercise.usesWeight
                         )
                     }
                 }
@@ -674,7 +674,7 @@ fun ExercisePickerDialog(
     exercises: List<ExerciseEntity>,
     onDismiss: () -> Unit,
     onExerciseSelected: (ExerciseEntity) -> Unit,
-    onCreateExercise: ((String, String, String, String) -> Unit)? = null,
+    onCreateExercise: ((String, String, String, String, Boolean) -> Unit)? = null,
     ownedEquipment: Set<Equipment> = Equipment.entries.toSet(),
     usageStats: Map<Int, ExerciseUsageStat> = emptyMap(),
     initialTab: Int = 0,
@@ -683,6 +683,7 @@ fun ExercisePickerDialog(
     var isCreating by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     var newType by rememberSaveable { mutableStateOf("LIFT") }
+    var newUsesWeight by rememberSaveable { mutableStateOf(true) }
     var selectedBodyParts by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var newImpact by rememberSaveable { mutableStateOf("MEDIUM") }
 
@@ -833,6 +834,21 @@ fun ExercisePickerDialog(
                             }
                         }
  
+                        if (newType == "LIFT") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Uses weights",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = TextDark
+                                )
+                                Switch(checked = newUsesWeight, onCheckedChange = { newUsesWeight = it })
+                            }
+                        }
+
                         // Body part picker trigger
                         Box(modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
@@ -897,7 +913,7 @@ fun ExercisePickerDialog(
                         Button(
                             onClick = {
                                 if (newName.isNotBlank() && selectedBodyParts.isNotEmpty() && onCreateExercise != null) {
-                                    onCreateExercise(newName, newType, selectedBodyParts.joinToString(", "), newImpact)
+                                    onCreateExercise(newName, newType, selectedBodyParts.joinToString(", "), newImpact, newType == "LIFT" && newUsesWeight)
                                 }
                             },
                             enabled = newName.isNotBlank() && selectedBodyParts.isNotEmpty(),
