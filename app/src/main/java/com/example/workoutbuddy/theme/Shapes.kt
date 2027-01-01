@@ -1,17 +1,17 @@
 package com.example.workoutbuddy.theme
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
+/** Cards and fields are softly rounded, dialogs a little more, and buttons are full pills. */
 val Shapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(22.dp)
 )
 
-// Corner radius outside the standard M3 scale, used for a few emphasis surfaces
-// (e.g. onboarding cards) that intentionally read as more rounded than extraLarge.
-val ShapeHero = RoundedCornerShape(36.dp)
+val PillShape = CircleShape

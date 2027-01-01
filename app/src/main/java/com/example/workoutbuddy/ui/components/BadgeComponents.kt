@@ -67,13 +67,13 @@ fun ExerciseThumbnail(
             Box(
                 modifier = modifier
                     .clip(MaterialTheme.shapes.extraSmall)
-                    .background(LightBlueContainer),
+                    .background(Warm.colors.tint),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.FitnessCenter,
                     contentDescription = "Placeholder",
-                    tint = BluePrimary,
+                    tint = Warm.colors.ink,
                     modifier = Modifier.fillMaxSize(0.5f)
                 )
             }
@@ -86,13 +86,13 @@ fun ExerciseThumbnail(
 fun ExerciseInfoChip(text: String) {
     Box(
         modifier = Modifier
-            .border(1.dp, BorderLight, RoundedCornerShape(10.dp))
+            .border(1.dp, Warm.colors.track, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = TextDark
+            color = Warm.colors.ink
         )
     }
 }
@@ -144,9 +144,9 @@ fun FrequencySlider(
             valueRange = 0f..(FREQUENCY_SLIDER_STEPS.size - 1).toFloat(),
             steps = FREQUENCY_SLIDER_STEPS.size - 2, // 3 intermediate stops between the 5 positions
             colors = SliderDefaults.colors(
-                thumbColor = BluePrimary,
-                activeTrackColor = BluePrimary,
-                inactiveTrackColor = BluePrimary.copy(alpha = 0.2f)
+                thumbColor = Warm.colors.ink,
+                activeTrackColor = Warm.colors.ink,
+                inactiveTrackColor = Warm.colors.ink.copy(alpha = 0.2f)
             )
         )
         Row(
@@ -158,7 +158,7 @@ fun FrequencySlider(
                     text = label,
                     fontSize = 11.sp,
                     fontWeight = if (index == snappedIndex) FontWeight.Bold else FontWeight.Normal,
-                    color = if (index == snappedIndex) BluePrimary else TextMuted
+                    color = if (index == snappedIndex) Warm.colors.ink else Warm.colors.muted
                 )
             }
         }
@@ -202,14 +202,15 @@ fun SnapNotchSlider(
             },
             valueRange = 0f..1f,
             colors = SliderDefaults.colors(
-                thumbColor = BlueSecondary
+                thumbColor = Warm.colors.ink
             ),
             modifier = Modifier
                 .fillMaxWidth(),
             track = { _ ->
-                val activeColor = BluePrimary
-                val inactiveColor = Color.White.copy(alpha = 0.1f)
-                val notchColor = BlueSecondary.copy(alpha = 0.8f)
+                val activeColor = Warm.colors.ink
+                val inactiveColor = Warm.colors.ink.copy(alpha = 0.1f)
+                val notchColor = Warm.colors.ink.copy(alpha = 0.8f)
+                val passedNotchColor = Warm.colors.onInk
 
                 Canvas(
                     modifier = Modifier
@@ -238,7 +239,7 @@ fun SnapNotchSlider(
                     snapValues.forEach { fraction ->
                         val notchX = trackWidth * fraction
                         drawCircle(
-                            color = if (sliderValue >= fraction) Color.White else notchColor,
+                            color = if (sliderValue >= fraction) passedNotchColor else notchColor,
                             radius = 3.dp.toPx(),
                             center = Offset(notchX, centerY)
                         )
@@ -252,8 +253,8 @@ fun SnapNotchSlider(
                 labels.forEachIndexed { idx, label ->
                     Text(
                         text = label,
-                        color = if (idx == selectedIndex) BlueSecondary else Color.White.copy(alpha = 0.4f),
-                        fontWeight = if (idx == selectedIndex) FontWeight.Black else FontWeight.Bold,
+                        color = if (idx == selectedIndex) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.4f),
+                        fontWeight = if (idx == selectedIndex) FontWeight.Bold else FontWeight.Bold,
                         fontSize = 14.sp
                     )
                 }

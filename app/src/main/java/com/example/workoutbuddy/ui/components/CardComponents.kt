@@ -78,9 +78,9 @@ fun ExerciseListItem(
             .pressScale(cardInteractionSource)
             .clickable(interactionSource = cardInteractionSource, indication = LocalIndication.current) { onClick() },
         colors = CardDefaults.cardColors(
-            containerColor = if (isCompleted) LightBlueContainer else MaterialTheme.colorScheme.surface
+            containerColor = if (isCompleted) Warm.colors.tint else MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, if (isCompleted) BluePrimary.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, if (isCompleted) Warm.colors.ink.copy(alpha = 0.3f) else MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
@@ -101,11 +101,11 @@ fun ExerciseListItem(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Completed",
-                        tint = GreenSuccess,
+                        tint = Warm.colors.good,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .size(20.dp)
-                            .background(Color.White, CircleShape)
+                            .background(Warm.colors.onInk, CircleShape)
                             .padding(1.dp)
                     )
                 }
@@ -115,12 +115,12 @@ fun ExerciseListItem(
                 Text(
                     text = exerciseState.exercise.name,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextDark
+                    color = Warm.colors.ink
                 )
                 Text(
                     text = exerciseState.exercise.bodyPart,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                    color = TextMuted
+                    color = Warm.colors.muted
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +141,7 @@ fun ExerciseListItem(
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = "Exercise Options",
-                                tint = TextMuted
+                                tint = Warm.colors.muted
                             )
                         }
 
@@ -157,7 +157,7 @@ fun ExerciseListItem(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Remove Exercise", color = Color.Red) },
+                                text = { Text("Remove Exercise", color = Warm.colors.bad) },
                                 onClick = {
                                     showMenu = false
                                     onRemoveExercise()
@@ -185,7 +185,7 @@ fun ExerciseListItem(
                                     Text(
                                         text = "How often should we show ${exerciseState.exercise.name}?",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextDark
+                                        color = Warm.colors.ink
                                     )
                                     Spacer(modifier = Modifier.height(20.dp))
                                     FrequencySlider(
@@ -220,15 +220,15 @@ fun ExerciseListItem(
                 modifier = Modifier
                     .weight(1f)
                     .height(4.dp),
-                color = BluePrimary,
-                trackColor = BorderLight,
+                color = Warm.colors.ink,
+                trackColor = Warm.colors.track,
                 strokeCap = StrokeCap.Round
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = "$completedSets/$totalSets",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextBlue
+                color = Warm.colors.ink
             )
         }
         }
@@ -330,7 +330,7 @@ fun SetRowItem(
             rowFlash.animateTo(0f, animationSpec = tween(durationMillis = 600))
         }
     }
-    val flashColor = if (set.isPR) GoldPR else GreenSuccess
+    val flashColor = if (set.isPR) Warm.colors.record else Warm.colors.good
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -348,15 +348,15 @@ fun SetRowItem(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(if (set.isCompleted) GreenSuccess.copy(alpha = 0.15f) else LightBlueContainer)
-                    .border(1.5.dp, if (set.isCompleted) GreenSuccess else BluePrimary.copy(alpha = 0.4f), CircleShape),
+                    .background(if (set.isCompleted) Warm.colors.good.copy(alpha = 0.15f) else Warm.colors.tint)
+                    .border(1.5.dp, if (set.isCompleted) Warm.colors.good else Warm.colors.ink.copy(alpha = 0.4f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "${set.setNumber}",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (set.isCompleted) GreenSuccess else BluePrimary
+                    color = if (set.isCompleted) Warm.colors.good else Warm.colors.ink
                 )
             }
         }
@@ -386,18 +386,18 @@ fun SetRowItem(
                                 .onFocusChanged { focusState ->
                                     repsFocused = focusState.isFocused
                                 },
-                            textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
+                            textStyle = TextStyle(fontSize = 16.sp, color = Warm.colors.ink),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BluePrimary,
-                                unfocusedBorderColor = BorderLight
+                                focusedBorderColor = Warm.colors.ink,
+                                unfocusedBorderColor = Warm.colors.track
                             ),
                             placeholder = { Text("reps", fontSize = 14.sp) }
                         )
                         if (usesWeight) {
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("x", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("x", color = Warm.colors.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.width(6.dp))
                             // Weight input second
                             OutlinedTextField(
@@ -416,12 +416,12 @@ fun SetRowItem(
                                     .onFocusChanged { focusState ->
                                         weightFocused = focusState.isFocused
                                     },
-                                textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
+                                textStyle = TextStyle(fontSize = 16.sp, color = Warm.colors.ink),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
+                                    focusedBorderColor = Warm.colors.ink,
+                                    unfocusedBorderColor = Warm.colors.track
                                 ),
                                 placeholder = { Text("kg", fontSize = 14.sp) }
                             )
@@ -464,12 +464,12 @@ fun SetRowItem(
                                     .onFocusChanged { focusState ->
                                         distanceFocused = focusState.isFocused
                                     },
-                                textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
+                                textStyle = TextStyle(fontSize = 16.sp, color = Warm.colors.ink),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
+                                    focusedBorderColor = Warm.colors.ink,
+                                    unfocusedBorderColor = Warm.colors.track
                                 ),
                                 placeholder = { Text("km", fontSize = 14.sp) }
                             )
@@ -490,12 +490,12 @@ fun SetRowItem(
                                         .onFocusChanged { focusState ->
                                             inclineFocused = focusState.isFocused
                                         },
-                                    textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
+                                    textStyle = TextStyle(fontSize = 16.sp, color = Warm.colors.ink),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = BluePrimary,
-                                        unfocusedBorderColor = BorderLight
+                                        focusedBorderColor = Warm.colors.ink,
+                                        unfocusedBorderColor = Warm.colors.track
                                     ),
                                     placeholder = { Text("%", fontSize = 14.sp) }
                                 )
@@ -508,7 +508,7 @@ fun SetRowItem(
                             val seconds = localTime ?: 60
                             onStartCountdown(set.id, exerciseName, seconds)
                         }) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Start Countdown Timer", tint = BluePrimary, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Start Countdown Timer", tint = Warm.colors.ink, modifier = Modifier.size(20.dp))
                         }
                     }
                     "HOLD" -> {
@@ -528,12 +528,12 @@ fun SetRowItem(
                             val seconds = localTime ?: 60
                             onStartCountdown(set.id, exerciseName, seconds)
                         }) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Start Countdown Timer", tint = BluePrimary, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Start Countdown Timer", tint = Warm.colors.ink, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             } else {
-                Text(text = "Start workout to log", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                Text(text = "Start workout to log", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
             }
         }
 
@@ -564,14 +564,14 @@ fun SetRowItem(
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = "PR",
-                        tint = GoldPR,
+                        tint = Warm.colors.record,
                         modifier = Modifier.size(24.dp).scale(iconScale.value)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = "Completed",
-                        tint = GreenSuccess,
+                        tint = Warm.colors.good,
                         modifier = Modifier.size(24.dp).scale(iconScale.value)
                     )
                 }
@@ -579,7 +579,7 @@ fun SetRowItem(
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "Not Completed",
-                    tint = BorderLight,
+                    tint = Warm.colors.track,
                     modifier = Modifier.size(24.dp)
                 )
             }

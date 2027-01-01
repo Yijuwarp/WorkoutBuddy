@@ -79,12 +79,12 @@ fun PermissionsScreen(
                         Text(
                             text = "App Permissions",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
+                            color = Warm.colors.ink
                         )
                         Text(
                             text = "Manage background timers, alerts & battery settings",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
+                            color = Warm.colors.muted
                         )
                     }
                 },
@@ -96,7 +96,7 @@ fun PermissionsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = BluePrimary
+                            tint = Warm.colors.ink
                         )
                     }
                 },
@@ -108,7 +108,7 @@ fun PermissionsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(LightBackground)
+                .background(Warm.colors.page)
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
@@ -118,8 +118,8 @@ fun PermissionsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
-                border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.3f))
+                colors = CardDefaults.cardColors(containerColor = Warm.colors.tint),
+                border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.3f))
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -128,13 +128,13 @@ fun PermissionsScreen(
                     Icon(
                         imageVector = Icons.Default.Shield,
                         contentDescription = null,
-                        tint = BluePrimary,
+                        tint = Warm.colors.ink,
                         modifier = Modifier.size(32.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = "Permissions ensure rest timers keep running in the background and workout reminders arrive on schedule.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = TextDark, fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink, fontWeight = FontWeight.Medium),
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
@@ -144,7 +144,7 @@ fun PermissionsScreen(
             Text(
                 text = "Permission List & Status",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextMuted,
+                color = Warm.colors.muted,
                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
             )
 
@@ -223,13 +223,13 @@ private fun PermissionStatusCard(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(MaterialTheme.shapes.medium)
-                            .background(if (isGranted) GreenSuccess.copy(alpha = 0.15f) else LightBlueContainer),
+                            .background(if (isGranted) Warm.colors.good.copy(alpha = 0.15f) else Warm.colors.tint),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (isGranted) GreenSuccess else BluePrimary,
+                            tint = if (isGranted) Warm.colors.good else Warm.colors.ink,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -238,12 +238,12 @@ private fun PermissionStatusCard(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
+                            color = Warm.colors.ink
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
@@ -263,8 +263,8 @@ private fun PermissionStatusCard(
                 // Status Badge
                 Surface(
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = if (isGranted) GreenSuccess.copy(alpha = 0.15f) else AmberWarning.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, if (isGranted) GreenSuccess.copy(alpha = 0.4f) else AmberWarning.copy(alpha = 0.4f))
+                    color = if (isGranted) Warm.colors.good.copy(alpha = 0.15f) else Warm.colors.warning.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, if (isGranted) Warm.colors.good.copy(alpha = 0.4f) else Warm.colors.warning.copy(alpha = 0.4f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -273,7 +273,7 @@ private fun PermissionStatusCard(
                         Icon(
                             imageVector = if (isGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
                             contentDescription = null,
-                            tint = if (isGranted) GreenSuccess else AmberWarning,
+                            tint = if (isGranted) Warm.colors.good else Warm.colors.warning,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -281,7 +281,7 @@ private fun PermissionStatusCard(
                             text = if (isGranted) "Granted" else "Not Granted",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isGranted) GreenSuccess else AmberWarning
+                            color = if (isGranted) Warm.colors.good else Warm.colors.warning
                         )
                     }
                 }
@@ -289,22 +289,22 @@ private fun PermissionStatusCard(
                 if (!isGranted) {
                     Button(
                         onClick = onGrantClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
                         shape = MaterialTheme.shapes.medium,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("Grant Permission", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Grant Permission", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
                     }
                 } else {
                     OutlinedButton(
                         onClick = onGrantClick,
                         shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, BorderLight),
+                        border = BorderStroke(1.dp, Warm.colors.track),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+                        Text("Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Warm.colors.muted)
                     }
                 }
             }

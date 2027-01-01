@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.workoutbuddy.notification.DailyReminderScheduler
 import com.example.workoutbuddy.theme.WorkoutBuddyTheme
+import com.example.workoutbuddy.theme.isDark
+import com.example.workoutbuddy.ui.components.SystemBarIcons
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
@@ -33,10 +37,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app only has a dark theme, so the bars always need light icons.
+        // Fully transparent bars. SystemBarIcons sets the icon colour once the theme is known.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
 
         // Notification and battery-optimization permissions are requested during onboarding
@@ -44,7 +48,9 @@ class MainActivity : ComponentActivity() {
         DailyReminderScheduler.scheduleNext(this)
 
         setContent {
-            WorkoutBuddyTheme {
+            val appearance by workoutViewModel.settings.appearance.collectAsState()
+            WorkoutBuddyTheme(isDark = appearance.isDark()) {
+                SystemBarIcons()
                 CompositionLocalProvider(LocalSoundPlayer provides workoutViewModel.soundPlayer) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),

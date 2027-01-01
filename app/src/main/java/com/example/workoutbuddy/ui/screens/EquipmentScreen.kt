@@ -26,12 +26,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.database.EquipmentPresetEntity
-import com.example.workoutbuddy.theme.BluePrimary
-import com.example.workoutbuddy.theme.LightBackground
-import com.example.workoutbuddy.theme.TextDark
-import com.example.workoutbuddy.theme.TextMuted
 import com.example.workoutbuddy.ui.components.EquipmentPickerList
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.theme.*
 
 /**
  * Fullscreen equipment management: bulk Select All / Deselect All actions for users who own
@@ -55,18 +52,18 @@ fun EquipmentScreen(
 
     androidx.activity.compose.BackHandler(onBack = onBack)
 
-    Column(modifier = modifier.fillMaxSize().background(LightBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(Warm.colors.page)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextDark)
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Warm.colors.ink)
             }
             Text(
                 text = "Your Equipment",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
-                color = TextDark
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = Warm.colors.ink
             )
         }
 
@@ -91,7 +88,7 @@ fun EquipmentScreen(
         Text(
             text = "Presets",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = TextMuted,
+            color = Warm.colors.muted,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
@@ -113,9 +110,9 @@ fun EquipmentScreen(
                     label = { Text("Save current") },
                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = "Save current equipment preset", modifier = Modifier.size(16.dp)) },
                     colors = AssistChipDefaults.assistChipColors(
-                        containerColor = BluePrimary.copy(alpha = 0.1f),
-                        labelColor = BluePrimary,
-                        leadingIconContentColor = BluePrimary
+                        containerColor = Warm.colors.ink.copy(alpha = 0.1f),
+                        labelColor = Warm.colors.ink,
+                        leadingIconContentColor = Warm.colors.ink
                     )
                 )
             }
@@ -158,7 +155,7 @@ fun EquipmentScreen(
             },
             dismissButton = {
                 TextButton(onClick = { presetPendingDelete = null }) {
-                    Text("Cancel", color = TextMuted)
+                    Text("Cancel", color = Warm.colors.muted)
                 }
             }
         )
@@ -194,7 +191,7 @@ private fun PresetChip(
     ) {
         Text(
             preset.name,
-            color = TextDark,
+            color = Warm.colors.ink,
             fontWeight = FontWeight.Medium,
             fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
@@ -222,12 +219,12 @@ private fun SavePresetDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) {
-                Text("Save", color = BluePrimary, fontWeight = FontWeight.Bold)
+                Text("Save", color = Warm.colors.ink, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextMuted)
+                Text("Cancel", color = Warm.colors.muted)
             }
         }
     )

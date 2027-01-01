@@ -37,644 +37,6 @@ import com.example.workoutbuddy.data.database.ExerciseUsageStat
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.viewmodel.ActiveExerciseState
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ExerciseDetailBottomSheet(
-    exerciseState: ActiveExerciseState,
-    isWorkoutStarted: Boolean,
-    cooldownExerciseName: String?,
-    cooldownRemaining: Int,
-    cooldownDuration: Int,
-    isRestTimerExpanded: Boolean,
-    restSeconds: Int?, // null when rest timers are turned off
-    onAdjustRest: (Int) -> Unit,
-    onSkipCooldown: () -> Unit,
-    onShowRestTimer: () -> Unit,
-    countdownExerciseName: String? = null,
-    countdownRemaining: Int = 0,
-    countdownDuration: Int = 0,
-    isCountdownExpanded: Boolean = true,
-    onShowCountdownTimer: () -> Unit = {},
-    onCompleteCountdownEarly: () -> Unit = {},
-    onDismissRequest: () -> Unit,
-    onSetValuesChanged: (Long, Double?, Int?, Int?, Double?, Double?) -> Unit,
-    onSetCompleteToggled: (Long, Boolean, Double?, Int?, Int?, Double?, Double?) -> Unit,
-    onStartCountdown: (Long, String, Int) -> Unit,
-    onAddSet: () -> Unit,
-    onRemoveSet: (Long) -> Unit,
-    onReplaceExercise: () -> Unit,
-    onRemoveExercise: () -> Unit,
-    onStartWorkout: (() -> Unit)? = null
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showHowToSheet by rememberSaveable { mutableStateOf(false) }
-    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-
-    // If the user is mid-typing in a set's input (e.g. queuing up the next set's weight while
-    // resting) when a timer completes elsewhere, a still-focused field can cause the keyboard
-    // to pop back open on the resulting recomposition. Defocus/hide whenever either timer
-    // transitions to "finished" so that can't happen, not just when a button is tapped.
-    LaunchedEffect(cooldownExerciseName) {
-        if (cooldownExerciseName == null) {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
-        }
-    }
-    LaunchedEffect(countdownExerciseName) {
-        if (countdownExerciseName == null) {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
-        }
-    }
-
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-      Surface(
-          modifier = Modifier.fillMaxSize(),
-          color = MaterialTheme.colorScheme.background
-      ) {
-      Box(
-          modifier = Modifier
-              .fillMaxSize()
-              .systemBarsPadding()
-              .imePadding()
-      ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            // Exercise Header Bar with Back Button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val soundPlayer = LocalSoundPlayer.current
-                    IconButton(
-                        onClick = {
-                            soundPlayer.play(AppSound.POP)
-                            onDismissRequest()
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Workout",
-                            tint = BluePrimary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    ExerciseThumbnail(
-                        exerciseName = exerciseState.exercise.name,
-                        modifier = Modifier.size(38.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.clickable { showHowToSheet = true }) {
-                        Text(
-                            text = exerciseState.exercise.name,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                            color = TextDark,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "${exerciseState.exercise.bodyPart} • ${exerciseState.exercise.type}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = TextBlue
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    // How-To button
-                    OutlinedButton(
-                        onClick = { showHowToSheet = true },
-                        shape = MaterialTheme.shapes.extraSmall,
-                        border = BorderStroke(1.dp, BluePrimary),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "How To",
-                            tint = BluePrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "How-To",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = BluePrimary
-                        )
-                    }
-
-                    if (isWorkoutStarted) {
-                        var showMenu by remember { mutableStateOf(false) }
-
-                        Box {
-                            IconButton(
-                                onClick = { showMenu = true },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Exercise Options",
-                                    tint = BluePrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            DropdownMenu(
-                                expanded = showMenu,
-                                onDismissRequest = { showMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Replace Exercise") },
-                                    onClick = {
-                                        showMenu = false
-                                        onReplaceExercise()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Remove Exercise", color = Color.Red) },
-                                    onClick = {
-                                        showMenu = false
-                                        onRemoveExercise()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // TOP Pane: LAST and BEST Records
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .background(LightBlueContainer)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = exerciseState.prevLiftText, // Formatted as "LAST X rep Y weight"
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextBlue
-                )
-                Text(
-                    text = exerciseState.bestLiftText, // Formatted as "BEST X rep N weight"
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = GoldPR
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Header for Inputs List
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("#", modifier = Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    when (exerciseState.exercise.type) {
-                        "LIFT" -> {
-                            if (!exerciseState.exercise.usesWeight) {
-                                Text("Reps", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            } else {
-                                Text("Reps", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(20.dp))
-                                Text("Weight (kg)", modifier = Modifier.width(88.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            }
-                        }
-                        "CARDIO" -> {
-                            val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseState.exercise.name, exerciseState.exercise.category)
-                            val isIncline = !isTimeOnly && (exerciseState.exercise.name.contains("Walking", ignoreCase = true) ||
-                                            exerciseState.exercise.name.contains("Running", ignoreCase = true) ||
-                                            exerciseState.exercise.name.contains("Cycling", ignoreCase = true))
-                            if (isTimeOnly) {
-                                Text("Time", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            } else if (isIncline) {
-                                Text("Time", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Dist (km)", modifier = Modifier.width(64.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Incl (%)", modifier = Modifier.width(64.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            } else {
-                                Text("Time", modifier = Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Distance (km)", modifier = Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            }
-                        }
-                        "HOLD" -> {
-                            Text("Time", modifier = Modifier.width(100.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-                Text("Done", modifier = Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Set List
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(exerciseState.sets, key = { it.id }) { set ->
-                    val soundPlayer = LocalSoundPlayer.current
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { dismissValue ->
-                            if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
-                                soundPlayer.play(AppSound.WHOOSH)
-                                onRemoveSet(set.id)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    )
-
-                    SwipeToDismissBox(
-                        modifier = Modifier.animateItem(),
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                    ) {
-                        SetRowItem(
-                            set = set,
-                            type = exerciseState.exercise.type,
-                            exerciseName = exerciseState.exercise.name,
-                            isWorkoutStarted = isWorkoutStarted,
-                            onStartCountdown = onStartCountdown,
-                            onValuesChanged = { w, r, t, d, inc ->
-                                onSetValuesChanged(set.id, w, r, t, d, inc)
-                            },
-                            onCompleteToggled = { complete, w, r, t, d, inc ->
-                                 if (complete) {
-                                     focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                 }
-                                 onSetCompleteToggled(set.id, complete, w, r, t, d, inc)
-                            },
-                            category = exerciseState.exercise.category,
-                            usesWeight = exerciseState.exercise.usesWeight
-                        )
-                    }
-                }
-
-                if (isWorkoutStarted) {
-                    item {
-                        val soundPlayer = LocalSoundPlayer.current
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    soundPlayer.play(AppSound.POP)
-                                    onAddSet()
-                                },
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = BluePrimary)
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add Set", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BluePrimary)
-                            }
-                        }
-                    }
-                }
-
-                if (restSeconds != null) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Rest between sets",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = TextMuted
-                            )
-                            RestTimeStepper(seconds = restSeconds, onAdjust = onAdjustRest)
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Sticky Log Buttons or Starter Reminder
-            if (isWorkoutStarted) {
-                val allCompleted = exerciseState.sets.isNotEmpty() && exerciseState.sets.all { it.isCompleted }
-                if (allCompleted) {
-                    Button(
-                        onClick = onDismissRequest,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("Done", fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Log All Sets button
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                exerciseState.sets.forEach { set ->
-                                    if (!set.isCompleted) {
-                                        onSetCompleteToggled(set.id, true, null, null, null, null, null)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = BorderLight),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text("Log All Sets", fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-
-                        // Log Set button (or Start Timer if timer is available)
-                        val nextSet = exerciseState.sets.firstOrNull { !it.isCompleted }
-                        val hasTimer = exerciseState.exercise.type == "CARDIO" || exerciseState.exercise.type == "HOLD"
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                if (nextSet != null) {
-                                    if (hasTimer) {
-                                        val seconds = nextSet.time ?: nextSet.recommendedTime ?: 60
-                                        onStartCountdown(nextSet.id, exerciseState.exercise.name, seconds)
-                                    } else {
-                                        onSetCompleteToggled(nextSet.id, true, null, null, null, null, null)
-                                    }
-                                }
-                            },
-                            modifier = Modifier.weight(1.2f).height(48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            val text = if (hasTimer) "Start Timer" else "Log Set"
-                            Text(text, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Start the workout to log your sets",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = AmberWarning,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
-                    )
-                    Button(
-                        onClick = {
-                            onStartWorkout?.invoke()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("Start Workout", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
-                    }
-                }
-            }
-        }
-
-        // Float Cooldown/Countdown Timer Banners
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (countdownExerciseName != null && !isCountdownExpanded) {
-                Box(modifier = Modifier.clickable { onShowCountdownTimer() }) {
-                    CountdownBanner(
-                        exerciseName = countdownExerciseName,
-                        remainingSeconds = countdownRemaining,
-                        totalDuration = countdownDuration,
-                        onDone = onCompleteCountdownEarly
-                    )
-                }
-            }
-            if (cooldownExerciseName != null && !isRestTimerExpanded) {
-                Box(modifier = Modifier.clickable { onShowRestTimer() }) {
-                    CooldownBanner(
-                        exerciseName = cooldownExerciseName,
-                        remainingSeconds = cooldownRemaining,
-                        totalDuration = cooldownDuration,
-                        onSkip = onSkipCooldown
-                    )
-                }
-            }
-        }
-      }
-      }
-    }
-
-    // How-To Sheet
-    if (showHowToSheet) {
-        ExerciseHowToSheet(
-            exercise = exerciseState.exercise,
-            onDismiss = { showHowToSheet = false }
-        )
-    }
-}
-
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ExerciseHowToSheet(
-    exercise: ExerciseEntity,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val howToSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = howToSheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = BorderLight) }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-        ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExerciseThumbnail(
-                    exerciseName = exercise.name,
-                    modifier = Modifier.size(100.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = exercise.name,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Black),
-                        color = TextDark
-                    )
-                    Text(
-                        text = "${exercise.bodyPart} • ${exercise.type}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = TextBlue
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Description
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text(
-                    text = exercise.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextDark,
-                    modifier = Modifier.padding(14.dp),
-                    lineHeight = 22.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // Step-by-step instructions
-            Text(
-                text = "Step-by-Step Instructions",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextDark,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            val steps = exercise.howToSteps.split("\n").filter { it.isNotBlank() }
-            steps.forEachIndexed { index, step ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(BluePrimary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${index + 1}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = step.trim(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextDark,
-                        modifier = Modifier.weight(1f).padding(top = 3.dp),
-                        lineHeight = 22.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // YouTube linkout button
-            if (exercise.youtubeUrl.isNotBlank()) {
-                Button(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(exercise.youtubeUrl))
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = YoutubeRed),
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Watch on YouTube",
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 15.sp
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 enum class ExerciseSortMode(val label: String) {
     ALPHABETICAL("Alphabetical"),
     MOST_LOGGED("Most logged"),
@@ -700,12 +62,12 @@ fun NoExercisesNotice(hiddenByFilter: Int, onShowAll: () -> Unit, modifier: Modi
                 1 -> "1 match is hidden by your equipment filter"
                 else -> "$hiddenByFilter matches are hidden by your equipment filter"
             },
-            color = TextMuted,
+            color = Warm.colors.muted,
             textAlign = TextAlign.Center
         )
         if (hiddenByFilter > 0) {
             TextButton(onClick = onShowAll) {
-                Text("Show all", color = BluePrimary, fontWeight = FontWeight.Bold)
+                Text("Show all", color = Warm.colors.ink, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -806,12 +168,12 @@ fun ExercisePickerDialog(
                 ) {
                     if (isCreating) {
                         IconButton(onClick = { isCreating = false }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = BluePrimary)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Warm.colors.ink)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                     } else if (activeTab == 1 && selectedMuscleGroup != null) {
                         IconButton(onClick = { selectedMuscleGroup = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = BluePrimary)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Warm.colors.ink)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -826,13 +188,13 @@ fun ExercisePickerDialog(
                     
                     Text(
                         text = displayTitle,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                        color = TextDark,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Warm.colors.ink,
                         modifier = Modifier.weight(1f)
                     )
                     
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Warm.colors.muted)
                     }
                 }
  
@@ -855,7 +217,7 @@ fun ExercisePickerDialog(
                         Text(
                             text = "Exercise Type",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
+                            color = Warm.colors.ink
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -868,8 +230,8 @@ fun ExercisePickerDialog(
                                     onClick = { newType = type },
                                     label = { Text(type) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = BluePrimary,
-                                        selectedLabelColor = Color.White
+                                        selectedContainerColor = Warm.colors.ink,
+                                        selectedLabelColor = Warm.colors.onInk
                                     )
                                 )
                             }
@@ -884,7 +246,7 @@ fun ExercisePickerDialog(
                                 Text(
                                     text = "Uses weights",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = TextDark
+                                    color = Warm.colors.ink
                                 )
                                 Switch(checked = newUsesWeight, onCheckedChange = { newUsesWeight = it })
                             }
@@ -916,7 +278,7 @@ fun ExercisePickerDialog(
                         Text(
                             text = "Impact Level / Cooldown Rest",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
+                            color = Warm.colors.ink
                         )
                         // Four chips don't fit on one line of a phone.
                         @OptIn(ExperimentalLayoutApi::class)
@@ -938,8 +300,8 @@ fun ExercisePickerDialog(
                                     onClick = { newImpact = level },
                                     label = { Text("$level ($durationText)") },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = BluePrimary,
-                                        selectedLabelColor = Color.White
+                                        selectedContainerColor = Warm.colors.ink,
+                                        selectedLabelColor = Warm.colors.onInk
                                     )
                                 )
                             }
@@ -960,10 +322,10 @@ fun ExercisePickerDialog(
                                 }
                             },
                             enabled = newName.isNotBlank() && selectedBodyParts.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
                             shape = MaterialTheme.shapes.medium
                         ) {
-                            Text("Create & Add", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Create & Add", color = Warm.colors.onInk, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
@@ -971,7 +333,7 @@ fun ExercisePickerDialog(
                     TabRow(
                         selectedTabIndex = activeTab,
                         containerColor = Color.Transparent,
-                        contentColor = BluePrimary,
+                        contentColor = Warm.colors.ink,
                         modifier = Modifier.padding(bottom = 12.dp)
                     ) {
                         Tab(
@@ -1005,9 +367,9 @@ fun ExercisePickerDialog(
                                     onClick = { showSortFilterMenu = true },
                                     modifier = Modifier
                                         .clip(MaterialTheme.shapes.medium)
-                                        .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
+                                        .border(1.dp, Warm.colors.track, MaterialTheme.shapes.medium)
                                 ) {
-                                    Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = BluePrimary)
+                                    Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = Warm.colors.ink)
                                 }
                                 DropdownMenu(
                                     expanded = showSortFilterMenu,
@@ -1016,7 +378,7 @@ fun ExercisePickerDialog(
                                     Text(
                                         "Sort by",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextMuted,
+                                        color = Warm.colors.muted,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                     )
                                     ExerciseSortMode.entries.forEach { mode ->
@@ -1024,7 +386,7 @@ fun ExercisePickerDialog(
                                             text = {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     if (sortMode == mode) {
-                                                        Icon(Icons.Default.Check, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                                        Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
                                                         Spacer(modifier = Modifier.width(8.dp))
                                                     } else {
                                                         Spacer(modifier = Modifier.width(26.dp))
@@ -1035,11 +397,11 @@ fun ExercisePickerDialog(
                                             onClick = { sortMode = mode }
                                         )
                                     }
-                                    HorizontalDivider(color = BorderLight.copy(alpha = 0.5f))
+                                    HorizontalDivider(color = Warm.colors.track.copy(alpha = 0.5f))
                                     Text(
                                         "Equipment",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextMuted,
+                                        color = Warm.colors.muted,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                     )
                                     EquipmentFilterMode.entries.forEach { mode ->
@@ -1047,7 +409,7 @@ fun ExercisePickerDialog(
                                             text = {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     if (equipmentFilter == mode) {
-                                                        Icon(Icons.Default.Check, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                                        Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
                                                         Spacer(modifier = Modifier.width(8.dp))
                                                     } else {
                                                         Spacer(modifier = Modifier.width(26.dp))
@@ -1094,28 +456,28 @@ fun ExercisePickerDialog(
                                             Text(
                                                 text = exercise.name,
                                                 fontWeight = FontWeight.Bold,
-                                                color = TextDark
+                                                color = Warm.colors.ink
                                             )
                                             Text(
                                                 text = "${exercise.bodyPart} • ${exercise.type}",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = TextBlue
+                                                color = Warm.colors.ink
                                             )
                                             val logCount = usageStats[exercise.id]?.logCount ?: 0
                                             Text(
                                                 text = if (logCount > 0) "Logged ${logCount}x" else "Not logged yet",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = TextMuted
+                                                color = Warm.colors.muted
                                             )
                                         }
                                     }
                                     Icon(
                                         Icons.Default.KeyboardArrowRight,
                                         contentDescription = null,
-                                        tint = BluePrimary
+                                        tint = Warm.colors.ink
                                     )
                                 }
-                                HorizontalDivider(color = BorderLight.copy(alpha = 0.5f))
+                                HorizontalDivider(color = Warm.colors.track.copy(alpha = 0.5f))
                             }
                         }
                     } else {
@@ -1139,7 +501,7 @@ fun ExercisePickerDialog(
                                             .fillMaxWidth()
                                             .clickable { selectedMuscleGroup = muscle },
                                         shape = MaterialTheme.shapes.small,
-                                        colors = CardDefaults.cardColors(containerColor = LightBlueContainer.copy(alpha = 0.5f))
+                                        colors = CardDefaults.cardColors(containerColor = Warm.colors.tint.copy(alpha = 0.5f))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(12.dp).fillMaxWidth(),
@@ -1154,13 +516,13 @@ fun ExercisePickerDialog(
                                                 Text(
                                                     text = muscle,
                                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                                    color = TextDark
+                                                    color = Warm.colors.ink
                                                 )
                                             }
                                             Icon(
                                                 imageVector = Icons.Default.KeyboardArrowRight,
                                                 contentDescription = null,
-                                                tint = BluePrimary
+                                                tint = Warm.colors.ink
                                             )
                                         }
                                     }
@@ -1195,9 +557,9 @@ fun ExercisePickerDialog(
                                         onClick = { showSortFilterMenu = true },
                                         modifier = Modifier
                                             .clip(MaterialTheme.shapes.medium)
-                                            .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
+                                            .border(1.dp, Warm.colors.track, MaterialTheme.shapes.medium)
                                     ) {
-                                        Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = BluePrimary)
+                                        Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = Warm.colors.ink)
                                     }
                                     DropdownMenu(
                                         expanded = showSortFilterMenu,
@@ -1206,7 +568,7 @@ fun ExercisePickerDialog(
                                         Text(
                                             "Sort by",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = TextMuted,
+                                            color = Warm.colors.muted,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                         )
                                         ExerciseSortMode.entries.forEach { mode ->
@@ -1214,7 +576,7 @@ fun ExercisePickerDialog(
                                                 text = {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         if (sortMode == mode) {
-                                                            Icon(Icons.Default.Check, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                                            Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
                                                             Spacer(modifier = Modifier.width(8.dp))
                                                         } else {
                                                             Spacer(modifier = Modifier.width(26.dp))
@@ -1225,11 +587,11 @@ fun ExercisePickerDialog(
                                                 onClick = { sortMode = mode }
                                             )
                                         }
-                                        HorizontalDivider(color = BorderLight.copy(alpha = 0.5f))
+                                        HorizontalDivider(color = Warm.colors.track.copy(alpha = 0.5f))
                                         Text(
                                             "Equipment",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = TextMuted,
+                                            color = Warm.colors.muted,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                         )
                                         EquipmentFilterMode.entries.forEach { mode ->
@@ -1237,7 +599,7 @@ fun ExercisePickerDialog(
                                                 text = {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         if (equipmentFilter == mode) {
-                                                            Icon(Icons.Default.Check, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                                            Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
                                                             Spacer(modifier = Modifier.width(8.dp))
                                                         } else {
                                                             Spacer(modifier = Modifier.width(26.dp))
@@ -1279,28 +641,28 @@ fun ExercisePickerDialog(
                                                 Text(
                                                     text = exercise.name,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = TextDark
+                                                    color = Warm.colors.ink
                                                 )
                                                 Text(
                                                     text = "${exercise.bodyPart} • ${exercise.type}",
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = TextBlue
+                                                    color = Warm.colors.ink
                                                 )
                                                 val logCount = usageStats[exercise.id]?.logCount ?: 0
                                                 Text(
                                                     text = if (logCount > 0) "Logged ${logCount}x" else "Not logged yet",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = TextMuted
+                                                    color = Warm.colors.muted
                                                 )
                                             }
                                         }
                                         Icon(
                                             Icons.Default.KeyboardArrowRight,
                                             contentDescription = null,
-                                            tint = BluePrimary
+                                            tint = Warm.colors.ink
                                         )
                                     }
-                                    HorizontalDivider(color = BorderLight.copy(alpha = 0.5f))
+                                    HorizontalDivider(color = Warm.colors.track.copy(alpha = 0.5f))
                                 }
                             }
                         }
@@ -1314,12 +676,12 @@ fun ExercisePickerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(onClick = onDismiss) {
-                            Text("Cancel", color = TextMuted)
+                            Text("Cancel", color = Warm.colors.muted)
                         }
  
                         if (onCreateExercise != null) {
                             TextButton(onClick = { isCreating = true }) {
-                                Text("Create", color = BluePrimary, fontWeight = FontWeight.Bold)
+                                Text("Create", color = Warm.colors.ink, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1379,7 +741,7 @@ fun BodyPartPickerDialog(
                     Text(
                         text = "Select Body Parts",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextBlue,
+                        color = Warm.colors.ink,
                         modifier = Modifier.padding(bottom = 16.dp)
                     )
  
@@ -1407,11 +769,11 @@ fun BodyPartPickerDialog(
                                     },
                                 shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) LightBlueContainer else Color.Transparent
+                                    containerColor = if (isSelected) Warm.colors.tint else Color.Transparent
                                 ),
                                 border = BorderStroke(
                                     1.5.dp,
-                                    if (isSelected) BluePrimary else BorderLight
+                                    if (isSelected) Warm.colors.ink else Warm.colors.track
                                 )
                             ) {
                                 Row(
@@ -1429,13 +791,13 @@ fun BodyPartPickerDialog(
                                                 tempSelected - part
                                             }
                                         },
-                                        colors = CheckboxDefaults.colors(checkedColor = BluePrimary)
+                                        colors = CheckboxDefaults.colors(checkedColor = Warm.colors.ink)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = part,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (isSelected) BluePrimary else TextDark
+                                        color = if (isSelected) Warm.colors.ink else Warm.colors.ink
                                     )
                                 }
                             }
@@ -1449,10 +811,10 @@ fun BodyPartPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
                         shape = MaterialTheme.shapes.medium
                     ) {
-                        Text("Apply", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Apply", color = Warm.colors.onInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
             }

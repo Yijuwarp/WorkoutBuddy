@@ -26,22 +26,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.data.Equipment
-import com.example.workoutbuddy.theme.BluePrimary
-import com.example.workoutbuddy.theme.SlateBorder
-import com.example.workoutbuddy.theme.TextDark
-import com.example.workoutbuddy.theme.TextMuted
 import androidx.compose.foundation.Image
+import com.example.workoutbuddy.theme.*
 
 // Shared equipment row list (icon, name, toggle) reused by Profile > Settings and the
 // onboarding equipment step, so the two stay in lockstep with no duplicated UI.
 // textColor defaults to the light-surface color used in Profile > Settings; onboarding's dark
-// background passes Color.White instead.
+// background passes Warm.colors.onInk instead.
 @Composable
 fun EquipmentPickerList(
     selected: Set<Equipment>,
     onToggle: (Equipment, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    textColor: Color = TextDark
+    textColor: Color = Warm.colors.ink
 ) {
     LazyColumn(modifier = modifier) {
         items(Equipment.entries.toList(), key = { it.id }) { equipment ->
@@ -61,7 +58,7 @@ fun EquipmentPickerColumn(
     selected: Set<Equipment>,
     onToggle: (Equipment, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    textColor: Color = TextDark
+    textColor: Color = Warm.colors.ink
 ) {
     Column(modifier = modifier) {
         Equipment.entries.forEach { equipment ->
@@ -95,7 +92,7 @@ private fun EquipmentRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(MaterialTheme.shapes.extraSmall)
-                .background(Color.White)
+                .background(Warm.colors.onInk)
                 .padding(4.dp),
             contentScale = ContentScale.Fit
         )
@@ -110,10 +107,10 @@ private fun EquipmentRow(
             checked = isOwned,
             onCheckedChange = onToggle,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = BluePrimary,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = TextMuted.copy(alpha = 0.5f),
-                uncheckedBorderColor = SlateBorder
+                checkedTrackColor = Warm.colors.ink,
+                uncheckedThumbColor = Warm.colors.onInk,
+                uncheckedTrackColor = Warm.colors.muted.copy(alpha = 0.5f),
+                uncheckedBorderColor = Warm.colors.outline
             )
         )
     }

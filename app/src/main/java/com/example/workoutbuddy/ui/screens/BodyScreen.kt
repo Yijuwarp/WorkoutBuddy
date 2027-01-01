@@ -46,7 +46,7 @@ fun BodyScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(LightBackground)
+            .background(Warm.colors.page)
     ) {
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -64,7 +64,7 @@ fun BodyScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) BluePrimary else Color.Transparent)
+                        .background(if (selected) Warm.colors.ink else Color.Transparent)
                         .clickable(onClickLabel = "Select " + label + " tab") { tab = t }
                 .semantics {
                     role = Role.Tab
@@ -76,7 +76,7 @@ fun BodyScreen(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) Color.White else TextMuted,
+                        color = if (selected) Warm.colors.onInk else Warm.colors.muted,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -121,7 +121,7 @@ private fun ResultsTab(viewModel: WorkoutViewModel) {
                 ) {
                     Text(
                         "Log a few exercises and your PRs will show up here.",
-                        color = TextMuted,
+                        color = Warm.colors.muted,
                         fontSize = 13.sp
                     )
                 }
@@ -139,20 +139,20 @@ private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.Exerc
         ExerciseTrend.UP -> Triple4(
             Icons.AutoMirrored.Filled.TrendingUp,
             "Improving",
-            GreenSuccess,
-            GreenSuccess.copy(alpha = 0.15f)
+            Warm.colors.good,
+            Warm.colors.good.copy(alpha = 0.15f)
         )
         ExerciseTrend.DOWN -> Triple4(
             Icons.AutoMirrored.Filled.TrendingDown,
             "Declining",
-            RedDanger,
-            RedDanger.copy(alpha = 0.15f)
+            Warm.colors.bad,
+            Warm.colors.bad.copy(alpha = 0.15f)
         )
         ExerciseTrend.FLAT -> Triple4(
             Icons.AutoMirrored.Filled.TrendingFlat,
             "Steady",
-            TextMuted,
-            TextMuted.copy(alpha = 0.12f)
+            Warm.colors.muted,
+            Warm.colors.muted.copy(alpha = 0.12f)
         )
     }
 
@@ -179,7 +179,7 @@ private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.Exerc
                 Text(
                     text = summary.name,
                     fontWeight = FontWeight.Bold,
-                    color = TextDark,
+                    color = Warm.colors.ink,
                     fontSize = 15.sp,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -227,12 +227,12 @@ private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.Exerc
                     Icon(
                         imageVector = Icons.Default.EmojiEvents,
                         contentDescription = "Personal Record",
-                        tint = GoldPR,
+                        tint = Warm.colors.record,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
                         text = "PERSONAL RECORD",
-                        color = TextMuted,
+                        color = Warm.colors.muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
@@ -242,14 +242,14 @@ private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.Exerc
                 // Highlighted PR Value Badge
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = BluePrimary.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.35f))
+                    color = Warm.colors.ink.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.35f))
                 ) {
                     Text(
                         text = summary.prLabel,
-                        color = BluePrimary,
+                        color = Warm.colors.ink,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -273,9 +273,9 @@ private fun RecoveryTab(viewModel: WorkoutViewModel) {
         items(muscleGroups) { group ->
             val recoveryPct = WorkoutViewModel.currentRecoveryPct(recoveryByGroup[group])
             val barColor = when {
-                recoveryPct >= 80 -> GreenSuccess
-                recoveryPct >= 40 -> AmberWarning
-                else -> RedDanger
+                recoveryPct >= 80 -> Warm.colors.good
+                recoveryPct >= 40 -> Warm.colors.warning
+                else -> Warm.colors.bad
             }
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -300,13 +300,13 @@ private fun RecoveryTab(viewModel: WorkoutViewModel) {
                             Text(
                                 group.replace("_", " "),
                                 fontWeight = FontWeight.Bold,
-                                color = TextDark,
+                                color = Warm.colors.ink,
                                 fontSize = 15.sp
                             )
                         }
                         Text(
                             "${recoveryPct.toInt()}%",
-                            fontWeight = FontWeight.Black,
+                            fontWeight = FontWeight.Bold,
                             color = barColor,
                             fontSize = 15.sp
                         )

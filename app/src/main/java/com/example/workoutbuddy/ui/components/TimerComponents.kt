@@ -168,12 +168,12 @@ fun TimeCalculatorTextField(
             }
         },
         modifier = focusModifier,
-        textStyle = TextStyle(fontSize = 14.sp, color = TextDark, textAlign = TextAlign.Center),
+        textStyle = TextStyle(fontSize = 14.sp, color = Warm.colors.ink, textAlign = TextAlign.Center),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BluePrimary,
-            unfocusedBorderColor = BorderLight
+            focusedBorderColor = Warm.colors.ink,
+            unfocusedBorderColor = Warm.colors.track
         ),
         placeholder = { Text(placeholder, fontSize = 12.sp) }
     )
@@ -249,8 +249,8 @@ fun CountdownTimerDialog(
             ) {
                 Text(
                     text = exerciseName,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                    color = TextDark,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Warm.colors.ink,
                     textAlign = TextAlign.Center
                 )
                 
@@ -264,7 +264,7 @@ fun CountdownTimerDialog(
                     label = "urgencyPulse"
                 )
                 val urgencyTextColor by animateColorAsState(
-                    targetValue = if (urgent) GoldPR else TextDark,
+                    targetValue = if (urgent) Warm.colors.record else Warm.colors.ink,
                     label = "urgencyTextColor"
                 )
                 Box(
@@ -279,8 +279,8 @@ fun CountdownTimerDialog(
                     CircularProgressIndicator(
                         progress = progress,
                         modifier = Modifier.fillMaxSize(),
-                        color = if (isPaused) GoldPR else BluePrimary,
-                        trackColor = BorderLight,
+                        color = if (isPaused) Warm.colors.record else Warm.colors.ink,
+                        trackColor = Warm.colors.track,
                         strokeWidth = 8.dp
                     )
                     Column(
@@ -296,7 +296,7 @@ fun CountdownTimerDialog(
                             Text(
                                 text = "PAUSED",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = GoldPR,
+                                color = Warm.colors.record,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                         }
@@ -316,7 +316,7 @@ fun CountdownTimerDialog(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 4.dp)
                     ) {
-                        Text("Cancel", color = RedDanger, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Cancel", color = Warm.colors.bad, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
 
                     OutlinedButton(
@@ -331,11 +331,11 @@ fun CountdownTimerDialog(
                     Button(
                         onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onDone() },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
+                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.good),
                         shape = MaterialTheme.shapes.medium,
                         contentPadding = PaddingValues(horizontal = 4.dp)
                     ) {
-                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Done", color = Warm.colors.onInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }
@@ -392,7 +392,7 @@ fun RestTimerModal(
                     Text(
                         text = "Rest Timer",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextBlue
+                        color = Warm.colors.ink
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -403,7 +403,7 @@ fun RestTimerModal(
                         label = "restTimerUrgencyPulse"
                     )
                     val restUrgencyTextColor by animateColorAsState(
-                        targetValue = if (restUrgent) GoldPR else TextDark,
+                        targetValue = if (restUrgent) Warm.colors.record else Warm.colors.ink,
                         label = "restTimerUrgencyTextColor"
                     )
                     Box(
@@ -414,13 +414,13 @@ fun RestTimerModal(
                         CircularProgressIndicator(
                             progress = progress,
                             modifier = Modifier.fillMaxSize(),
-                            color = if (restUrgent) GoldPR else BluePrimary,
-                            trackColor = BorderLight,
+                            color = if (restUrgent) Warm.colors.record else Warm.colors.ink,
+                            trackColor = Warm.colors.track,
                             strokeWidth = 6.dp
                         )
                         Text(
                             text = formatTime(remainingSeconds),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = restUrgencyTextColor
                         )
                     }
@@ -431,7 +431,7 @@ fun RestTimerModal(
                     Text(
                         text = "Remembered for $exerciseName",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = Warm.colors.muted,
                         textAlign = TextAlign.Center
                     )
 
@@ -451,10 +451,10 @@ fun RestTimerModal(
                         Button(
                             onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onSkip() },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
                             shape = MaterialTheme.shapes.medium
                         ) {
-                            Text("Skip", color = Color.White)
+                            Text("Skip", color = Warm.colors.onInk)
                         }
                     }
                 }
@@ -486,7 +486,7 @@ fun RestTimeStepper(
             text = formatTime(seconds),
             modifier = Modifier.widthIn(min = 48.dp),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = TextDark,
+            color = Warm.colors.ink,
             textAlign = TextAlign.Center
         )
         TextButton(
@@ -513,7 +513,7 @@ fun CooldownBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
+        colors = CardDefaults.cardColors(containerColor = Warm.colors.tint),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -540,15 +540,15 @@ fun CooldownBanner(
                     CircularProgressIndicator(
                         progress = progress,
                         modifier = Modifier.fillMaxSize(),
-                        color = if (cooldownUrgent) GoldPR else BluePrimary,
-                        trackColor = Color.White.copy(alpha = 0.5f),
+                        color = if (cooldownUrgent) Warm.colors.record else Warm.colors.ink,
+                        trackColor = Warm.colors.ink.copy(alpha = 0.5f),
                         strokeWidth = 3.dp
                     )
                     Text(
                         text = remainingSeconds.toString(),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (cooldownUrgent) GoldPR else TextBlue
+                        color = if (cooldownUrgent) Warm.colors.record else Warm.colors.ink
                     )
                 }
 
@@ -558,7 +558,7 @@ fun CooldownBanner(
                     Text(
                         text = "Rest",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextDark
+                        color = Warm.colors.ink
                     )
                 }
             }
@@ -568,7 +568,7 @@ fun CooldownBanner(
                 onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onSkip() },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             ) {
-                Text("Skip", color = BluePrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Skip", color = Warm.colors.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
@@ -588,7 +588,7 @@ fun CountdownBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
+        colors = CardDefaults.cardColors(containerColor = Warm.colors.tint),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -615,15 +615,15 @@ fun CountdownBanner(
                     CircularProgressIndicator(
                         progress = progress,
                         modifier = Modifier.fillMaxSize(),
-                        color = if (countdownUrgent) GoldPR else BluePrimary,
-                        trackColor = Color.White.copy(alpha = 0.5f),
+                        color = if (countdownUrgent) Warm.colors.record else Warm.colors.ink,
+                        trackColor = Warm.colors.ink.copy(alpha = 0.5f),
                         strokeWidth = 3.dp
                     )
                     Text(
                         text = remainingSeconds.toString(),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (countdownUrgent) GoldPR else TextBlue
+                        color = if (countdownUrgent) Warm.colors.record else Warm.colors.ink
                     )
                 }
 
@@ -632,19 +632,19 @@ fun CountdownBanner(
                 Text(
                     text = exerciseName,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextDark
+                    color = Warm.colors.ink
                 )
             }
             
             val soundPlayer = LocalSoundPlayer.current
             Button(
                 onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onDone() },
-                colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
+                colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.good),
                 shape = MaterialTheme.shapes.extraSmall,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.height(32.dp)
             ) {
-                Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Done", color = Warm.colors.onInk, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
     }

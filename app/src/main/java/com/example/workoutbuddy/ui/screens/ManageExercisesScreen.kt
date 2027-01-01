@@ -25,17 +25,11 @@ import androidx.compose.ui.unit.sp
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.database.ExerciseEntity
-import com.example.workoutbuddy.theme.BluePrimary
-import com.example.workoutbuddy.theme.BorderLight
-import com.example.workoutbuddy.theme.GoldPR
-import com.example.workoutbuddy.theme.LightBackground
-import com.example.workoutbuddy.theme.LightBlueContainer
-import com.example.workoutbuddy.theme.TextDark
-import com.example.workoutbuddy.theme.TextMuted
 import com.example.workoutbuddy.ui.components.EquipmentFilterMode
 import com.example.workoutbuddy.ui.components.ExerciseSortMode
 import com.example.workoutbuddy.ui.components.FrequencySlider
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.theme.*
 
 private val MUSCLE_GROUPS = listOf(
     "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Core", "Glutes", "Calves", "Cardio", "Full Body"
@@ -96,7 +90,7 @@ fun ManageExercisesScreen(
         else onBack()
     }
 
-    Column(modifier = modifier.fillMaxSize().background(LightBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(Warm.colors.page)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -107,20 +101,20 @@ fun ManageExercisesScreen(
                     else onBack()
                 }
             ) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextDark)
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Warm.colors.ink)
             }
             Text(
                 text = if (activeTab == 1 && selectedMuscleGroup != null) selectedMuscleGroup!! else "Manage Exercises",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
-                color = TextDark
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = Warm.colors.ink
             )
         }
 
         if (!(activeTab == 1 && selectedMuscleGroup != null)) {
             TabRow(
                 selectedTabIndex = activeTab,
-                containerColor = LightBackground,
-                contentColor = BluePrimary
+                containerColor = Warm.colors.page,
+                contentColor = Warm.colors.ink
             ) {
                 Tab(
                     selected = activeTab == 0,
@@ -179,7 +173,7 @@ fun ManageExercisesScreen(
                                 .padding(bottom = 8.dp)
                                 .clickable { selectedMuscleGroup = muscle },
                             shape = MaterialTheme.shapes.small,
-                            colors = CardDefaults.cardColors(containerColor = LightBlueContainer.copy(alpha = 0.5f))
+                            colors = CardDefaults.cardColors(containerColor = Warm.colors.tint.copy(alpha = 0.5f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(12.dp).fillMaxWidth(),
@@ -194,10 +188,10 @@ fun ManageExercisesScreen(
                                     Text(
                                         text = muscle,
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = TextDark
+                                        color = Warm.colors.ink
                                     )
                                 }
-                                Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = BluePrimary)
+                                Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.ink)
                             }
                         }
                     }
@@ -270,9 +264,9 @@ private fun SearchAndFilterRow(
                 onClick = onToggleMenu,
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.medium)
-                    .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
+                    .border(1.dp, Warm.colors.track, MaterialTheme.shapes.medium)
             ) {
-                Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = BluePrimary)
+                Icon(Icons.Default.FilterList, contentDescription = "Sort and filter", tint = Warm.colors.ink)
             }
             DropdownMenu(
                 expanded = showSortFilterMenu,
@@ -281,7 +275,7 @@ private fun SearchAndFilterRow(
                 Text(
                     "Sort by",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextMuted,
+                    color = Warm.colors.muted,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
                 ExerciseSortMode.entries.forEach { mode ->
@@ -289,7 +283,7 @@ private fun SearchAndFilterRow(
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (sortMode == mode) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                 } else {
                                     Spacer(modifier = Modifier.width(26.dp))
@@ -300,11 +294,11 @@ private fun SearchAndFilterRow(
                         onClick = { onSortChange(mode) }
                     )
                 }
-                HorizontalDivider(color = BorderLight.copy(alpha = 0.5f))
+                HorizontalDivider(color = Warm.colors.track.copy(alpha = 0.5f))
                 Text(
                     "Equipment",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextMuted,
+                    color = Warm.colors.muted,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
                 EquipmentFilterMode.entries.forEach { mode ->
@@ -312,7 +306,7 @@ private fun SearchAndFilterRow(
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (equipmentFilter == mode) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = BluePrimary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Warm.colors.ink, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                 } else {
                                     Spacer(modifier = Modifier.width(26.dp))
@@ -370,7 +364,7 @@ private fun ManageExerciseRow(
         Text(
             text = exercise.name,
             fontWeight = FontWeight.Bold,
-            color = TextDark,
+            color = Warm.colors.ink,
             fontSize = 15.sp
         )
         Text(
@@ -379,7 +373,7 @@ private fun ManageExerciseRow(
                 !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
                 else -> "${exercise.bodyPart} • ${exercise.type}"
             },
-            color = if (isBlockedAlways) GoldPR else TextMuted,
+            color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted,
             fontSize = 11.sp
         )
         Spacer(modifier = Modifier.height(10.dp))

@@ -127,13 +127,13 @@ fun CalendarWidget(
                     }
                     calendar = newCal
                 }) {
-                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous Month", tint = BluePrimary)
+                    Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Previous Month", tint = Warm.colors.ink)
                 }
                 
                 Text(
                     text = currentMonthName,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextDark
+                    color = Warm.colors.ink
                 )
                 
                 IconButton(onClick = {
@@ -143,7 +143,7 @@ fun CalendarWidget(
                     }
                     calendar = newCal
                 }) {
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next Month", tint = BluePrimary)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Next Month", tint = Warm.colors.ink)
                 }
             }
 
@@ -158,7 +158,7 @@ fun CalendarWidget(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextMuted
+                        color = Warm.colors.muted
                     )
                 }
             }
@@ -198,8 +198,8 @@ fun CalendarWidget(
 
                                 val animatedBgColor by animateColorAsState(
                                     targetValue = when {
-                                        isSelected -> BluePrimary
-                                        isToday -> BluePrimary.copy(alpha = 0.1f)
+                                        isSelected -> Warm.colors.ink
+                                        isToday -> Warm.colors.ink.copy(alpha = 0.1f)
                                         else -> Color.Transparent
                                     },
                                     label = "dayCellBackground"
@@ -222,9 +222,9 @@ fun CalendarWidget(
                                             fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal
                                         ),
                                         color = when {
-                                            isSelected -> Color.White
-                                            isToday -> BluePrimary
-                                            else -> TextDark
+                                            isSelected -> Warm.colors.onInk
+                                            isToday -> Warm.colors.ink
+                                            else -> Warm.colors.ink
                                         }
                                     )
 
@@ -235,19 +235,19 @@ fun CalendarWidget(
                                         ) {
                                             workoutsOnDay.take(3).forEach { workout ->
                                                 val dotColor = when (workout.category) {
-                                                    "PUSH" -> BluePrimary
-                                                    "PULL" -> GreenSuccess
-                                                    "LOWER_BODY" -> GoldPR
-                                                    "CARDIO" -> PerformanceRed
-                                                    "FULL_BODY" -> PurpleAccent
-                                                    else -> BlueSecondary
+                                                    "PUSH" -> Warm.colors.ink
+                                                    "PULL" -> Warm.colors.good
+                                                    "LOWER_BODY" -> Warm.colors.record
+                                                    "CARDIO" -> Warm.colors.bad
+                                                    "FULL_BODY" -> Warm.colors.ink
+                                                    else -> Warm.colors.ink
                                                 }
                                                 Box(
                                                     modifier = Modifier
                                                         .size(4.dp)
                                                         .padding(horizontal = 0.5.dp)
                                                         .clip(CircleShape)
-                                                        .background(if (isSelected) Color.White else dotColor)
+                                                        .background(if (isSelected) Warm.colors.onInk else dotColor)
                                                 )
                                             }
                                         }

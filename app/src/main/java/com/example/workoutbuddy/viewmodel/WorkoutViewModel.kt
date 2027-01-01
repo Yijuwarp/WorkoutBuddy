@@ -12,6 +12,8 @@ import com.example.workoutbuddy.R
 import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.audio.Haptics
 import com.example.workoutbuddy.audio.SoundPlayer
+import com.example.workoutbuddy.WorkoutApplication
+import com.example.workoutbuddy.data.AppSettings
 import com.example.workoutbuddy.data.MAX_REST_SECONDS
 import com.example.workoutbuddy.data.MIN_REST_SECONDS
 import com.example.workoutbuddy.data.WorkoutRepository
@@ -63,6 +65,8 @@ class WorkoutViewModel(
 ) : AndroidViewModel(application) {
 
     val soundPlayer = SoundPlayer(application)
+
+    val settings = (application as? WorkoutApplication)?.settings ?: AppSettings(application)
 
     val isExerciseScreenOpen = MutableStateFlow(false)
 

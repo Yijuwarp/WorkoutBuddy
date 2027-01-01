@@ -92,9 +92,9 @@ fun OnboardingScreen(
 
     val gradientBg = Brush.verticalGradient(
         colors = listOf(
-            LightBackground,
-            SlateDarker,
-            LightBackground
+            Warm.colors.page,
+            Warm.colors.tint,
+            Warm.colors.page
         )
     )
 
@@ -125,17 +125,17 @@ fun OnboardingScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(BluePrimary),
+                            .background(Warm.colors.ink),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = Warm.colors.onInk, modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Workout Buddy",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            color = Warm.colors.onInk,
                             letterSpacing = 1.sp
                         )
                     )
@@ -146,9 +146,9 @@ fun OnboardingScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, Color.White.copy(alpha = 0.15f), ShapeHero),
-                shape = ShapeHero,
-                colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Warm.colors.ink.copy(alpha = 0.15f), MaterialTheme.shapes.extraLarge),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = Warm.colors.ink.copy(alpha = 0.05f))
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -165,7 +165,7 @@ fun OnboardingScreen(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (step >= i) BlueSecondary else Color.White.copy(alpha = 0.2f))
+                                    .background(if (step >= i) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.2f))
                             )
                             if (i < 9) {
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -245,7 +245,7 @@ fun OnboardingScreen(
 
                     // Action buttons
                     val nextButtonContent: @Composable RowScope.() -> Unit = {
-                        Text("Next", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Next", fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
                     }
                     val nextEnabled = when (step) {
                         1 -> nickname.isNotBlank()
@@ -258,8 +258,8 @@ fun OnboardingScreen(
                         }
                     }
                     val nextColors = ButtonDefaults.buttonColors(
-                        containerColor = BluePrimary,
-                        disabledContainerColor = Color.White.copy(alpha = 0.1f)
+                        containerColor = Warm.colors.ink,
+                        disabledContainerColor = Warm.colors.ink.copy(alpha = 0.1f)
                     )
 
                     if (step == 1) {
@@ -284,8 +284,8 @@ fun OnboardingScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { step-- },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Warm.colors.onInk),
+                                border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.3f)),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.height(48.dp)
                             ) {
@@ -330,12 +330,12 @@ fun OnboardingWorkoutLengthStep(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "How long should workouts be?",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
         Text(
             text = "We'll size your auto-generated workouts to fit. You can change this anytime in your profile.",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -349,9 +349,9 @@ fun OnboardingWorkoutLengthStep(
                         .height(48.dp)
                         .clickable { onSelect(minutes) },
                     shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.5.dp, if (isSelected) BluePrimary else Color.White.copy(alpha = 0.2f)),
+                    border = BorderStroke(1.5.dp, if (isSelected) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.2f)),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) LightBlueContainer else Color.Transparent
+                        containerColor = if (isSelected) Warm.colors.tint else Color.Transparent
                     )
                 ) {
                     Row(
@@ -362,7 +362,7 @@ fun OnboardingWorkoutLengthStep(
                         Text(
                             text = label,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) BluePrimary else Color.White,
+                            color = if (isSelected) Warm.colors.ink else Warm.colors.onInk,
                             fontSize = 15.sp
                         )
                         if (minutes == 45) {
@@ -370,7 +370,7 @@ fun OnboardingWorkoutLengthStep(
                                 text = "Recommended",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) BluePrimary else Color.White.copy(alpha = 0.5f)
+                                color = if (isSelected) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.5f)
                             )
                         }
                     }
@@ -539,12 +539,12 @@ fun OnboardingPermissionsStep(onDone: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "App Permissions",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
         Text(
             text = "Grant permissions below to enable reliable workout reminders and rest-timer alerts:",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -592,18 +592,18 @@ fun OnboardingPermissionsStep(onDone: () -> Unit) {
                     }
                 }
             },
-            colors = ButtonDefaults.buttonColors(containerColor = if (allGranted) GreenSuccess else BluePrimary),
+            colors = ButtonDefaults.buttonColors(containerColor = if (allGranted) Warm.colors.good else Warm.colors.ink),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
             val buttonText = if (allGranted) "Continue to App" else "Grant All Permissions"
-            Text(buttonText, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+            Text(buttonText, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Warm.colors.onInk)
         }
 
         TextButton(onClick = onDone, modifier = Modifier.padding(top = 8.dp)) {
-            Text("Skip for now", color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
+            Text("Skip for now", color = Warm.colors.ink.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -620,7 +620,7 @@ private fun PermissionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(Warm.colors.ink.copy(alpha = 0.06f))
             .clickable(enabled = !isGranted) { onGrantClick() }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -634,13 +634,13 @@ private fun PermissionRow(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(if (isGranted) GreenSuccess.copy(alpha = 0.2f) else BlueSecondary.copy(alpha = 0.15f)),
+                    .background(if (isGranted) Warm.colors.good.copy(alpha = 0.2f) else Warm.colors.ink.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isGranted) GreenSuccess else BlueSecondary,
+                    tint = if (isGranted) Warm.colors.good else Warm.colors.ink,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -648,11 +648,11 @@ private fun PermissionRow(
             Column {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = Color.White)
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
                 )
                 Text(
                     text = description,
-                    style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.7f)),
+                    style = MaterialTheme.typography.bodySmall.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
                     fontSize = 12.sp
                 )
             }
@@ -663,8 +663,8 @@ private fun PermissionRow(
         if (isGranted) {
             Surface(
                 shape = MaterialTheme.shapes.extraSmall,
-                color = GreenSuccess.copy(alpha = 0.2f),
-                border = BorderStroke(1.dp, GreenSuccess.copy(alpha = 0.5f))
+                color = Warm.colors.good.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, Warm.colors.good.copy(alpha = 0.5f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -673,7 +673,7 @@ private fun PermissionRow(
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = GreenSuccess,
+                        tint = Warm.colors.good,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -681,7 +681,7 @@ private fun PermissionRow(
                         text = "Granted",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = GreenSuccess
+                        color = Warm.colors.good
                     )
                 }
             }
@@ -689,11 +689,11 @@ private fun PermissionRow(
             OutlinedButton(
                 onClick = onGrantClick,
                 shape = MaterialTheme.shapes.extraSmall,
-                border = BorderStroke(1.dp, BlueSecondary),
+                border = BorderStroke(1.dp, Warm.colors.ink),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier = Modifier.height(32.dp)
             ) {
-                Text("Grant", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BlueSecondary)
+                Text("Grant", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Warm.colors.ink)
             }
         }
     }
@@ -710,12 +710,12 @@ fun OnboardingEquipmentStep(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "What equipment do you have?",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
         Text(
             text = "We'll only recommend exercises you can actually do. Everything is on by default.",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -727,16 +727,16 @@ fun OnboardingEquipmentStep(
             OutlinedButton(
                 onClick = onSelectAll,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Warm.colors.onInk),
+                border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.3f))
             ) {
                 Text("Select All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
             OutlinedButton(
                 onClick = onDeselectAll,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Warm.colors.onInk),
+                border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.3f))
             ) {
                 Text("Deselect All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
@@ -747,20 +747,20 @@ fun OnboardingEquipmentStep(
         Card(
             modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
             shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.05f))
+            colors = CardDefaults.cardColors(containerColor = Warm.colors.ink.copy(alpha = 0.05f))
         ) {
             com.example.workoutbuddy.ui.components.EquipmentPickerColumn(
                 selected = selected,
                 onToggle = onToggle,
                 modifier = Modifier.padding(horizontal = 12.dp).verticalScroll(rememberScrollState()),
-                textColor = Color.White
+                textColor = Warm.colors.onInk
             )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
         TextButton(onClick = onSkip) {
-            Text("Skip for now", color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
+            Text("Skip for now", color = Warm.colors.ink.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -779,7 +779,7 @@ fun OnboardingGymExperienceStep(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "What's your gym experience?",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
 
@@ -795,15 +795,16 @@ fun OnboardingGymExperienceStep(
             },
             valueRange = 0f..1f,
             colors = SliderDefaults.colors(
-                thumbColor = BlueSecondary
+                thumbColor = Warm.colors.ink
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             track = { sliderState ->
-                val activeColor = BluePrimary
-                val inactiveColor = Color.White.copy(alpha = 0.1f)
-                val notchColor = BlueSecondary.copy(alpha = 0.8f)
+                val activeColor = Warm.colors.ink
+                val inactiveColor = Warm.colors.ink.copy(alpha = 0.1f)
+                val notchColor = Warm.colors.ink.copy(alpha = 0.8f)
+                val passedNotchColor = Warm.colors.onInk
 
                 Canvas(
                     modifier = Modifier
@@ -835,7 +836,7 @@ fun OnboardingGymExperienceStep(
                     snapValues.forEach { fraction ->
                         val notchX = trackWidth * fraction
                         drawCircle(
-                            color = if (sliderValue >= fraction) Color.White else notchColor,
+                            color = if (sliderValue >= fraction) passedNotchColor else notchColor,
                             radius = 3.dp.toPx(),
                             center = Offset(notchX, centerY)
                         )
@@ -850,8 +851,8 @@ fun OnboardingGymExperienceStep(
                 levels.forEachIndexed { idx, level ->
                     Text(
                         text = level,
-                        color = if (idx == currentIndex) BlueSecondary else Color.White.copy(alpha = 0.4f),
-                        fontWeight = if (idx == currentIndex) FontWeight.Black else FontWeight.Bold,
+                        color = if (idx == currentIndex) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.4f),
+                        fontWeight = if (idx == currentIndex) FontWeight.Bold else FontWeight.Bold,
                         fontSize = 14.sp
                     )
                 }
@@ -881,9 +882,9 @@ fun OnboardingGymExperienceStep(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, Color.White.copy(alpha = 0.1f), MaterialTheme.shapes.large),
+                .border(1.dp, Warm.colors.ink.copy(alpha = 0.1f), MaterialTheme.shapes.large),
             shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.03f))
+            colors = CardDefaults.cardColors(containerColor = Warm.colors.ink.copy(alpha = 0.03f))
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -896,7 +897,7 @@ fun OnboardingGymExperienceStep(
                         else -> Icons.Default.EmojiEvents
                     },
                     contentDescription = null,
-                    tint = BlueSecondary,
+                    tint = Warm.colors.ink,
                     modifier = Modifier.size(36.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -906,7 +907,7 @@ fun OnboardingGymExperienceStep(
                         "Intermediate" -> "Familiar with lifts. Consistently training and looking to scale up intensity."
                         else -> "Highly experienced. Maximizing strength score and optimizing recovery targets."
                     },
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = Warm.colors.ink.copy(alpha = 0.8f),
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Medium,
@@ -931,12 +932,12 @@ fun OnboardingStep1(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "Welcome!",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
         Text(
             text = "Let's personalize your experience. What should we call you?",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -944,13 +945,13 @@ fun OnboardingStep1(
         OutlinedTextField(
             value = nickname,
             onValueChange = onNicknameChange,
-            placeholder = { Text("Enter your nickname...", color = Color.White.copy(alpha = 0.4f)) },
+            placeholder = { Text("Enter your nickname...", color = Warm.colors.ink.copy(alpha = 0.4f)) },
             singleLine = true,
-            textStyle = TextStyle(color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            textStyle = TextStyle(color = Warm.colors.onInk, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = BluePrimary,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                cursorColor = BluePrimary
+                focusedBorderColor = Warm.colors.ink,
+                unfocusedBorderColor = Warm.colors.ink.copy(alpha = 0.2f),
+                cursorColor = Warm.colors.ink
             ),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
@@ -969,12 +970,12 @@ fun OnboardingGenderStep(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "What's your gender?",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
         Text(
             text = "This helps us tune baseline strength and stamina estimates.",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -990,9 +991,9 @@ fun OnboardingGenderStep(
                 val isSelected = gender == option
                 val border = BorderStroke(
                     1.5.dp,
-                    if (isSelected) BluePrimary else Color.White.copy(alpha = 0.1f)
+                    if (isSelected) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.1f)
                 )
-                val bg = if (isSelected) BluePrimary.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.02f)
+                val bg = if (isSelected) Warm.colors.ink.copy(alpha = 0.15f) else Warm.colors.ink.copy(alpha = 0.02f)
 
                 Card(
                     modifier = Modifier
@@ -1012,7 +1013,7 @@ fun OnboardingGenderStep(
                             Text(
                                 text = option.uppercase(),
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f),
+                                color = if (isSelected) Warm.colors.onInk else Warm.colors.ink.copy(alpha = 0.6f),
                                 fontSize = 13.sp
                             )
                         }
@@ -1030,14 +1031,14 @@ fun OnboardingGenderStep(
                                     else -> Icons.Default.Transgender
                                 },
                                 contentDescription = null,
-                                tint = if (isSelected) BlueSecondary else Color.White.copy(alpha = 0.6f),
+                                tint = if (isSelected) Warm.colors.ink else Warm.colors.ink.copy(alpha = 0.6f),
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = option.uppercase(),
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f),
+                                color = if (isSelected) Warm.colors.onInk else Warm.colors.ink.copy(alpha = 0.6f),
                                 fontSize = 13.sp
                             )
                         }
@@ -1056,11 +1057,11 @@ fun OnboardingStep2(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "How old are you?",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
         )
         Text(
             text = "Age affects baseline cardiorespiratory and muscular recovery capabilities.",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -1087,9 +1088,9 @@ fun OnboardingStep2(
                     .size(48.dp)
                     .pressScale(decrementInteractionSource)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .background(Warm.colors.ink.copy(alpha = 0.05f))
             ) {
-                Icon(Icons.Default.Remove, contentDescription = "Decrease Age", tint = Color.White)
+                Icon(Icons.Default.Remove, contentDescription = "Decrease Age", tint = Warm.colors.onInk)
             }
 
             val ageScale = remember { Animatable(1f) }
@@ -1100,8 +1101,8 @@ fun OnboardingStep2(
             Text(
                 text = "$age",
                 fontSize = 64.sp,
-                fontWeight = FontWeight.Black,
-                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                color = Warm.colors.onInk,
                 modifier = Modifier
                     .padding(horizontal = 32.dp)
                     .scale(ageScale.value)
@@ -1119,15 +1120,15 @@ fun OnboardingStep2(
                     .size(48.dp)
                     .pressScale(incrementInteractionSource)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .background(Warm.colors.ink.copy(alpha = 0.05f))
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Increase Age", tint = Color.White)
+                Icon(Icons.Default.Add, contentDescription = "Increase Age", tint = Warm.colors.onInk)
             }
         }
 
         Text(
             text = "years old",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.5f), fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.5f), fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(top = 8.dp)
         )
     }
@@ -1144,11 +1145,11 @@ fun OnboardingStep3(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "Physical Metrics",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White)
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk)
         )
         Text(
             text = "Height and weight help us approximate muscle mass and absolute lift ratios.",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 12.dp)
         )
@@ -1161,8 +1162,8 @@ fun OnboardingStep3(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Height", color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
-                Text("${height.toInt()} cm", color = Color.White, fontWeight = FontWeight.Black)
+                Text("Height", color = Warm.colors.ink.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
+                Text("${height.toInt()} cm", color = Warm.colors.onInk, fontWeight = FontWeight.Bold)
             }
             val heightInteractionSource = remember { MutableInteractionSource() }
             val heightDragging by heightInteractionSource.collectIsDraggedAsState()
@@ -1183,13 +1184,13 @@ fun OnboardingStep3(
                                 .size(20.dp)
                                 .scale(heightThumbScale)
                                 .clip(CircleShape)
-                                .background(BlueSecondary)
+                                .background(Warm.colors.ink)
                         )
                     },
                     colors = SliderDefaults.colors(
-                        activeTrackColor = BluePrimary,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.1f),
-                        thumbColor = BlueSecondary
+                        activeTrackColor = Warm.colors.ink,
+                        inactiveTrackColor = Warm.colors.ink.copy(alpha = 0.1f),
+                        thumbColor = Warm.colors.ink
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1207,8 +1208,8 @@ fun OnboardingStep3(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Weight", color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
-                Text("${String.format("%.1f", weight)} kg", color = Color.White, fontWeight = FontWeight.Black)
+                Text("Weight", color = Warm.colors.ink.copy(alpha = 0.6f), fontWeight = FontWeight.Bold)
+                Text("${String.format("%.1f", weight)} kg", color = Warm.colors.onInk, fontWeight = FontWeight.Bold)
             }
             val weightInteractionSource = remember { MutableInteractionSource() }
             val weightDragging by weightInteractionSource.collectIsDraggedAsState()
@@ -1229,13 +1230,13 @@ fun OnboardingStep3(
                                 .size(20.dp)
                                 .scale(weightThumbScale)
                                 .clip(CircleShape)
-                                .background(BlueSecondary)
+                                .background(Warm.colors.ink)
                         )
                     },
                     colors = SliderDefaults.colors(
-                        activeTrackColor = BluePrimary,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.1f),
-                        thumbColor = BlueSecondary
+                        activeTrackColor = Warm.colors.ink,
+                        inactiveTrackColor = Warm.colors.ink.copy(alpha = 0.1f),
+                        thumbColor = Warm.colors.ink
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1272,8 +1273,8 @@ private fun MetricStepButton(label: String, onClick: () -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.32f),
-                            Color.White.copy(alpha = 0.08f)
+                            Warm.colors.ink.copy(alpha = 0.32f),
+                            Warm.colors.ink.copy(alpha = 0.08f)
                         )
                     )
                 )
@@ -1301,7 +1302,7 @@ private fun MetricStepButton(label: String, onClick: () -> Unit) {
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text(label, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+            Text(label, color = Warm.colors.onInk, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
         }
     }
 }
@@ -1327,12 +1328,12 @@ fun OnboardingStep5(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = "Your Fitness Profile",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black, color = Color.White),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Warm.colors.onInk),
             textAlign = TextAlign.Center
         )
         Text(
             text = "Your personalized profile and starting scores are ready!",
-            style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.7f)),
+            style = MaterialTheme.typography.bodyMedium.copy(color = Warm.colors.ink.copy(alpha = 0.7f)),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 8.dp)
         )
@@ -1353,8 +1354,8 @@ fun OnboardingStep5(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.05f)),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            colors = CardDefaults.cardColors(containerColor = Warm.colors.ink.copy(alpha = 0.05f)),
+            border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.12f))
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -1363,7 +1364,7 @@ fun OnboardingStep5(
                 Text(
                     text = "Profile Parameters",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White.copy(alpha = 0.7f)
+                    color = Warm.colors.ink.copy(alpha = 0.7f)
                 )
 
                 FlowRow(
@@ -1384,13 +1385,13 @@ fun OnboardingStep5(
 
         Button(
             onClick = onComplete,
-            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+            colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text("Continue to App", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+            Text("Continue to App", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Warm.colors.onInk)
         }
     }
 }
@@ -1403,8 +1404,8 @@ private fun ParamChip(
 ) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = Color.White.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+        color = Warm.colors.ink.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.15f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1413,20 +1414,20 @@ private fun ParamChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = BlueSecondary,
+                tint = Warm.colors.ink,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "$label: ",
                 fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.6f)
+                color = Warm.colors.ink.copy(alpha = 0.6f)
             )
             Text(
                 text = value,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = Warm.colors.onInk
             )
         }
     }

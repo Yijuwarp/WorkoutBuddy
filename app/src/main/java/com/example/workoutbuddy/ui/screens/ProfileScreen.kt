@@ -108,7 +108,7 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(LightBackground)
+            .background(Warm.colors.page)
             .verticalScroll(scrollState)
             .padding(16.dp)
     ) {
@@ -134,12 +134,12 @@ fun ProfileScreen(
                 Text(
                     text = "Personal Details",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextDark
+                    color = Warm.colors.ink
                 )
                 Icon(
                     imageVector = if (personalDetailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (personalDetailsExpanded) "Collapse personal details" else "Expand personal details",
-                    tint = TextMuted
+                    tint = Warm.colors.muted
                 )
             }
 
@@ -156,7 +156,7 @@ fun ProfileScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // Nickname Input
-                    Text("Nickname", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                    Text("Nickname", fontWeight = FontWeight.Bold, color = Warm.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
                     OutlinedTextField(
                         value = nickname,
                         onValueChange = { nickname = it },
@@ -164,21 +164,21 @@ fun ProfileScreen(
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BluePrimary,
-                            unfocusedBorderColor = BorderLight
+                            focusedBorderColor = Warm.colors.ink,
+                            unfocusedBorderColor = Warm.colors.track
                         )
                     )
 
                     // Gender Row Selectors
-                    Text("Gender", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    Text("Gender", fontWeight = FontWeight.Bold, color = Warm.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("Male", "Female", "Other").forEach { option ->
                             val isSelected = gender == option
-                            val border = BorderStroke(1.5.dp, if (isSelected) BluePrimary else BorderLight)
-                            val bg = if (isSelected) LightBlueContainer else Color.Transparent
+                            val border = BorderStroke(1.5.dp, if (isSelected) Warm.colors.ink else Warm.colors.track)
+                            val bg = if (isSelected) Warm.colors.tint else Color.Transparent
 
                             Card(
                                 modifier = Modifier
@@ -193,7 +193,7 @@ fun ProfileScreen(
                                     Text(
                                         text = option,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) BluePrimary else TextMuted,
+                                        color = if (isSelected) Warm.colors.ink else Warm.colors.muted,
                                         fontSize = 14.sp
                                     )
                                 }
@@ -208,7 +208,7 @@ fun ProfileScreen(
                     ) {
                         // Age field
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Age", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            Text("Age", fontWeight = FontWeight.Bold, color = Warm.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
                             OutlinedTextField(
                                 value = ageText,
                                 onValueChange = { ageText = it },
@@ -216,15 +216,15 @@ fun ProfileScreen(
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
+                                    focusedBorderColor = Warm.colors.ink,
+                                    unfocusedBorderColor = Warm.colors.track
                                 )
                             )
                         }
 
                         // Height field
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Height (cm)", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            Text("Height (cm)", fontWeight = FontWeight.Bold, color = Warm.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
                             OutlinedTextField(
                                 value = heightText,
                                 onValueChange = { heightText = it },
@@ -232,15 +232,15 @@ fun ProfileScreen(
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
+                                    focusedBorderColor = Warm.colors.ink,
+                                    unfocusedBorderColor = Warm.colors.track
                                 )
                             )
                         }
 
                         // Weight field
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Weight (kg)", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            Text("Weight (kg)", fontWeight = FontWeight.Bold, color = Warm.colors.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
                             OutlinedTextField(
                                 value = weightText,
                                 onValueChange = { weightText = it },
@@ -248,8 +248,8 @@ fun ProfileScreen(
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
+                                    focusedBorderColor = Warm.colors.ink,
+                                    unfocusedBorderColor = Warm.colors.track
                                 )
                             )
                         }
@@ -280,12 +280,12 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
                         shape = MaterialTheme.shapes.medium
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Default.Save, contentDescription = null, tint = Warm.colors.onInk)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save Changes", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                        Text("Save Changes", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Warm.colors.onInk)
                     }
                 }
             }
@@ -297,7 +297,7 @@ fun ProfileScreen(
             Text(
                 text = "Settings",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextDark,
+                color = Warm.colors.ink,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
 
@@ -315,10 +315,10 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Rest Timers", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text("Rest Timers", fontWeight = FontWeight.Bold, color = Warm.colors.ink, fontSize = 14.sp)
                         Text(
                             "Auto-start a rest timer after each set",
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
@@ -327,10 +327,10 @@ fun ProfileScreen(
                         checked = p.restTimerEnabled,
                         onCheckedChange = { viewModel.setRestTimerEnabled(it) },
                         colors = SwitchDefaults.colors(
-                            checkedTrackColor = BluePrimary,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = TextMuted.copy(alpha = 0.5f),
-                            uncheckedBorderColor = SlateBorder
+                            checkedTrackColor = Warm.colors.ink,
+                            uncheckedThumbColor = Warm.colors.onInk,
+                            uncheckedTrackColor = Warm.colors.muted.copy(alpha = 0.5f),
+                            uncheckedBorderColor = Warm.colors.outline
                         )
                     )
                 }
@@ -346,15 +346,15 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Equipment", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text("Equipment", fontWeight = FontWeight.Bold, color = Warm.colors.ink, fontSize = 14.sp)
                         Text(
                             "Only show workouts using gear you own",
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -368,15 +368,15 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Difficulty", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text("Difficulty", fontWeight = FontWeight.Bold, color = Warm.colors.ink, fontSize = 14.sp)
                         Text(
                             "Currently: ${p.difficultyCeiling?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Easy"}",
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -390,15 +390,15 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Workout Length", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text("Workout Length", fontWeight = FontWeight.Bold, color = Warm.colors.ink, fontSize = 14.sp)
                         Text(
                             "Currently: ${WORKOUT_LENGTH_OPTIONS.firstOrNull { it.first == p.workoutLengthMinutes }?.second ?: "45 min"}",
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -412,15 +412,15 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Manage Exercises", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text("Manage Exercises", fontWeight = FontWeight.Bold, color = Warm.colors.ink, fontSize = 14.sp)
                         Text(
                             "Show more or less of specific exercises",
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
@@ -434,22 +434,22 @@ fun ProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("App Permissions", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
+                        Text("App Permissions", fontWeight = FontWeight.Bold, color = Warm.colors.ink, fontSize = 14.sp)
                         Text(
                             "Manage background battery, notifications & exact timers",
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
+                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
                 }
             }
         } ?: Box(
             modifier = Modifier.fillMaxWidth().height(200.dp),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = BluePrimary)
+            CircularProgressIndicator(color = Warm.colors.ink)
         }
         
         Spacer(modifier = Modifier.height(80.dp)) // Extra padding at bottom
@@ -465,12 +465,12 @@ fun ProfileScreen(
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         "Workout Length",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                        color = TextDark
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Warm.colors.ink
                     )
                     Text(
                         "Auto-generated workouts are sized to fit. Short workouts skip the cardio finisher.",
-                        color = TextMuted,
+                        color = Warm.colors.muted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
                     )
@@ -485,15 +485,15 @@ fun ProfileScreen(
                                     showWorkoutLengthDialog = false
                                 },
                             shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.5.dp, if (isSelected) BluePrimary else BorderLight),
+                            border = BorderStroke(1.5.dp, if (isSelected) Warm.colors.ink else Warm.colors.track),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) LightBlueContainer else Color.Transparent
+                                containerColor = if (isSelected) Warm.colors.tint else Color.Transparent
                             )
                         ) {
                             Text(
                                 text = label,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) BluePrimary else TextDark,
+                                color = if (isSelected) Warm.colors.ink else Warm.colors.ink,
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                             )
@@ -532,16 +532,16 @@ fun ProfileScreen(
                     ) {
                         Text(
                             "Difficulty",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                            color = TextDark
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Warm.colors.ink
                         )
                         IconButton(onClick = { showDifficultyDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Warm.colors.muted)
                         }
                     }
                     Text(
                         "Picking a higher tier also unlocks exercises at every tier below it.",
-                        color = TextMuted,
+                        color = Warm.colors.muted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
                     )
@@ -557,10 +557,10 @@ fun ProfileScreen(
                             showDifficultyDialog = false
                         },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = Warm.colors.ink),
                         shape = MaterialTheme.shapes.medium
                     ) {
-                        Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Save", color = Warm.colors.onInk, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -590,9 +590,9 @@ fun ProfileScoresCard(
             1.dp,
             Brush.horizontalGradient(
                 colors = listOf(
-                    StrengthRoseBorder.copy(alpha = 0.4f),
-                    BorderLight,
-                    StaminaCyanBorder.copy(alpha = 0.4f)
+                    Warm.colors.mark.copy(alpha = 0.4f),
+                    Warm.colors.track,
+                    Warm.colors.mark.copy(alpha = 0.4f)
                 )
             )
         )
@@ -627,7 +627,7 @@ fun ProfileScoresCard(
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        BluePrimary.copy(alpha = 0.25f),
+                                        Warm.colors.ink.copy(alpha = 0.25f),
                                         Color(0xFF1E2533)
                                     )
                                 )
@@ -637,10 +637,10 @@ fun ProfileScoresCard(
                                     1.5.dp,
                                     Brush.sweepGradient(
                                         listOf(
-                                            StrengthRoseBorder,
-                                            BluePrimary,
-                                            StaminaCyanBorder,
-                                            StrengthRoseBorder
+                                            Warm.colors.mark,
+                                            Warm.colors.ink,
+                                            Warm.colors.mark,
+                                            Warm.colors.mark
                                         )
                                     )
                                 ),
@@ -661,24 +661,24 @@ fun ProfileScoresCard(
                         Text(
                             text = nickname,
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Black,
+                                fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.5).sp
                             ),
-                            color = TextDark,
+                            color = Warm.colors.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = BluePrimary.copy(alpha = 0.15f),
-                            border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.3f))
+                            color = Warm.colors.ink.copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, Warm.colors.ink.copy(alpha = 0.3f))
                         ) {
                             Text(
                                 text = "LEVEL: ${rankTier.uppercase()}",
                                 fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Black,
-                                color = TextBlue,
+                                fontWeight = FontWeight.Bold,
+                                color = Warm.colors.ink,
                                 letterSpacing = 0.2.sp,
                                 maxLines = 1,
                                 softWrap = false,
@@ -708,12 +708,12 @@ fun ProfileScoresCard(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             Color(0xFF4C1D24),
-                                            StrengthRoseBg
+                                            Warm.colors.tint
                                         )
                                     )
                                 )
                                 .border(
-                                    BorderStroke(1.5.dp, StrengthRoseBorder.copy(alpha = 0.85f)),
+                                    BorderStroke(1.5.dp, Warm.colors.mark.copy(alpha = 0.85f)),
                                     CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -725,14 +725,14 @@ fun ProfileScoresCard(
                                 Icon(
                                     imageVector = Icons.Default.FitnessCenter,
                                     contentDescription = null,
-                                    tint = StrengthRoseLight,
+                                    tint = Warm.colors.mark,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "${strengthScore.toInt()}",
                                     fontSize = 20.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Warm.colors.onInk,
                                     lineHeight = 20.sp
                                 )
                             }
@@ -746,13 +746,13 @@ fun ProfileScoresCard(
                                 modifier = Modifier
                                     .size(4.dp)
                                     .clip(CircleShape)
-                                    .background(StrengthRoseLight)
+                                    .background(Warm.colors.mark)
                             )
                             Text(
                                 text = "STRENGTH",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = StrengthRoseLight,
+                                color = Warm.colors.mark,
                                 letterSpacing = 0.5.sp
                             )
                         }
@@ -770,12 +770,12 @@ fun ProfileScoresCard(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             Color(0xFF143B45),
-                                            StaminaCyanBg
+                                            Warm.colors.tint
                                         )
                                     )
                                 )
                                 .border(
-                                    BorderStroke(1.5.dp, StaminaCyanBorder.copy(alpha = 0.85f)),
+                                    BorderStroke(1.5.dp, Warm.colors.mark.copy(alpha = 0.85f)),
                                     CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -787,14 +787,14 @@ fun ProfileScoresCard(
                                 Icon(
                                     imageVector = Icons.Default.Bolt,
                                     contentDescription = null,
-                                    tint = StaminaCyanLight,
+                                    tint = Warm.colors.mark,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "${staminaScore.toInt()}",
                                     fontSize = 20.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Warm.colors.onInk,
                                     lineHeight = 20.sp
                                 )
                             }
@@ -808,13 +808,13 @@ fun ProfileScoresCard(
                                 modifier = Modifier
                                     .size(4.dp)
                                     .clip(CircleShape)
-                                    .background(StaminaCyanLight)
+                                    .background(Warm.colors.mark)
                             )
                             Text(
                                 text = "STAMINA",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = StaminaCyanLight,
+                                color = Warm.colors.mark,
                                 letterSpacing = 0.5.sp
                             )
                         }

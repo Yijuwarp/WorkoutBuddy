@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.workoutbuddy.theme.BluePrimary
-import com.example.workoutbuddy.theme.TextMuted
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -31,6 +29,7 @@ import com.example.workoutbuddy.ui.screens.WorkoutScreen
 import com.example.workoutbuddy.ui.screens.OnboardingScreen
 import com.example.workoutbuddy.ui.screens.ProfileScreen
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.theme.*
 
 enum class WorkoutTab {
     WORKOUT, BODY, LOG, PROFILE
@@ -53,7 +52,7 @@ private fun PillNavItem(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (selected) BluePrimary else TextMuted,
+            tint = if (selected) Warm.colors.ink else Warm.colors.muted,
             modifier = Modifier.size(26.dp)
         )
         Spacer(modifier = Modifier.height(5.dp))
@@ -61,7 +60,7 @@ private fun PillNavItem(
             modifier = Modifier
                 .size(5.dp)
                 .clip(CircleShape)
-                .background(if (selected) BluePrimary else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (selected) Warm.colors.ink else androidx.compose.ui.graphics.Color.Transparent)
         )
     }
 }

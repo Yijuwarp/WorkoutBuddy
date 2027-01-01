@@ -96,7 +96,7 @@ fun LogScreen(
                         Text(
                             text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
+                            color = Warm.colors.ink
                         )
                         
                         if (selectedDate != null) {
@@ -104,7 +104,7 @@ fun LogScreen(
                                 onClick = { viewModel.selectedDate.value = null },
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
+                                Text("Clear filter", color = Warm.colors.ink, fontSize = 13.sp)
                             }
                         }
                     }
@@ -124,7 +124,7 @@ fun LogScreen(
                                     Text(
                                         text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = TextMuted,
+                                        color = Warm.colors.muted,
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -172,7 +172,7 @@ fun LogScreen(
                         Text(
                             text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
+                            color = Warm.colors.ink
                         )
                         
                         if (selectedDate != null) {
@@ -180,7 +180,7 @@ fun LogScreen(
                                 onClick = { viewModel.selectedDate.value = null },
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
+                                Text("Clear filter", color = Warm.colors.ink, fontSize = 13.sp)
                             }
                         }
                     }
@@ -197,7 +197,7 @@ fun LogScreen(
                             Text(
                                 text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextMuted,
+                                color = Warm.colors.muted,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -234,12 +234,12 @@ fun CompletedWorkoutItem(
     }
 
     val categoryColor = when (workout.category) {
-        "PUSH" -> BluePrimary
-        "PULL" -> GreenSuccess
-        "LOWER_BODY" -> GoldPR
-        "CARDIO" -> PerformanceRed
-        "FULL_BODY" -> PurpleAccent
-        else -> BlueSecondary
+        "PUSH" -> Warm.colors.ink
+        "PULL" -> Warm.colors.good
+        "LOWER_BODY" -> Warm.colors.record
+        "CARDIO" -> Warm.colors.bad
+        "FULL_BODY" -> Warm.colors.ink
+        else -> Warm.colors.ink
     }
 
     Card(
@@ -257,20 +257,20 @@ fun CompletedWorkoutItem(
             ) {
                  Text(
                     text = workout.category.replace("_", " "),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = categoryColor
                 )
                 Text(
                     text = formatDuration(workout.durationInSeconds),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextMuted
+                    color = Warm.colors.muted
                 )
             }
 
             Text(
                 text = dateText,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextBlue, // Blue subtext as requested!
+                color = Warm.colors.ink, // Blue subtext as requested!
                 modifier = Modifier.padding(top = 2.dp)
             )
 
@@ -292,7 +292,7 @@ fun CompletedWorkoutItem(
 fun QuickStatItem(
     label: String,
     subtext: String,
-    labelColor: Color = TextDark
+    labelColor: Color = Warm.colors.ink
 ) {
     Column {
         Text(
@@ -304,7 +304,7 @@ fun QuickStatItem(
         Text(
             text = subtext,
             fontSize = 10.sp,
-            color = TextMuted
+            color = Warm.colors.muted
         )
     }
 }
@@ -337,20 +337,20 @@ fun WorkoutQuickStats(
                     Icon(
                         imageVector = Icons.Default.Star,
                         contentDescription = null,
-                        tint = GoldPR,
+                        tint = Warm.colors.record,
                         modifier = Modifier.size(14.dp).padding(end = 2.dp)
                     )
                     Text(
                         text = "$prCount",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = GoldPR
+                        color = Warm.colors.record
                     )
                 }
                 Text(
                     text = "Records",
                     fontSize = 10.sp,
-                    color = TextMuted
+                    color = Warm.colors.muted
                 )
             }
         }
@@ -358,14 +358,14 @@ fun WorkoutQuickStats(
             QuickStatItem(
                 label = "+${String.format("%.1f", strengthGain)}",
                 subtext = "Strength",
-                labelColor = StrengthRoseLight
+                labelColor = Warm.colors.mark
             )
         }
         if (staminaGain > 0.0) {
             QuickStatItem(
                 label = "+${String.format("%.1f", staminaGain)}",
                 subtext = "Stamina",
-                labelColor = StaminaCyanLight
+                labelColor = Warm.colors.mark
             )
         }
     }
@@ -412,21 +412,21 @@ fun WorkoutDetailDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${detail.workout.category.replace("_", " ")} Workout",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                            color = TextDark
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Warm.colors.ink
                         )
                         Text(
                             text = dateText,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextBlue
+                            color = Warm.colors.ink
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Warm.colors.muted)
                     }
                 }
 
-                Divider(modifier = Modifier.padding(vertical = 12.dp), color = BorderLight)
+                Divider(modifier = Modifier.padding(vertical = 12.dp), color = Warm.colors.track)
 
                 // Scrollable Content
                 LazyColumn(
@@ -445,8 +445,8 @@ fun WorkoutDetailDialog(
                             prCount = detail.workout.prCount,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(LightBackground, MaterialTheme.shapes.medium)
-                                .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
+                                .background(Warm.colors.page, MaterialTheme.shapes.medium)
+                                .border(1.dp, Warm.colors.track, MaterialTheme.shapes.medium)
                                 .padding(12.dp)
                         )
                     }
@@ -457,15 +457,15 @@ fun WorkoutDetailDialog(
                             Text(
                                 text = "Estimated Muscle Group Impact",
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextMuted
+                                color = Warm.colors.muted
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(LightBackground, MaterialTheme.shapes.medium)
-                                    .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
+                                    .background(Warm.colors.page, MaterialTheme.shapes.medium)
+                                    .border(1.dp, Warm.colors.track, MaterialTheme.shapes.medium)
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -485,13 +485,13 @@ fun WorkoutDetailDialog(
                                             Text(
                                                 text = muscle,
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = TextDark
+                                                color = Warm.colors.ink
                                             )
                                             Text(
                                                 text = scoreLabel,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = TextBlue
+                                                color = Warm.colors.ink
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
@@ -501,8 +501,8 @@ fun WorkoutDetailDialog(
                                                 .fillMaxWidth()
                                                 .height(6.dp)
                                                 .clip(CircleShape),
-                                            color = BluePrimary,
-                                            trackColor = BorderLight
+                                            color = Warm.colors.ink,
+                                            trackColor = Warm.colors.track
                                         )
                                     }
                                 }
@@ -515,7 +515,7 @@ fun WorkoutDetailDialog(
                         Text(
                             text = "Exercises Logged",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextMuted,
+                            color = Warm.colors.muted,
                             modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
@@ -523,8 +523,8 @@ fun WorkoutDetailDialog(
                     items(detail.exerciseDetails) { exerciseDetail ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = LightBackground),
-                            border = BorderStroke(0.5.dp, BorderLight)
+                            colors = CardDefaults.cardColors(containerColor = Warm.colors.page),
+                            border = BorderStroke(0.5.dp, Warm.colors.track)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -541,12 +541,12 @@ fun WorkoutDetailDialog(
                                     Text(
                                         text = exerciseDetail.exercise.name,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextDark
+                                        color = Warm.colors.ink
                                     )
                                     Text(
                                         text = "${exerciseDetail.exercise.bodyPart} • ${exerciseDetail.exercise.type}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextMuted,
+                                        color = Warm.colors.muted,
                                         modifier = Modifier.padding(bottom = 6.dp)
                                     )
                                     
@@ -562,7 +562,7 @@ fun WorkoutDetailDialog(
                                             Text(
                                                 text = "Set ${set.setNumber}",
                                                 fontSize = 12.sp,
-                                                color = TextMuted
+                                                color = Warm.colors.muted
                                             )
                                             
                                             val statsText = when (exerciseDetail.exercise.type) {
@@ -584,21 +584,21 @@ fun WorkoutDetailDialog(
                                                     Icon(
                                                         imageVector = Icons.Default.Star,
                                                         contentDescription = "PR",
-                                                        tint = GoldPR,
+                                                        tint = Warm.colors.record,
                                                         modifier = Modifier.size(14.dp).padding(end = 2.dp)
                                                     )
                                                     Text(
                                                         text = "PR! ",
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = GoldPR
+                                                        color = Warm.colors.record
                                                     )
                                                 }
                                                 Text(
                                                     text = statsText,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = TextDark
+                                                    color = Warm.colors.ink
                                                 )
                                             }
                                         }
