@@ -103,7 +103,8 @@ app/src/main/java/com/example/workoutbuddy/
 ```
 
 ### Assets (`app/src/main/res/`)
-- `drawable/ic_ex_*.jpg` – 63 exercise photos, one per seeded exercise
+- `drawable-nodpi/ic_ex_*.webp`, `art_ex_*.webp` – two drawings per seeded exercise: list thumbnail and full how-to
+- `drawable-nodpi/ic_muscle_*.webp` – muscle group close-ups
 - `drawable/ic_launcher_foreground.xml`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml` – adaptive icon layers
 - `mipmap-*dpi/ic_launcher*.png` – legacy launcher icons (incl. round variants)
 - `raw/chime.ogg` – sound played when a timer expires

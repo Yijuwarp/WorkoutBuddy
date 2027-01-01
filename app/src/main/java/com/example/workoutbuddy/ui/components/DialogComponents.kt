@@ -157,7 +157,7 @@ internal fun MuscleGroupRow(muscles: List<String>, columns: Int, onSelect: (Stri
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MuscleGroupAnatomicalIcon(muscleGroup = muscle, size = 36.dp)
+                    MuscleGroupAnatomicalIcon(muscleGroup = muscle)
                     Text(muscleGroupLabel(muscle), style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
                 }
             }

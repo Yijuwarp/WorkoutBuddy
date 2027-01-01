@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.*
@@ -16,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -26,20 +25,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.theme.Warm
 
-// Exercises without a photo of their own borrow the closest match.
-private val EXERCISE_PHOTO_ALIASES = mapOf(
-    "Dumbbell Walking Lunges" to "Reverse Lunge",
-    "Dumbbell Reverse Lunge" to "Reverse Lunge",
-    "Dumbbell Calf Raise" to "Standing Calf Raise",
-    "Dumbbell Step-ups" to "Step-ups"
-)
-
-fun getExerciseDrawableResourceName(name: String): String {
-    val clean = (EXERCISE_PHOTO_ALIASES[name] ?: name).lowercase()
+// Every exercise has two drawings in drawable-nodpi, named after it: ic_ex_* is cropped for the
+// round thumbnail and art_ex_* (960x630) shows each position, numbered, with the working muscle in red.
+fun exerciseDrawableName(prefix: String, exerciseName: String): String {
+    val clean = exerciseName.lowercase()
         .replace(Regex("[^a-z0-9]"), "_")
         .replace(Regex("_+"), "_")
         .trim('_')
-    return "ic_ex_$clean"
+    return "${prefix}_ex_$clean"
+}
+
+@Composable
+private fun exerciseDrawableId(prefix: String, exerciseName: String): Int {
+    val context = LocalContext.current
+    return remember(prefix, exerciseName) {
+        context.resources.getIdentifier(exerciseDrawableName(prefix, exerciseName), "drawable", context.packageName)
+    }
+}
+
+/** The full drawing of an exercise, or nothing if it has none. */
+@Composable
+fun ExerciseIllustration(exerciseName: String, modifier: Modifier = Modifier) {
+    val resId = exerciseDrawableId("art", exerciseName)
+    if (resId == 0) return
+    Image(
+        painter = painterResource(id = resId),
+        contentDescription = "How to do $exerciseName",
+        modifier = modifier.aspectRatio(960f / 630f).clip(RoundedCornerShape(20.dp)),
+        contentScale = ContentScale.Crop
+    )
 }
 
 @Composable
@@ -47,13 +61,7 @@ fun ExerciseThumbnail(
     exerciseName: String,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val resName = remember(exerciseName) { getExerciseDrawableResourceName(exerciseName) }
-    val resId = remember(resName) {
-        context.resources.getIdentifier(resName, "drawable", context.packageName)
-    }
-
-    val greyscale = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    val resId = exerciseDrawableId("ic", exerciseName)
 
     Crossfade(targetState = resId, label = "exerciseThumbnailCrossfade") { animatedResId ->
         if (animatedResId != 0) {
@@ -63,8 +71,7 @@ fun ExerciseThumbnail(
                 modifier = modifier
                     .clip(CircleShape)
                     .background(Warm.colors.track),
-                contentScale = ContentScale.Crop,
-                colorFilter = greyscale
+                contentScale = ContentScale.Crop
             )
         } else {
             Box(
