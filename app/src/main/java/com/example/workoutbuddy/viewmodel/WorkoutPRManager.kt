@@ -64,7 +64,7 @@ class WorkoutPRManager(
                 }
             }
             "CARDIO" -> {
-                if (exercise.name.contains("Jump Rope", ignoreCase = true)) {
+                if (WorkoutPerformanceCalculator.isTimeOnlyCardio(exercise.name, exercise.category)) {
                     val maxTime = completedSets.mapNotNull { it.time }.maxOrNull() ?: 0
                     val pastBestTime = repository.getBestTimeForExercise(exerciseId) ?: 0
                     val hasNewPR = pastBestTime > 0 && maxTime > pastBestTime

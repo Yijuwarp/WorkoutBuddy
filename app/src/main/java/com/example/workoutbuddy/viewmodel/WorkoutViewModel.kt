@@ -55,7 +55,7 @@ private fun progressCardio(lastDistance: Double?, lastTime: Int): Pair<Double?, 
 private fun getAdaptiveStartWeight(name: String, strengthScore: Double, bodyWeight: Double): Double = WorkoutProgressionHelper.getAdaptiveStartWeight(name, strengthScore, bodyWeight)
 private fun getStandardStartDuration(name: String, staminaScore: Double): Int = WorkoutProgressionHelper.getStandardStartDuration(name, staminaScore)
 private fun getStandardStartDistance(name: String, staminaScore: Double): Double = WorkoutProgressionHelper.getStandardStartDistance(name, staminaScore)
-fun isTimeOnlyCardio(name: String): Boolean = WorkoutPerformanceCalculator.isTimeOnlyCardio(name)
+fun isTimeOnlyCardio(name: String, category: String? = null): Boolean = WorkoutPerformanceCalculator.isTimeOnlyCardio(name, category)
 private fun muscleGroupsForBodyPart(bodyPart: String): List<String> = WorkoutPerformanceCalculator.muscleGroupsForBodyPart(bodyPart)
 class WorkoutViewModel(
     application: Application,
@@ -562,7 +562,7 @@ class WorkoutViewModel(
                     }
                 }
                 "CARDIO" -> {
-                    if (exercise.name.contains("Jump Rope", ignoreCase = true)) {
+                    if (isTimeOnlyCardio(exercise.name, exercise.category)) {
                         if (bestTimeSet != null) {
                             "BEST ${formatTime(bestTimeSet.time ?: 0)}"
                         } else {
@@ -607,7 +607,7 @@ class WorkoutViewModel(
                         val time = lastCompletedSet.time ?: lastCompletedSet.recommendedTime ?: 0
                         val dist = lastCompletedSet.distance ?: lastCompletedSet.recommendedDistance ?: 0.0
                         val incl = (lastCompletedSet.inclinePct ?: 0.0).toInt()
-                        if (exercise.name.contains("Jump Rope", ignoreCase = true)) {
+                        if (isTimeOnlyCardio(exercise.name, exercise.category)) {
                             "LAST ${formatTime(time)}"
                         } else {
                             "LAST ${formatDecimal(dist)}km at $incl%"
@@ -1528,7 +1528,7 @@ class WorkoutViewModel(
                     bestSet?.reps ?: 10
                 },
                 recommendedTime = lastSet?.recommendedTime ?: (if (exercise.type == "CARDIO") getStandardStartDuration(exercise.name, profile?.staminaScore ?: 100.0) else if (exercise.type == "HOLD") 60 else null),
-                recommendedDistance = lastSet?.recommendedDistance ?: (if (exercise.type == "CARDIO" && !exercise.name.contains("Jump Rope", ignoreCase = true)) getStandardStartDistance(exercise.name, profile?.staminaScore ?: 100.0) else null)
+                recommendedDistance = lastSet?.recommendedDistance ?: (if (exercise.type == "CARDIO" && !isTimeOnlyCardio(exercise.name, exercise.category)) getStandardStartDistance(exercise.name, profile?.staminaScore ?: 100.0) else null)
             )
 
             repository.insertWorkoutSet(newSet)
@@ -1627,7 +1627,7 @@ class WorkoutViewModel(
             } else if (exercise.type == "CARDIO") {
                 val p = repository.getUserProfile()
                 recTime = prevSets.firstOrNull()?.time ?: getStandardStartDuration(exercise.name, p?.staminaScore ?: 100.0)
-                recDistance = if (exercise.name.contains("Jump Rope", ignoreCase = true)) null else (prevSets.firstOrNull()?.distance ?: getStandardStartDistance(exercise.name, p?.staminaScore ?: 100.0))
+                recDistance = if (isTimeOnlyCardio(exercise.name, exercise.category)) null else (prevSets.firstOrNull()?.distance ?: getStandardStartDistance(exercise.name, p?.staminaScore ?: 100.0))
             } else if (exercise.type == "HOLD") {
                 recTime = prevSets.firstOrNull()?.time ?: 60
             }
@@ -1703,7 +1703,7 @@ class WorkoutViewModel(
                     "CARDIO" -> {
                         val p = repository.getUserProfile()
                         recTime = prevSets.firstOrNull()?.time ?: getStandardStartDuration(newExercise.name, p?.staminaScore ?: 100.0)
-                        recDistance = if (newExercise.name.contains("Jump Rope", ignoreCase = true)) null else (prevSets.firstOrNull()?.distance ?: getStandardStartDistance(newExercise.name, p?.staminaScore ?: 100.0))
+                        recDistance = if (isTimeOnlyCardio(newExercise.name, newExercise.category)) null else (prevSets.firstOrNull()?.distance ?: getStandardStartDistance(newExercise.name, p?.staminaScore ?: 100.0))
                     }
                     "HOLD" -> {
                         recTime = prevSets.firstOrNull()?.time ?: 60
@@ -1863,7 +1863,7 @@ class WorkoutViewModel(
                 }
             }
             "CARDIO" -> {
-                if (exercise.name.contains("Jump Rope", ignoreCase = true)) {
+                if (isTimeOnlyCardio(exercise.name, exercise.category)) {
                     val maxTime = completedSets.mapNotNull { it.time }.maxOrNull() ?: 0
                     val pastBestTime = repository.getBestTimeForExercise(exerciseId) ?: 0
                     // No prior history (pastBestTime == 0) means nothing to break yet.

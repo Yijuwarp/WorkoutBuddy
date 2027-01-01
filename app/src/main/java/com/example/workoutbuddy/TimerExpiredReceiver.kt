@@ -70,6 +70,30 @@ class TimerExpiredReceiver : BroadcastReceiver() {
 
         notificationManager.notify(if (isRest) 1001 else 1002, notification)
 
+        // Play alarm sound explicitly on ALARM audio stream
+        try {
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val ringtone = RingtoneManager.getRingtone(context, soundUri)
+            if (ringtone != null) {
+                ringtone.audioAttributes = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                ringtone.play()
+            }
+        } catch (e: Exception) {
+            Log.e("WorkoutBuddy", "Ringtone playback error", e)
+        }
+
+        // Secondary loud tone generator beep backup
+        try {
+            val toneGen = android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100)
+            toneGen.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 600)
+        } catch (e: Exception) {
+            Log.e("WorkoutBuddy", "ToneGenerator error", e)
+        }
+
         // Vibrate the device
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

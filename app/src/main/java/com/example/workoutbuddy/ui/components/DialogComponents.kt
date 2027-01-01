@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,44 +86,69 @@ fun ExerciseDetailBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    Dialog(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = BorderLight) }
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-      Box(modifier = Modifier.fillMaxWidth()) {
+      Surface(
+          modifier = Modifier.fillMaxSize(),
+          color = MaterialTheme.colorScheme.background
+      ) {
+      Box(
+          modifier = Modifier
+              .fillMaxSize()
+              .systemBarsPadding()
+              .imePadding()
+      ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // Exercise Header
+            // Exercise Header Bar with Back Button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { showHowToSheet = true },
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val soundPlayer = LocalSoundPlayer.current
+                    IconButton(
+                        onClick = {
+                            soundPlayer.play(AppSound.POP)
+                            onDismissRequest()
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Workout",
+                            tint = BluePrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
                     ExerciseThumbnail(
                         exerciseName = exerciseState.exercise.name,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(38.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Column {
+                    Column(modifier = Modifier.clickable { showHowToSheet = true }) {
                         Text(
                             text = exerciseState.exercise.name,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                             color = TextDark,
-                            maxLines = 2
+                            maxLines = 1
                         )
                         Text(
                             text = "${exerciseState.exercise.bodyPart} • ${exerciseState.exercise.type}",
@@ -141,7 +167,7 @@ fun ExerciseDetailBottomSheet(
                         onClick = { showHowToSheet = true },
                         shape = MaterialTheme.shapes.extraSmall,
                         border = BorderStroke(1.dp, BluePrimary),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.height(32.dp)
                     ) {
                         Icon(
@@ -150,7 +176,7 @@ fun ExerciseDetailBottomSheet(
                             tint = BluePrimary,
                             modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(2.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "How-To",
                             fontSize = 11.sp,
@@ -199,15 +225,17 @@ fun ExerciseDetailBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // TOP Pane: LAST and BEST Records
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.extraSmall)
+                    .clip(MaterialTheme.shapes.small)
                     .background(LightBlueContainer)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -223,7 +251,7 @@ fun ExerciseDetailBottomSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Header for Inputs List
             Row(
@@ -238,15 +266,15 @@ fun ExerciseDetailBottomSheet(
                     when (exerciseState.exercise.type) {
                         "LIFT" -> {
                             Text("Reps", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            Spacer(modifier = Modifier.width(20.dp)) // aligns with the " x " text and its spacers
+                            Spacer(modifier = Modifier.width(20.dp))
                             Text("Weight (kg)", modifier = Modifier.width(88.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         }
                         "CARDIO" -> {
-                            val isJumpRope = exerciseState.exercise.name.contains("Jump Rope", ignoreCase = true)
-                            val isIncline = !isJumpRope && (exerciseState.exercise.name.contains("Walking", ignoreCase = true) ||
+                            val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseState.exercise.name, exerciseState.exercise.category)
+                            val isIncline = !isTimeOnly && (exerciseState.exercise.name.contains("Walking", ignoreCase = true) ||
                                             exerciseState.exercise.name.contains("Running", ignoreCase = true) ||
                                             exerciseState.exercise.name.contains("Cycling", ignoreCase = true))
-                            if (isJumpRope) {
+                            if (isTimeOnly) {
                                 Text("Time", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                             } else if (isIncline) {
                                 Text("Time", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -270,14 +298,14 @@ fun ExerciseDetailBottomSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Set List
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(weight = 1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(exerciseState.sets, key = { it.id }) { set ->
                     val soundPlayer = LocalSoundPlayer.current
@@ -316,7 +344,8 @@ fun ExerciseDetailBottomSheet(
                                 keyboardController?.hide()
                                  }
                                  onSetCompleteToggled(set.id, complete, w, r, t, d, inc)
-                            }
+                            },
+                            category = exerciseState.exercise.category
                         )
                     }
                 }
@@ -346,7 +375,7 @@ fun ExerciseDetailBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Sticky Log Buttons or Starter Reminder
             if (isWorkoutStarted) {
@@ -439,10 +468,7 @@ fun ExerciseDetailBottomSheet(
             }
         }
 
-        // Float Cooldown/Countdown Timer Banners (minimized state), mirrors the main workout
-        // screen - previously only the rest-timer (cooldown) banner was wired up here, so the
-        // exercise/cardio countdown timer would silently keep running with no minimized
-        // indicator while the user was on this screen.
+        // Float Cooldown/Countdown Timer Banners
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -470,6 +496,7 @@ fun ExerciseDetailBottomSheet(
                 }
             }
         }
+      }
       }
     }
 
@@ -1046,15 +1073,21 @@ fun ExercisePickerDialog(
                                         colors = CardDefaults.cardColors(containerColor = LightBlueContainer.copy(alpha = 0.5f))
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                                            modifier = Modifier.padding(12.dp).fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = muscle,
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = TextDark
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                MuscleGroupAnatomicalIcon(muscleGroup = muscle, size = 44.dp)
+                                                Text(
+                                                    text = muscle,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = TextDark
+                                                )
+                                            }
                                             Icon(
                                                 imageVector = Icons.Default.KeyboardArrowRight,
                                                 contentDescription = null,

@@ -14,11 +14,11 @@ object WorkoutPerformanceCalculator {
 
     private val TIME_ONLY_CARDIO = listOf(
         "Jump Rope", "Jumping Jacks", "High Knees", "Burpees",
-        "Mountain Climbers", "Butt Kicks", "Skater Jumps", "Shadow Boxing"
+        "Mountain Climbers", "Butt Kicks", "Skater Jumps", "Shadow Boxing", "Battle Ropes"
     )
 
-    fun isTimeOnlyCardio(name: String): Boolean =
-        TIME_ONLY_CARDIO.any { name.contains(it, ignoreCase = true) }
+    fun isTimeOnlyCardio(name: String, category: String? = null): Boolean =
+        category == "FULL_BODY" || TIME_ONLY_CARDIO.any { name.contains(it, ignoreCase = true) }
 
     fun muscleGroupsForBodyPart(bodyPart: String): List<String> {
         val parts = bodyPart.split("&").map { it.trim() }
@@ -51,7 +51,8 @@ object WorkoutPerformanceCalculator {
         distance: Double?,
         exerciseType: String,
         userBodyWeight: Double,
-        inclinePct: Double? = null
+        inclinePct: Double? = null,
+        category: String? = null
     ): Double {
         return when (exerciseType) {
             "LIFT" -> {
@@ -60,7 +61,7 @@ object WorkoutPerformanceCalculator {
                 (w * r) * PERFORMANCE_MULTIPLIER
             }
             "CARDIO" -> {
-                if (isTimeOnlyCardio(exerciseName)) {
+                if (isTimeOnlyCardio(exerciseName, category)) {
                     ((time ?: 0) * 0.2) * PERFORMANCE_MULTIPLIER
                 } else {
                     val dist = distance ?: 0.0
@@ -93,7 +94,7 @@ object WorkoutPerformanceCalculator {
                 val distance = set.distance ?: set.recommendedDistance ?: 0.0
                 val timeSec = set.time ?: set.recommendedTime ?: 0
                 val rate = exercise.calorieBurnRate.takeIf { it > 0 } ?: 8.0
-                if (isTimeOnlyCardio(exercise.name)) {
+                if (isTimeOnlyCardio(exercise.name, exercise.category)) {
                     val minutes = timeSec / 60.0
                     (minutes * rate).coerceAtLeast(1.0)
                 } else if (distance > 0.0) {

@@ -52,75 +52,163 @@ fun LogScreen(
     // Determine what to show in the list
     val listToShow = if (selectedDate != null) workoutsForSelectedDate else completedWorkouts
 
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            // Calendar
-            item {
-                CalendarWidget(
-                    completedWorkouts = completedWorkouts,
-                    selectedDate = selectedDate,
-                    onDateSelected = { timestamp ->
-                        // Toggle selection if clicked again
-                        if (selectedDate == timestamp) {
-                            viewModel.selectedDate.value = null
-                        } else {
-                            viewModel.selectedDate.value = timestamp
-                        }
-                    }
-                )
-            }
-
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Left Column: Calendar Widget
+                Column(
+                    modifier = Modifier
+                        .weight(0.44f)
+                        .fillMaxHeight()
                 ) {
-                    Text(
-                        text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextDark
-                    )
-                    
-                    if (selectedDate != null) {
-                        TextButton(
-                            onClick = { viewModel.selectedDate.value = null },
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
+                    CalendarWidget(
+                        completedWorkouts = completedWorkouts,
+                        selectedDate = selectedDate,
+                        onDateSelected = { timestamp ->
+                            if (selectedDate == timestamp) {
+                                viewModel.selectedDate.value = null
+                            } else {
+                                viewModel.selectedDate.value = timestamp
+                            }
                         }
-                    }
+                    )
                 }
-            }
 
-            if (listToShow.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp),
-                        contentAlignment = Alignment.Center
+                // Right Column: Completed Workout History List
+                Column(
+                    modifier = Modifier
+                        .weight(0.56f)
+                        .fillMaxHeight()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextMuted,
-                            textAlign = TextAlign.Center
+                            text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextDark
                         )
+                        
+                        if (selectedDate != null) {
+                            TextButton(
+                                onClick = { viewModel.selectedDate.value = null },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (listToShow.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextMuted,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        } else {
+                            items(listToShow) { workout ->
+                                CompletedWorkoutItem(
+                                    workout = workout,
+                                    onClick = { viewModel.loadWorkoutDetail(workout.id) }
+                                )
+                            }
+                        }
                     }
                 }
-            } else {
-                items(listToShow) { workout ->
-                    CompletedWorkoutItem(
-                        workout = workout,
-                        onClick = { viewModel.loadWorkoutDetail(workout.id) }
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                // Calendar
+                item {
+                    CalendarWidget(
+                        completedWorkouts = completedWorkouts,
+                        selectedDate = selectedDate,
+                        onDateSelected = { timestamp ->
+                            if (selectedDate == timestamp) {
+                                viewModel.selectedDate.value = null
+                            } else {
+                                viewModel.selectedDate.value = timestamp
+                            }
+                        }
                     )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextDark
+                        )
+                        
+                        if (selectedDate != null) {
+                            TextButton(
+                                onClick = { viewModel.selectedDate.value = null },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+
+                if (listToShow.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    items(listToShow) { workout ->
+                        CompletedWorkoutItem(
+                            workout = workout,
+                            onClick = { viewModel.loadWorkoutDetail(workout.id) }
+                        )
+                    }
                 }
             }
         }
@@ -479,7 +567,14 @@ fun WorkoutDetailDialog(
                                             
                                             val statsText = when (exerciseDetail.exercise.type) {
                                                 "LIFT" -> "${formatDecimal(set.weight ?: 0.0)}kg x ${set.reps ?: 0}"
-                                                "CARDIO" -> "${formatTime(set.time ?: 0)} (${formatDecimal(set.distance ?: 0.0)}km)"
+                                                "CARDIO" -> {
+                                                    val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseDetail.exercise.name, exerciseDetail.exercise.category)
+                                                    if (isTimeOnly || (set.distance ?: 0.0) <= 0.0) {
+                                                        formatTime(set.time ?: 0)
+                                                    } else {
+                                                        "${formatTime(set.time ?: 0)} (${formatDecimal(set.distance ?: 0.0)}km)"
+                                                    }
+                                                }
                                                 "HOLD" -> formatTime(set.time ?: 0)
                                                 else -> ""
                                             }
