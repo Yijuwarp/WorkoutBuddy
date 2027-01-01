@@ -50,8 +50,8 @@ class WorkoutPRManager(
                 }
 
                 if (hasNewPR && currentBestSet != null && pastBestSet != null) {
-                    val freshOldRec = "${formatDecimal(pastBestSet.weight ?: 0.0)} kg x ${pastBestSet.reps ?: 0}"
-                    val newRec = "${formatDecimal(currentBestSet.weight ?: 0.0)} kg x ${currentBestSet.reps ?: 0}"
+                    val freshOldRec = if ((pastBestSet.weight ?: 0.0) == 0.0) "${pastBestSet.reps ?: 0} reps" else "${formatDecimal(pastBestSet.weight ?: 0.0)} kg x ${pastBestSet.reps ?: 0}"
+                    val newRec = if ((currentBestSet.weight ?: 0.0) == 0.0) "${currentBestSet.reps ?: 0} reps" else "${formatDecimal(currentBestSet.weight ?: 0.0)} kg x ${currentBestSet.reps ?: 0}"
                     celebrateRecordBroken(workoutId, exerciseId, exercise.name, freshOldRec, newRec)
                 }
 

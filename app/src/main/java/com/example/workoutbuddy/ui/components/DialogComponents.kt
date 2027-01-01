@@ -265,9 +265,14 @@ fun ExerciseDetailBottomSheet(
                 ) {
                     when (exerciseState.exercise.type) {
                         "LIFT" -> {
-                            Text("Reps", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                            Spacer(modifier = Modifier.width(20.dp))
-                            Text("Weight (kg)", modifier = Modifier.width(88.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            val isFullBody = exerciseState.exercise.category == "FULL_BODY" || exerciseState.exercise.bodyPart.contains("Full Body", ignoreCase = true)
+                            if (isFullBody) {
+                                Text("Reps", modifier = Modifier.width(180.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            } else {
+                                Text("Reps", modifier = Modifier.width(80.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                Spacer(modifier = Modifier.width(20.dp))
+                                Text("Weight (kg)", modifier = Modifier.width(88.dp), style = MaterialTheme.typography.bodyMedium, color = TextMuted, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            }
                         }
                         "CARDIO" -> {
                             val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseState.exercise.name, exerciseState.exercise.category)

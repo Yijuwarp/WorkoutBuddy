@@ -172,38 +172,43 @@ class WorkoutViewModel(
                 val sets = repository.getCompletedSetsForExerciseOrdered(exerciseId)
                 if (sets.isEmpty()) return@mapNotNull null
 
-                // Per-session "best" metric: weight*reps for lifts, distance for cardio,
-                // time for hold/cardio-by-time, grouped in workout order (oldest first).
-                fun metricFor(set: WorkoutSetEntity): Double = when (exercise.type) {
-                    "LIFT" -> (set.weight ?: 0.0) * (set.reps ?: 0)
-                    "CARDIO" -> set.distance ?: (set.time?.toDouble() ?: 0.0)
-                    else -> set.time?.toDouble() ?: 0.0
+                // Determine best set per session according to exercise type priorities:
+                // LIFT: Primary = Weight, Secondary = Reps
+                // CARDIO: Primary = Distance, Secondary = Time
+                // HOLDS / OTHER: Primary = Duration (Time), Secondary = Weight
+                val setComparator = when (exercise.type) {
+                    "LIFT" -> compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
+                    "CARDIO" -> compareBy<WorkoutSetEntity> { it.distance ?: 0.0 }.thenBy { it.time ?: 0 }
+                    else -> compareBy<WorkoutSetEntity> { it.time ?: 0 }.thenBy { it.weight ?: 0.0 }
                 }
-                val bestPerSession = sets.groupBy { it.workoutId }
-                    .map { (_, sessionSets) -> sessionSets.maxOf { metricFor(it) } }
 
+                val bestSetPerSession = sets.groupBy { it.workoutId }
+                    .mapNotNull { (_, sessionSets) -> sessionSets.maxWithOrNull(setComparator) }
+
+                val bestOverall = sets.maxWithOrNull(setComparator)
                 val prLabel = when (exercise.type) {
                     "LIFT" -> {
-                        val best = sets.maxWithOrNull(compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 })
-                        "${formatDecimal(best?.weight ?: 0.0)} kg x ${best?.reps ?: 0}"
+                        val w = bestOverall?.weight ?: 0.0
+                        val r = bestOverall?.reps ?: 0
+                        if (w == 0.0) "$r reps" else "${formatDecimal(w)} kg x $r"
                     }
                     "CARDIO" -> {
-                        val best = sets.maxByOrNull { it.distance ?: 0.0 }
-                        if ((best?.distance ?: 0.0) > 0.0) "${formatDecimal(best?.distance ?: 0.0)} km"
-                        else formatTime(sets.maxOf { it.time ?: 0 })
+                        if ((bestOverall?.distance ?: 0.0) > 0.0) "${formatDecimal(bestOverall?.distance ?: 0.0)} km"
+                        else formatTime(bestOverall?.time ?: 0)
                     }
-                    else -> formatTime(sets.maxOf { it.time ?: 0 })
+                    else -> formatTime(bestOverall?.time ?: 0)
                 }
 
-                val recent = bestPerSession.takeLast(3)
+                val recent = bestSetPerSession.takeLast(3)
                 val trend = if (recent.size < 2) {
                     ExerciseTrend.FLAT
-                } else if (recent.last() > recent.first()) {
-                    ExerciseTrend.UP
-                } else if (recent.last() < recent.first()) {
-                    ExerciseTrend.DOWN
                 } else {
-                    ExerciseTrend.FLAT
+                    val comp = setComparator.compare(recent.last(), recent.first())
+                    when {
+                        comp > 0 -> ExerciseTrend.UP
+                        comp < 0 -> ExerciseTrend.DOWN
+                        else -> ExerciseTrend.FLAT
+                    }
                 }
 
                 ExerciseResultSummary(exerciseId, exercise.name, prLabel, trend)
@@ -388,7 +393,7 @@ class WorkoutViewModel(
                             recReps = nextReps
                         } else {
                             recWeight = getAdaptiveStartWeight(exercise.name, strengthScore, bodyWeight)
-                            recReps = 10
+                            recReps = if (exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)) 20 else 10
                         }
                     }
                     "CARDIO" -> {
@@ -556,7 +561,7 @@ class WorkoutViewModel(
                     if (bestSet != null) {
                         val reps = bestSet.reps ?: 0
                         val weight = bestSet.weight ?: 0.0
-                        "BEST ${reps}x${formatDecimal(weight)}kg"
+                        if (weight == 0.0) "BEST ${reps} reps" else "BEST ${reps}x${formatDecimal(weight)}kg"
                     } else {
                         "BEST None"
                     }
@@ -1525,7 +1530,7 @@ class WorkoutViewModel(
                 },
                 recommendedReps = lastSet?.recommendedReps ?: run {
                     val bestSet = repository.getBestSetForExercise(exerciseId)
-                    bestSet?.reps ?: 10
+                    bestSet?.reps ?: if (exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)) 20 else 10
                 },
                 recommendedTime = lastSet?.recommendedTime ?: (if (exercise.type == "CARDIO") getStandardStartDuration(exercise.name, profile?.staminaScore ?: 100.0) else if (exercise.type == "HOLD") 60 else null),
                 recommendedDistance = lastSet?.recommendedDistance ?: (if (exercise.type == "CARDIO" && !isTimeOnlyCardio(exercise.name, exercise.category)) getStandardStartDistance(exercise.name, profile?.staminaScore ?: 100.0) else null)
@@ -1600,6 +1605,7 @@ class WorkoutViewModel(
             var recDistance: Double? = null
 
             if (exercise.type == "LIFT") {
+                val isFullBody = exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)
                 val p = repository.getUserProfile()
                 val baseWeight = bestWeight ?: getAdaptiveStartWeight(exercise.name, p?.strengthScore ?: 100.0, p?.weight ?: 75.0)
                 recWeight = baseWeight
@@ -1607,13 +1613,13 @@ class WorkoutViewModel(
                 if (pastWorkoutCount > 0) {
                     val lastCompletedSet = prevSets.lastOrNull { it.isCompleted && it.reps != null && it.weight != null } ?: prevSets.lastOrNull()
                     val lastWeight = lastCompletedSet?.weight ?: lastCompletedSet?.recommendedWeight ?: baseWeight
-                    val lastReps = lastCompletedSet?.reps ?: lastCompletedSet?.recommendedReps ?: 8
+                    val lastReps = lastCompletedSet?.reps ?: lastCompletedSet?.recommendedReps ?: (if (isFullBody) 20 else 8)
 
                     if (pastWorkoutCount == 1) {
-                        recWeight = lastWeight + 2.5
-                        recReps = 8
+                        recWeight = if (lastWeight > 0.0) lastWeight + 2.5 else 0.0
+                        recReps = if (isFullBody) 20 else 8
                     } else {
-                        if (lastReps >= 12) {
+                        if (lastReps >= 12 && lastWeight > 0.0) {
                             recWeight = lastWeight + 2.5
                             recReps = 8
                         } else {
@@ -1622,7 +1628,7 @@ class WorkoutViewModel(
                         }
                     }
                 } else {
-                    recReps = 12
+                    recReps = if (isFullBody) 20 else 12
                 }
             } else if (exercise.type == "CARDIO") {
                 val p = repository.getUserProfile()
@@ -1697,7 +1703,7 @@ class WorkoutViewModel(
                         } else {
                             val p = repository.getUserProfile()
                             recWeight = getAdaptiveStartWeight(newExercise.name, p?.strengthScore ?: 100.0, p?.weight ?: 75.0)
-                            recReps = 10
+                            recReps = if (newExercise.category == "FULL_BODY" || newExercise.bodyPart.contains("Full Body", ignoreCase = true)) 20 else 10
                         }
                     }
                     "CARDIO" -> {

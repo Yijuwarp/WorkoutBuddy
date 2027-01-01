@@ -369,18 +369,19 @@ fun SetRowItem(
             if (isWorkoutStarted) {
                 when (type) {
                     "LIFT" -> { // Reps input first
+                        val isFullBody = category == "FULL_BODY" || exerciseName.contains("Full Body", ignoreCase = true)
                         OutlinedTextField(
                             value = repsInput,
                             onValueChange = {
                                 repsInput = it
                                 val r = it.text.toIntOrNull()
                                 if (r != null) {
-                                    val w = weightInput.text.toDoubleOrNull()
+                                    val w = if (isFullBody) 0.0 else weightInput.text.toDoubleOrNull()
                                     onValuesChanged(w, r, null, null, null)
                                 }
                             },
                             modifier = Modifier
-                                .width(80.dp)
+                                .width(if (isFullBody) 180.dp else 80.dp)
                                 .height(50.dp)
                                 .onFocusChanged { focusState ->
                                     repsFocused = focusState.isFocused
@@ -394,35 +395,37 @@ fun SetRowItem(
                             ),
                             placeholder = { Text("reps", fontSize = 14.sp) }
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("x", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        // Weight input second
-                        OutlinedTextField(
-                            value = weightInput,
-                            onValueChange = {
-                                weightInput = it
-                                val w = it.text.toDoubleOrNull()
-                                if (w != null) {
-                                    val r = repsInput.text.toIntOrNull()
-                                    onValuesChanged(w, r, null, null, null)
-                                }
-                            },
-                            modifier = Modifier
-                                .width(88.dp)
-                                .height(50.dp)
-                                .onFocusChanged { focusState ->
-                                    weightFocused = focusState.isFocused
+                        if (!isFullBody) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("x", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            // Weight input second
+                            OutlinedTextField(
+                                value = weightInput,
+                                onValueChange = {
+                                    weightInput = it
+                                    val w = it.text.toDoubleOrNull()
+                                    if (w != null) {
+                                        val r = repsInput.text.toIntOrNull()
+                                        onValuesChanged(w, r, null, null, null)
+                                    }
                                 },
-                            textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BluePrimary,
-                                unfocusedBorderColor = BorderLight
-                            ),
-                            placeholder = { Text("kg", fontSize = 14.sp) }
-                        )
+                                modifier = Modifier
+                                    .width(88.dp)
+                                    .height(50.dp)
+                                    .onFocusChanged { focusState ->
+                                        weightFocused = focusState.isFocused
+                                    },
+                                textStyle = TextStyle(fontSize = 16.sp, color = TextDark),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = BluePrimary,
+                                    unfocusedBorderColor = BorderLight
+                                ),
+                                placeholder = { Text("kg", fontSize = 14.sp) }
+                            )
+                        }
                     }
                     "CARDIO" -> {
                         val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseName, category)

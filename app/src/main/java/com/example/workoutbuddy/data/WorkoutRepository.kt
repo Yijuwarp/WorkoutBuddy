@@ -26,14 +26,20 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
                     existing.youtubeUrl != seed.youtubeUrl ||
                     existing.bodyPart != seed.bodyPart ||
                     existing.category != seed.category ||
-                    existing.difficulty != seed.difficulty ->
+                    existing.difficulty != seed.difficulty ||
+                    existing.type != seed.type ||
+                    existing.impactLevel != seed.impactLevel ||
+                    existing.usesWeight != seed.usesWeight ->
                     existing.copy(
                         description = seed.description,
                         howToSteps = seed.howToSteps,
                         youtubeUrl = seed.youtubeUrl,
                         bodyPart = seed.bodyPart,
                         category = seed.category,
-                        difficulty = seed.difficulty
+                        difficulty = seed.difficulty,
+                        type = seed.type,
+                        impactLevel = seed.impactLevel,
+                        usesWeight = seed.usesWeight
                     )
                 else -> null
             }
@@ -93,6 +99,10 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
     suspend fun getCompletedWorkoutsForDate(startOfDay: Long, endOfDay: Long): List<WorkoutEntity> = withContext(Dispatchers.IO) {
         workoutDao.getCompletedWorkoutsForDate(startOfDay, endOfDay)
+    }
+
+    suspend fun getLastCompletedWorkoutDateForTypes(types: List<String>): Long? = withContext(Dispatchers.IO) {
+        workoutDao.getLastCompletedWorkoutDateForTypes(types)
     }
 
     suspend fun insertWorkoutSets(sets: List<WorkoutSetEntity>) = withContext(Dispatchers.IO) {

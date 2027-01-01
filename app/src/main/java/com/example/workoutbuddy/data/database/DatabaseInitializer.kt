@@ -4,6 +4,24 @@ import com.example.workoutbuddy.data.difficultyFromImpactLevel
 import com.example.workoutbuddy.data.inferEquipmentForExercise
 
 object DatabaseInitializer {
+    val WEIGHTLESS_LIFT_NAMES: Set<String> = setOf(
+        "Pull-ups",
+        "Chin-ups",
+        "Inverted Row",
+        "Push-ups",
+        "Pike Push-ups",
+        "Dips",
+        "Bodyweight Squats",
+        "Glute Bridge",
+        "Ab Wheel Rollout",
+        "Jumping Jacks",
+        "High Knees",
+        "Burpees",
+        "Mountain Climbers",
+        "Butt Kicks",
+        "Skater Jumps"
+    )
+
     fun getSeedExercises(): List<ExerciseEntity> {
         return listOf(
 
@@ -830,74 +848,72 @@ object DatabaseInitializer {
                 youtubeUrl = "https://www.youtube.com/watch?v=rqiTPdK1c_I"
             ),
 
-            // ==================== FULL_BODY (equipment-free, time-based) ====================
-            // Names must stay in sync with TIME_ONLY_CARDIO in WorkoutPerformanceCalculator
-            // (time-tracked, no distance metric).
+            // ==================== FULL_BODY (equipment-free, rep-based) ====================
 
             ExerciseEntity(
                 name = "Jumping Jacks",
                 category = "FULL_BODY",
-                type = "CARDIO",
+                type = "LIFT",
                 bodyPart = "Full Body",
                 calorieBurnRate = 8.0,
                 description = "A classic full-body warm-up jump that raises the heart rate with zero equipment.",
                 howToSteps = "Stand tall with feet together and arms at your sides.\nJump while spreading your feet wide and swinging your arms overhead.\nJump again to bring feet together and arms back down.\nKeep a steady rhythm and land softly on the balls of your feet.",
-                impactLevel = "MEDIUM",
+                impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=uLVt6u15L98"
             ),
             ExerciseEntity(
                 name = "High Knees",
                 category = "FULL_BODY",
-                type = "CARDIO",
+                type = "LIFT",
                 bodyPart = "Full Body",
                 calorieBurnRate = 9.0,
                 description = "Running in place while driving the knees to hip height — a high-tempo heart-rate spiker.",
                 howToSteps = "Stand tall with feet hip-width apart.\nRun in place, driving each knee up to hip height.\nPump your arms in rhythm and stay on the balls of your feet.\nKeep your core tight and torso upright throughout.",
-                impactLevel = "HIGH",
+                impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=WofWmk-4qU4"
             ),
             ExerciseEntity(
                 name = "Burpees",
                 category = "FULL_BODY",
-                type = "CARDIO",
+                type = "LIFT",
                 bodyPart = "Full Body",
                 calorieBurnRate = 10.0,
                 description = "The all-in-one conditioning move: squat, plank, push-up, and jump in a single rep.",
                 howToSteps = "From standing, squat down and place your hands on the floor.\nKick your feet back into a plank (add a push-up if you like).\nJump your feet back toward your hands.\nExplode up into a jump with arms overhead, then repeat.",
-                impactLevel = "HIGH",
+                impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=OO7-dWIy0W8"
             ),
             ExerciseEntity(
                 name = "Mountain Climbers",
                 category = "FULL_BODY",
-                type = "CARDIO",
+                type = "LIFT",
                 bodyPart = "Core & Full Body",
                 calorieBurnRate = 9.0,
                 description = "A plank-position sprint that torches the core while keeping the heart rate high.",
                 howToSteps = "Start in a high plank, wrists under shoulders.\nDrive one knee toward your chest, then quickly switch legs.\nKeep your hips level and core braced — don't let them bounce.\nBuild up to a fast, running-like rhythm.",
-                impactLevel = "HIGH",
+                impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=cnyTQDSE884"
             ),
             ExerciseEntity(
                 name = "Butt Kicks",
                 category = "FULL_BODY",
-                type = "CARDIO",
+                type = "LIFT",
                 bodyPart = "Hamstrings & Calves",
                 calorieBurnRate = 8.0,
                 description = "Jogging in place while kicking your heels to your glutes — great for pace and hamstring activation.",
                 howToSteps = "Jog in place, kicking each heel up toward your glutes.\nKeep knees pointing down and torso upright.\nPump your arms as if running.\nIncrease the tempo as you warm up.",
-                impactLevel = "MEDIUM",
+                impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=oMW59TKZvaI"
             ),
             ExerciseEntity(
                 name = "Skater Jumps",
                 category = "FULL_BODY",
-                type = "CARDIO",
+                type = "LIFT",
                 bodyPart = "Quads & Glutes",
                 calorieBurnRate = 8.5,
                 description = "Side-to-side speed-skater hops that build lateral power, balance, and conditioning.",
                 howToSteps = "Stand on one leg with a slight knee bend.\nLeap sideways onto the other foot, swinging your arms across your body.\nLand softly, letting the trailing leg sweep behind you.\nImmediately push off to the other side and keep alternating.",
-                impactLevel = "HIGH",
+                impactLevel = "LOW",
                 youtubeUrl = "https://www.youtube.com/watch?v=9_jLW6VkU8A"
             ),
 
@@ -1002,7 +1018,8 @@ object DatabaseInitializer {
                     "Jumping Jacks", "High Knees", "Butt Kicks" -> com.example.workoutbuddy.data.Difficulty.EASY.name
                     "Mountain Climbers", "Skater Jumps" -> com.example.workoutbuddy.data.Difficulty.MEDIUM.name
                     else -> difficultyFromImpactLevel(it.impactLevel).name
-                }
+                },
+                usesWeight = it.type == "LIFT" && it.name !in WEIGHTLESS_LIFT_NAMES
             )
         }
     }

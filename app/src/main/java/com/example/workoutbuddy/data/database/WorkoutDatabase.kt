@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EquipmentPresetEntity::class,
         MuscleGroupRecoveryEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 abstract class WorkoutDatabase : RoomDatabase() {
@@ -94,6 +94,45 @@ abstract class WorkoutDatabase : RoomDatabase() {
             }
         }
 
+        // Adds ExerciseEntity.usesWeight (Issue #8) and per-modality activity/decay timestamps
+        // on UserProfileEntity (Issue #11). Backfills weightless exercises and seeds initial
+        // activity timestamps from completed workout history while anchoring decay evaluation
+        // at migration time so existing users don't get an unexpected drop immediately on update.
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE exercises ADD COLUMN usesWeight INTEGER NOT NULL DEFAULT 1")
+                db.execSQL(
+                    "UPDATE exercises SET usesWeight = 0 WHERE type != 'LIFT' OR name IN (" +
+                        "'Pull-ups', 'Chin-ups', 'Inverted Row', " +
+                        "'Push-ups', 'Pike Push-ups', 'Dips', " +
+                        "'Bodyweight Squats', 'Glute Bridge', 'Ab Wheel Rollout', " +
+                        "'Jumping Jacks', 'High Knees', 'Burpees', 'Mountain Climbers', 'Butt Kicks', 'Skater Jumps'" +
+                        ")"
+                )
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN lastStrengthActivityAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN lastStaminaActivityAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN lastStrengthDecayAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE user_profile ADD COLUMN lastStaminaDecayAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "UPDATE user_profile SET " +
+                        "lastStrengthActivityAt = COALESCE(" +
+                        "(SELECT MAX(w.date) FROM workouts w " +
+                        "INNER JOIN workout_sets s ON s.workoutId = w.id " +
+                        "INNER JOIN exercises e ON e.id = s.exerciseId " +
+                        "WHERE w.isCompleted = 1 AND s.isCompleted = 1 AND e.type = 'LIFT'), " +
+                        "CAST(strftime('%s','now') AS INTEGER) * 1000), " +
+                        "lastStaminaActivityAt = COALESCE(" +
+                        "(SELECT MAX(w.date) FROM workouts w " +
+                        "INNER JOIN workout_sets s ON s.workoutId = w.id " +
+                        "INNER JOIN exercises e ON e.id = s.exerciseId " +
+                        "WHERE w.isCompleted = 1 AND s.isCompleted = 1 AND e.type IN ('CARDIO', 'HOLD')), " +
+                        "CAST(strftime('%s','now') AS INTEGER) * 1000), " +
+                        "lastStrengthDecayAt = CAST(strftime('%s','now') AS INTEGER) * 1000, " +
+                        "lastStaminaDecayAt = CAST(strftime('%s','now') AS INTEGER) * 1000"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): WorkoutDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -101,7 +140,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
                     WorkoutDatabase::class.java,
                     "workout_database"
                 )
-                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
                 .build()
                 INSTANCE = instance
                 instance

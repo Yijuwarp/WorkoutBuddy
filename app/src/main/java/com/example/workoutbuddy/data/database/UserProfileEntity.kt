@@ -19,5 +19,9 @@ data class UserProfileEntity(
     val equipmentOwned: String = Equipment.allIdsCsv, // CSV of Equipment ids the user has access to
     val difficultyCeiling: String? = null, // "EASY"/"MEDIUM"/"HARD"; null = unset, shows first-launch tuning overlay
     val hasSeenWorkoutTour: Boolean = false, // true once the first-open WorkoutScreen coach-mark tour has been completed/skipped
-    val workoutLengthMinutes: Int = 45 // target length of auto-generated workouts: 15/30/45/60/90
+    val workoutLengthMinutes: Int = 45, // target length of auto-generated workouts: 15/30/45/60/90
+    val lastStrengthActivityAt: Long = 0L, // epoch ms of last completed LIFT activity (or onboarding)
+    val lastStaminaActivityAt: Long = 0L, // epoch ms of last completed CARDIO/HOLD activity (or onboarding)
+    val lastStrengthDecayAt: Long = 0L, // epoch ms when strength decay was last evaluated
+    val lastStaminaDecayAt: Long = 0L // epoch ms when stamina decay was last evaluated
 )

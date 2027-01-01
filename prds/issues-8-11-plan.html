@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkoutBuddy — Implementation Plan for Issues #8 &amp; #11</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "dark",
+      themeVariables: {
+        primaryColor: "#1E2533",
+        primaryTextColor: "#F1F5F9",
+        primaryBorderColor: "#3B82F6",
+        lineColor: "#60A5FA",
+        secondaryColor: "#161B26",
+        tertiaryColor: "#0B0E14",
+        background: "#0B0E14",
+        mainBkg: "#161B26",
+        nodeBorder: "#2A3142",
+        clusterBkg: "#0F141F",
+        clusterBorder: "#2A3142",
+        titleColor: "#F1F5F9"
+      },
+      securityLevel: "strict"
+    });
+  </script>
+  <style>
+    :root {
+      --wb-bg: #0B0E14;
+      --wb-surface: #161B26;
+      --wb-surface-2: #1E2533;
+      --wb-border: #2A3142;
+      --wb-text: #F1F5F9;
+      --wb-muted: #8A94A6;
+      --wb-blue: #3B82F6;
+      --wb-blue-light: #60A5FA;
+      --wb-strength: #FB7185;
+      --wb-strength-bg: #2B1219;
+      --wb-strength-border: #E11D48;
+      --wb-stamina: #22D3EE;
+      --wb-stamina-bg: #0A2128;
+      --wb-stamina-border: #0891B2;
+      --wb-gold: #FBBF24;
+      --wb-green: #22C55E;
+      --wb-red: #EF4444;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    :where(.grid, .flex) > * { min-width: 0; }
+    :where(p, h1, h2, h3, h4, li, td, th, .badge) { overflow-wrap: anywhere; }
+
+    body {
+      background: var(--wb-bg);
+      color: var(--wb-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      margin: 0;
+      padding: 0;
+      line-height: 1.55;
+    }
+
+    .wb-card {
+      background: var(--wb-surface);
+      border: 1px solid var(--wb-border);
+      border-radius: 16px;
+    }
+
+    .wb-card-inner {
+      background: var(--wb-surface-2);
+      border: 1px solid var(--wb-border);
+      border-radius: 12px;
+    }
+
+    .wb-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--wb-border);
+      background: var(--wb-surface-2);
+      color: var(--wb-text);
+    }
+
+    .wb-chip-blue { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.4); color: var(--wb-blue-light); }
+    .wb-chip-strength { background: var(--wb-strength-bg); border-color: var(--wb-strength-border); color: var(--wb-strength); }
+    .wb-chip-stamina { background: var(--wb-stamina-bg); border-color: var(--wb-stamina-border); color: var(--wb-stamina); }
+    .wb-chip-gold { background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.45); color: var(--wb-gold); }
+    .wb-chip-green { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.4); color: var(--wb-green); }
+
+    .wb-phone-mock {
+      background: var(--wb-bg);
+      border: 1.5px solid var(--wb-border);
+      border-radius: 18px;
+      padding: 14px;
+    }
+
+    .wb-input-mock {
+      background: var(--wb-surface);
+      border: 1px solid var(--wb-border);
+      border-radius: 8px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--wb-text);
+    }
+
+    .wb-queued-banner {
+      display: none;
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #86EFAC;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .wb-queued-banner.visible { display: block; }
+
+    code {
+      background: rgba(59, 130, 246, 0.12);
+      color: #93C5FD;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 0.88em;
+    }
+
+    table th {
+      color: var(--wb-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--wb-border);
+    }
+    table td {
+      border-bottom: 1px solid rgba(42, 49, 66, 0.55);
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+
+    <!-- Header -->
+    <header class="wb-card p-6 sm:p-8">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="space-y-2 max-w-3xl">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="wb-chip wb-chip-blue">WorkoutBuddy Plan</span>
+            <span class="wb-chip wb-chip-gold">Issue #8 · Weightless Exercises</span>
+            <span class="wb-chip wb-chip-strength">Issue #11 · Strength &amp; Stamina Decay</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-black text-slate-100 pr-2">
+            Implementation Plan: Bodyweight Logging (#8) &amp; Score Decay (#11)
+          </h1>
+          <p class="text-sm sm:text-base" style="color: var(--wb-muted);">
+            Verified against the current working tree (including the uncommitted <code>FULL_BODY</code> changes).
+            Review the proposed architecture, inspect the exercise classification table, tune the decay curve below, and queue your choices before implementation.
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-3 shrink-0">
+          <div class="wb-card-inner px-4 py-3 text-center">
+            <div class="text-xs uppercase tracking-wider" style="color: var(--wb-muted);">Room Schema</div>
+            <div class="text-lg font-black text-slate-100">v20 &rarr; v21*</div>
+          </div>
+          <div class="wb-card-inner px-4 py-3 text-center">
+            <div class="text-xs uppercase tracking-wider" style="color: var(--wb-muted);">Existing Tests</div>
+            <div class="text-lg font-black" style="color: var(--wb-green);">Passing</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Current uncommitted diff notice -->
+      <div class="mt-5 rounded-xl p-4" style="background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.35);">
+        <div class="flex flex-wrap items-center gap-2 text-sm font-bold" style="color: var(--wb-gold);">
+          <span>Important Codebase Finding: Existing Uncommitted Changes &amp; Shadowed Bug</span>
+        </div>
+        <ul class="mt-2 text-sm space-y-1.5" style="color: #CBD5E1;">
+          <li>
+            Your working tree already has uncommitted edits that switched <code>FULL_BODY</code> exercises to <code>type = "LIFT"</code> and hid the weight input only when <code>isFullBody</code> is true. Bodyweight lifts like <strong>Pull-ups</strong>, <strong>Chin-ups</strong>, <strong>Push-ups</strong>, <strong>Dips</strong>, and <strong>Bodyweight Squats</strong> still show the weight selector.
+          </li>
+          <li>
+            <code>WorkoutViewModel.kt</code> currently has <strong>duplicate private member functions</strong> (lines 436–543) that shadow the top-level delegates to <code>WorkoutProgressionHelper</code> (lines 51–57). Because of that, <code>WorkoutViewModel.progressLift</code> still steps <code>0.0 kg &rarr; 2.5 kg</code> when reps hit 12, bypassing the <code>lastWeight == 0.0</code> fix in <code>WorkoutProgressionHelper</code>. We will remove the shadowed duplicates so everything goes through one tested source of truth.
+          </li>
+        </ul>
+      </div>
+    </header>
+
+    <!-- Architecture Overview Diagram -->
+    <section class="wb-card p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xl font-bold text-slate-100">How #8 and #11 Fit Together</h2>
+          <p class="text-sm" style="color: var(--wb-muted);">
+            Shared lifecycle from app launch / workout completion through recommendation generation and UI rendering.
+          </p>
+        </div>
+        <span class="wb-chip">Architecture Flow</span>
+      </div>
+      <div class="rounded-xl p-4 overflow-x-auto" style="background: #0D111A; border: 1px solid var(--wb-border);">
+        <div class="mermaid">
+flowchart TD
+    Launch["App Launch / Foreground<br/>WorkoutViewModel.init &amp; onAppForegrounded"] --> Decay["1. Evaluate Score Decay (#11)<br/>Compare now vs lastActivityAt + graceDays"]
+    Decay -->|"elapsed > graceDays &amp; score > baseline"| PersistDecay["Decay Strength &amp; Stamina toward<br/>calculateInitial*Score baseline"]
+    Decay -->|"within grace or at baseline"| CheckDraft["Check Active Draft"]
+    PersistDecay --> CheckDraft
+    CheckDraft -->|"Unstarted draft exists"| Regen["Regenerate Draft Sets"]
+    CheckDraft -->|"Generate / Add / Replace"| RecEngine["2. Recommendation Engine (#8 + #11)<br/>WorkoutProgressionHelper"]
+    RecEngine -->|"usesWeight == false (#8)"| BWRec["weight = 0.0<br/>Scale reps if Strength decayed"]
+    RecEngine -->|"usesWeight == true"| WRec["Scale weight (2.5kg step) &amp; reps<br/>if Strength decayed; else progressLift"]
+    RecEngine -->|"CARDIO / HOLD"| CardioRec["Scale distance &amp; time if Stamina decayed<br/>else progressCardio"]
+    BWRec --> UI["3. UI &amp; PR Surfaces (#8)<br/>SetRowItem · Sheet Header · LAST/BEST · PR · LogScreen"]
+    WRec --> UI
+    CardioRec --> UI
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 1: ISSUE #8 -->
+    <!-- =================================================================== -->
+    <section class="wb-card p-6 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="wb-chip wb-chip-gold mb-2">Issue #8</span>
+          <h2 class="text-xl font-bold text-slate-100">Remove Weight Selection for Bodyweight Exercises &amp; Fix All Surfaces</h2>
+        </div>
+      </div>
+
+      <!-- Before vs After UI Mock -->
+      <div>
+        <h3 class="text-sm font-bold uppercase tracking-wider mb-3" style="color: var(--wb-muted);">Visual UI Comparison: Pull-ups Detail Sheet &amp; Log Row</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Current -->
+          <div class="wb-phone-mock space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--wb-red);">Current (Broken for Pull-ups)</span>
+              <span class="wb-chip">LIFT</span>
+            </div>
+            <div class="rounded-lg px-3 py-2 flex justify-between text-xs font-bold" style="background: var(--wb-surface-2);">
+              <span style="color: var(--wb-blue-light);">LAST 8x0kg</span>
+              <span style="color: var(--wb-gold);">BEST 10 reps</span>
+            </div>
+            <div class="grid grid-cols-12 gap-2 text-center text-xs font-bold" style="color: var(--wb-muted);">
+              <div class="col-span-2">#</div>
+              <div class="col-span-4">Reps</div>
+              <div class="col-span-4">Weight (kg)</div>
+              <div class="col-span-2">Done</div>
+            </div>
+            <div class="grid grid-cols-12 gap-2 items-center">
+              <div class="col-span-2 flex justify-center"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold" style="background: var(--wb-surface-2); color: var(--wb-blue-light); border: 1px solid rgba(59,130,246,0.4);">1</span></div>
+              <div class="col-span-4"><div class="wb-input-mock">8</div></div>
+              <div class="col-span-4"><div class="wb-input-mock">0.0</div></div>
+              <div class="col-span-2 flex justify-center"><span class="w-6 h-6 rounded-full border-2" style="border-color: var(--wb-border);"></span></div>
+            </div>
+            <div class="text-xs pt-2 border-t flex justify-between" style="border-color: var(--wb-border); color: var(--wb-muted);">
+              <span>LogScreen Set 1:</span>
+              <span class="font-bold text-slate-200">0kg x 8</span>
+            </div>
+          </div>
+
+          <!-- Target -->
+          <div class="wb-phone-mock space-y-3" style="border-color: rgba(34, 197, 94, 0.45);">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--wb-green);">Target (Bodyweight Lift)</span>
+              <span class="wb-chip wb-chip-green">usesWeight = false</span>
+            </div>
+            <div class="rounded-lg px-3 py-2 flex justify-between text-xs font-bold" style="background: var(--wb-surface-2);">
+              <span style="color: var(--wb-blue-light);">LAST 8 reps</span>
+              <span style="color: var(--wb-gold);">BEST 10 reps</span>
+            </div>
+            <div class="grid grid-cols-12 gap-2 text-center text-xs font-bold" style="color: var(--wb-muted);">
+              <div class="col-span-2">#</div>
+              <div class="col-span-8">Reps</div>
+              <div class="col-span-2">Done</div>
+            </div>
+            <div class="grid grid-cols-12 gap-2 items-center">
+              <div class="col-span-2 flex justify-center"><span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold" style="background: var(--wb-surface-2); color: var(--wb-blue-light); border: 1px solid rgba(59,130,246,0.4);">1</span></div>
+              <div class="col-span-8"><div class="wb-input-mock">8</div></div>
+              <div class="col-span-2 flex justify-center"><span class="w-6 h-6 rounded-full" style="background: rgba(34,197,94,0.2); border: 2px solid var(--wb-green);"></span></div>
+            </div>
+            <div class="text-xs pt-2 border-t flex justify-between" style="border-color: var(--wb-border); color: var(--wb-muted);">
+              <span>LogScreen Set 1:</span>
+              <span class="font-bold text-slate-200">8 reps</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Affected Surfaces Table -->
+      <div>
+        <h3 class="text-sm font-bold uppercase tracking-wider mb-3" style="color: var(--wb-muted);">All Surfaces Requiring Fixes</h3>
+        <div class="overflow-x-auto">
+          <table class="table w-full text-sm">
+            <thead>
+              <tr>
+                <th>Surface / File</th>
+                <th>Current Gap</th>
+                <th>Planned Fix</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>CardComponents.kt</code><br><span class="text-xs" style="color: var(--wb-muted);">SetRowItem</span></td>
+                <td>Only hides Weight field for <code>FULL_BODY</code>.</td>
+                <td>Hide weight input &amp; <code>"x"</code>, widen reps field to <code>180.dp</code>, pass <code>weight = 0.0</code> whenever <code>!exercise.usesWeight</code>.</td>
+              </tr>
+              <tr>
+                <td><code>DialogComponents.kt</code><br><span class="text-xs" style="color: var(--wb-muted);">ExerciseDetailBottomSheet</span></td>
+                <td>Header row shows <code>Reps | Weight (kg)</code> for Pull-ups, Push-ups, etc.</td>
+                <td>Show single centered <code>Reps</code> header (<code>180.dp</code>) for all weightless lifts; add Bodyweight toggle in Create Custom Exercise.</td>
+              </tr>
+              <tr>
+                <td><code>WorkoutViewModel.kt</code><br><span class="text-xs" style="color: var(--wb-muted);">LAST / PR / Progression</span></td>
+                <td><code>prevText</code> always prints <code>LAST 8x0kg</code>; <code>reevaluatePRsForExercise</code> prints <code>0 kg x 8</code>; shadowed <code>progressLift</code> adds <code>2.5kg</code> at 12 reps.</td>
+                <td>Format <code>LAST {reps} reps</code> &amp; PR strings without <code>kg</code> when <code>weight == 0.0</code> or <code>!usesWeight</code>; delegate to <code>WorkoutProgressionHelper.progressLift</code>.</td>
+              </tr>
+              <tr>
+                <td><code>LogScreen.kt</code><br><span class="text-xs" style="color: var(--wb-muted);">WorkoutDetailModal</span></td>
+                <td>Line 569 hardcodes <code>0kg x 10</code> for all <code>LIFT</code> sets.</td>
+                <td>Render <code>"${set.reps ?: 0} reps"</code> when <code>(set.weight ?: 0.0) == 0.0</code> (or <code>!exercise.usesWeight</code>).</td>
+              </tr>
+              <tr>
+                <td><code>WorkoutScreen.kt</code><br><span class="text-xs" style="color: var(--wb-muted);">WorkoutSummaryDialog</span></td>
+                <td>Always renders <code>0 kg Lifted</code> card even on all-bodyweight / cardio workouts.</td>
+                <td>Only render the <code>kg Lifted</code> StatBox when <code>totalVolumeKg &gt; 0.0</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Decision 1: Modeling usesWeight -->
+      <form class="wb-card-inner p-4 space-y-3" data-lavish-question="usesWeightModel"
+            onsubmit="event.preventDefault(); const v = new FormData(event.currentTarget).get('usesWeightModel'); if (v) { window.lavish.queuePrompt('For Issue #8 modeling, use: ' + v, { tag: 'choice', queueKey: 'usesWeightModel', text: 'Issue #8 model: ' + v, element: event.currentTarget, data: { question: 'usesWeightModel', answer: v } }); document.getElementById('q-usesWeightModel-status').textContent = 'Queued: ' + v; document.getElementById('q-usesWeightModel-status').classList.add('visible'); }">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-bold text-slate-100">Decision 1: How should weightless exercises be modeled?</h4>
+          <span class="wb-chip wb-chip-blue">Schema vs Helper</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label class="flex items-start gap-3 p-3 rounded-xl cursor-pointer border" style="border-color: var(--wb-blue); background: rgba(59,130,246,0.08);">
+            <input type="radio" name="usesWeightModel" value="ExerciseEntity.usesWeight column (DB v21) + custom exercise toggle" checked class="radio radio-primary mt-0.5" />
+            <div>
+              <div class="font-bold text-sm text-slate-100">Recommended: <code>ExerciseEntity.usesWeight</code> column (DB v21)</div>
+              <p class="text-xs mt-1" style="color: var(--wb-muted);">Clean flag synced via <code>seedDatabaseIfEmpty()</code>, works for custom exercises via a "Bodyweight (reps only)" toggle in Create Exercise, zero fragile string matching in UI.</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 p-3 rounded-xl cursor-pointer border" style="border-color: var(--wb-border); background: var(--wb-surface);">
+            <input type="radio" name="usesWeightModel" value="Pure helper list without DB migration" class="radio radio-primary mt-0.5" />
+            <div>
+              <div class="font-bold text-sm text-slate-100">Alternative: Pure Kotlin helper (no DB migration for #8)</div>
+              <p class="text-xs mt-1" style="color: var(--wb-muted);">Checks known seed exercise names + <code>FULL_BODY</code> category. Smaller diff, but custom exercises can't opt out of weight unless named "Bodyweight".</p>
+            </div>
+          </label>
+        </div>
+        <div class="flex items-center justify-end gap-3">
+          <button type="submit" class="btn btn-sm btn-primary">Queue Choice</button>
+        </div>
+        <div id="q-usesWeightModel-status" class="wb-queued-banner"></div>
+      </form>
+
+      <!-- Decision 2: Confirm Bodyweight Exercise List -->
+      <form class="wb-card-inner p-4 space-y-3" data-lavish-question="bodyweightExercises"
+            onsubmit="event.preventDefault(); const checked = Array.from(event.currentTarget.querySelectorAll('input[name=bwEx]:checked')).map(i => i.value); window.lavish.queuePrompt('For Issue #8, treat these exercises as weightless (no weight selector): ' + checked.join(', '), { tag: 'scope', queueKey: 'bodyweightExercises', text: 'Weightless exercises (' + checked.length + ' selected)', element: event.currentTarget, data: { question: 'bodyweightExercises', exercises: checked } }); document.getElementById('q-bw-status').textContent = 'Queued ' + checked.length + ' weightless exercises.'; document.getElementById('q-bw-status').classList.add('visible');">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="font-bold text-slate-100">Decision 2: Confirm which LIFT exercises have NO weight selector</h4>
+            <p class="text-xs" style="color: var(--wb-muted);">All 15 checked by default are pure bodyweight/unloaded. Check any borderline ones (like Lunges or Calf Raises) if you also want them reps-only.</p>
+          </div>
+          <span class="wb-chip wb-chip-gold">Borderline items at bottom</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-sm">
+          <!-- Definite bodyweight -->
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Pull-ups" checked class="checkbox checkbox-sm checkbox-primary" /><span>Pull-ups <span class="text-xs" style="color:var(--wb-muted)">(PULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Chin-ups" checked class="checkbox checkbox-sm checkbox-primary" /><span>Chin-ups <span class="text-xs" style="color:var(--wb-muted)">(PULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Inverted Row" checked class="checkbox checkbox-sm checkbox-primary" /><span>Inverted Row <span class="text-xs" style="color:var(--wb-muted)">(PULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Push-ups" checked class="checkbox checkbox-sm checkbox-primary" /><span>Push-ups <span class="text-xs" style="color:var(--wb-muted)">(PUSH)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Pike Push-ups" checked class="checkbox checkbox-sm checkbox-primary" /><span>Pike Push-ups <span class="text-xs" style="color:var(--wb-muted)">(PUSH)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Dips" checked class="checkbox checkbox-sm checkbox-primary" /><span>Dips <span class="text-xs" style="color:var(--wb-muted)">(PUSH)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Bodyweight Squats" checked class="checkbox checkbox-sm checkbox-primary" /><span>Bodyweight Squats <span class="text-xs" style="color:var(--wb-muted)">(LOWER)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Glute Bridge" checked class="checkbox checkbox-sm checkbox-primary" /><span>Glute Bridge <span class="text-xs" style="color:var(--wb-muted)">(LOWER)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Ab Wheel Rollout" checked class="checkbox checkbox-sm checkbox-primary" /><span>Ab Wheel Rollout <span class="text-xs" style="color:var(--wb-muted)">(LOWER)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Jumping Jacks" checked class="checkbox checkbox-sm checkbox-primary" /><span>Jumping Jacks <span class="text-xs" style="color:var(--wb-muted)">(FULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="High Knees" checked class="checkbox checkbox-sm checkbox-primary" /><span>High Knees <span class="text-xs" style="color:var(--wb-muted)">(FULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Burpees" checked class="checkbox checkbox-sm checkbox-primary" /><span>Burpees <span class="text-xs" style="color:var(--wb-muted)">(FULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Mountain Climbers" checked class="checkbox checkbox-sm checkbox-primary" /><span>Mountain Climbers <span class="text-xs" style="color:var(--wb-muted)">(FULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Butt Kicks" checked class="checkbox checkbox-sm checkbox-primary" /><span>Butt Kicks <span class="text-xs" style="color:var(--wb-muted)">(FULL)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg" style="background: var(--wb-surface);"><input type="checkbox" name="bwEx" value="Skater Jumps" checked class="checkbox checkbox-sm checkbox-primary" /><span>Skater Jumps <span class="text-xs" style="color:var(--wb-muted)">(FULL)</span></span></label>
+          <!-- Borderline -->
+          <label class="flex items-center gap-2 p-2 rounded-lg border" style="background: rgba(251,191,36,0.06); border-color: rgba(251,191,36,0.35);"><input type="checkbox" name="bwEx" value="Standing Calf Raise" checked class="checkbox checkbox-sm checkbox-warning" /><span>Standing Calf Raise <span class="text-xs" style="color:var(--wb-gold)">(borderline)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg border" style="background: rgba(251,191,36,0.06); border-color: rgba(251,191,36,0.35);"><input type="checkbox" name="bwEx" value="Step-ups" checked class="checkbox checkbox-sm checkbox-warning" /><span>Step-ups <span class="text-xs" style="color:var(--wb-gold)">(borderline)</span></span></label>
+          <label class="flex items-center gap-2 p-2 rounded-lg border" style="background: rgba(251,191,36,0.06); border-color: rgba(251,191,36,0.35);"><input type="checkbox" name="bwEx" value="Reverse Lunge" class="checkbox checkbox-sm checkbox-warning" /><span>Reverse Lunge <span class="text-xs" style="color:var(--wb-gold)">(opt. DB)</span></span></label>
+        </div>
+        <div class="flex items-center justify-end gap-3">
+          <button type="submit" class="btn btn-sm btn-primary">Queue Exercise List</button>
+        </div>
+        <div id="q-bw-status" class="wb-queued-banner"></div>
+      </form>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 2: ISSUE #11 -->
+    <!-- =================================================================== -->
+    <section class="wb-card p-6 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="wb-chip wb-chip-strength mb-2">Issue #11</span>
+          <h2 class="text-xl font-bold text-slate-100">Strength &amp; Stamina Decay + Adaptive Recommendation Scaling</h2>
+          <p class="text-sm mt-1" style="color: var(--wb-muted);">
+            Both scores decay toward the user's baseline (<code>calculateInitialStrengthScore</code> / <code>calculateInitialStaminaScore</code> based on age, height, weight, gender, experience) during inactivity — and workout recommendations scale down accordingly instead of blindly increasing.
+          </p>
+        </div>
+      </div>
+
+      <!-- Interactive Decay Simulator -->
+      <div class="wb-card-inner p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-bold text-slate-100">Interactive Decay &amp; Recommendation Simulator</h3>
+          <span class="wb-chip wb-chip-stamina">Preview Impact on Bench &amp; Run</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label class="text-xs font-bold block mb-1" style="color: var(--wb-muted);">Current Score: <span id="simStartVal" class="text-slate-100">150</span></label>
+            <input id="simStart" type="range" min="80" max="240" value="150" class="range range-xs range-primary" />
+          </div>
+          <div>
+            <label class="text-xs font-bold block mb-1" style="color: var(--wb-muted);">Baseline Floor: <span id="simBaseVal" class="text-slate-100">90</span></label>
+            <input id="simBase" type="range" min="40" max="150" value="90" class="range range-xs range-secondary" />
+          </div>
+          <div>
+            <label class="text-xs font-bold block mb-1" style="color: var(--wb-muted);">Grace Period: <span id="simGraceVal" class="text-slate-100">5 days</span></label>
+            <input id="simGrace" type="range" min="1" max="10" value="5" class="range range-xs range-accent" />
+          </div>
+          <div>
+            <label class="text-xs font-bold block mb-1" style="color: var(--wb-muted);">Decay Rate / Day: <span id="simRateVal" class="text-slate-100">3%</span></label>
+            <input id="simRate" type="range" min="1" max="8" value="3" class="range range-xs range-warning" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+          <div class="lg:col-span-2 rounded-xl p-3" style="background: var(--wb-bg); border: 1px solid var(--wb-border);">
+            <svg id="decayChart" viewBox="0 0 600 210" class="w-full h-auto"></svg>
+          </div>
+          <div class="space-y-3">
+            <div class="p-3 rounded-xl" style="background: var(--wb-surface); border: 1px solid var(--wb-border);">
+              <div class="text-xs uppercase font-bold" style="color: var(--wb-muted);">After 14 Days Off</div>
+              <div class="text-lg font-black mt-0.5" style="color: var(--wb-strength);" id="simDay14Score">Score: —</div>
+              <div class="text-xs mt-1" style="color: #CBD5E1;" id="simDay14Rec">Bench (was 80kg x 10): —</div>
+            </div>
+            <div class="p-3 rounded-xl" style="background: var(--wb-surface); border: 1px solid var(--wb-border);">
+              <div class="text-xs uppercase font-bold" style="color: var(--wb-muted);">After 30 Days Off</div>
+              <div class="text-lg font-black mt-0.5" style="color: var(--wb-stamina);" id="simDay30Score">Score: —</div>
+              <div class="text-xs mt-1" style="color: #CBD5E1;" id="simDay30Rec">Pull-ups (was 12 reps): —</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recommendation Scaling Details -->
+      <div>
+        <h3 class="text-sm font-bold uppercase tracking-wider mb-3" style="color: var(--wb-muted);">How Recommendations Adjust When Scores Decay</h3>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="wb-card-inner p-4 space-y-2">
+            <span class="wb-chip wb-chip-strength">Weighted LIFT</span>
+            <p class="text-xs" style="color: #CBD5E1;">
+              Compare <code>currentStrength</code> against the last session's <code>startingStrengthScore</code>.
+              If <code>ratio = current / prev &lt; 0.98</code>:
+            </p>
+            <ul class="text-xs space-y-1 list-disc pl-4" style="color: var(--wb-muted);">
+              <li>Weight = <code>roundTo2_5(lastWeight * ratio)</code> (min 2.5 kg)</li>
+              <li>Reps = <code>round(lastReps * sqrt(ratio))</code> (min 5)</li>
+              <li>Never increments +2.5kg while detrained</li>
+            </ul>
+          </div>
+          <div class="wb-card-inner p-4 space-y-2">
+            <span class="wb-chip wb-chip-gold">Bodyweight LIFT (#8)</span>
+            <p class="text-xs" style="color: #CBD5E1;">
+              When <code>!usesWeight</code> (<code>weight == 0.0</code>) and <code>ratio &lt; 0.98</code>:
+            </p>
+            <ul class="text-xs space-y-1 list-disc pl-4" style="color: var(--wb-muted);">
+              <li>Weight stays <code>0.0</code></li>
+              <li>Reps = <code>round(lastReps * ratio)</code> (min 5 reps)</li>
+              <li>Otherwise <code>progressLift</code> adds +1 rep</li>
+            </ul>
+          </div>
+          <div class="wb-card-inner p-4 space-y-2">
+            <span class="wb-chip wb-chip-stamina">CARDIO &amp; HOLD</span>
+            <p class="text-xs" style="color: #CBD5E1;">
+              Compare <code>currentStamina</code> against last session's <code>startingStaminaScore</code>.
+              If <code>ratio &lt; 0.98</code>:
+            </p>
+            <ul class="text-xs space-y-1 list-disc pl-4" style="color: var(--wb-muted);">
+              <li>Distance = <code>roundTo0_5(lastDist * ratio)</code> (min 0.5 km)</li>
+              <li>Time = <code>roundTo15s(lastTime * ratio)</code> (min 30s/60s)</li>
+              <li>Otherwise normal +5% <code>progressCardio</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Decision 3: Decay Trigger Scope -->
+      <form class="wb-card-inner p-4 space-y-3" data-lavish-question="decayTrigger"
+            onsubmit="event.preventDefault(); const form = new FormData(event.currentTarget); const scope = form.get('decayScope'); const grace = form.get('graceDays'); const rate = form.get('decayRate'); window.lavish.queuePrompt('For Issue #11 decay policy, use: ' + scope + ', grace period = ' + grace + ' days, decay rate = ' + rate + '%/day of excess above baseline.', { tag: 'choice', queueKey: 'decayTrigger', text: 'Decay: ' + scope + ', ' + grace + 'd grace, ' + rate + '%/day', element: event.currentTarget, data: { question: 'decayTrigger', scope, graceDays: Number(grace), decayRatePct: Number(rate) } }); document.getElementById('q-decay-status').textContent = 'Queued: ' + scope + ' (' + grace + 'd grace, ' + rate + '%/day)'; document.getElementById('q-decay-status').classList.add('visible');">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-bold text-slate-100">Decision 3: Decay Scope, Grace Period &amp; Daily Rate</h4>
+          <span class="wb-chip wb-chip-strength">Tune Parameters</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label class="flex items-start gap-3 p-3 rounded-xl cursor-pointer border" style="border-color: var(--wb-blue); background: rgba(59,130,246,0.08);">
+            <input type="radio" name="decayScope" value="Modality-specific (LIFT resets Strength clock; CARDIO/HOLD resets Stamina clock)" checked class="radio radio-primary mt-0.5" />
+            <div>
+              <div class="font-bold text-sm text-slate-100">Recommended: Modality-specific clocks</div>
+              <p class="text-xs mt-1" style="color: var(--wb-muted);">Doing only cardio preserves Stamina while Strength decays; lifting preserves Strength while Stamina decays (if you skip cardio/finisher).</p>
+            </div>
+          </label>
+          <label class="flex items-start gap-3 p-3 rounded-xl cursor-pointer border" style="border-color: var(--wb-border); background: var(--wb-surface);">
+            <input type="radio" name="decayScope" value="Global inactivity (any completed workout resets both clocks)" class="radio radio-primary mt-0.5" />
+            <div>
+              <div class="font-bold text-sm text-slate-100">Alternative: Global workout clock</div>
+              <p class="text-xs mt-1" style="color: var(--wb-muted);">Any completed workout pauses decay for both Strength and Stamina; only missing all workouts triggers decay.</p>
+            </div>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs text-slate-300">Grace period before decay begins</legend>
+            <select name="graceDays" class="select select-bordered select-sm w-full bg-base-200">
+              <option value="3">3 days</option>
+              <option value="5" selected>5 days (Recommended — matches 100% muscle recovery)</option>
+              <option value="7">7 days (1 full week)</option>
+            </select>
+          </fieldset>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend text-xs text-slate-300">Daily decay rate (% of excess above baseline)</legend>
+            <select name="decayRate" class="select select-bordered select-sm w-full bg-base-200">
+              <option value="2">2% / day (Gentle — ~34 days half-life)</option>
+              <option value="3" selected>3% / day (Recommended — ~23 days half-life)</option>
+              <option value="5">5% / day (Aggressive — ~14 days half-life)</option>
+            </select>
+          </fieldset>
+        </div>
+
+        <div class="flex items-center justify-end gap-3">
+          <button type="submit" class="btn btn-sm btn-primary">Queue Decay Policy</button>
+        </div>
+        <div id="q-decay-status" class="wb-queued-banner"></div>
+      </form>
+    </section>
+
+    <!-- Risks, Edge Cases & Migration Checklist -->
+    <section class="wb-card p-6 space-y-4">
+      <h2 class="text-xl font-bold text-slate-100">Risks, Edge Cases &amp; Verification Plan</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+        <div class="wb-card-inner p-4 space-y-2">
+          <div class="font-bold text-slate-100">Database Migration &amp; Anti-Double-Decay</div>
+          <ul class="list-disc pl-5 space-y-1 text-xs" style="color: var(--wb-muted);">
+            <li><code>UserProfileEntity</code> needs persistent activity/decay timestamps (<code>lastStrengthActivityAt</code>, <code>lastStaminaActivityAt</code>, <code>lastDecayEvaluatedAt</code>) via <code>MIGRATION_20_21</code> so re-opening the app multiple times never double-applies decay.</li>
+            <li>On migration from v20 &rarr; v21, backfill timestamps from the most recent completed workouts (or <code>System.currentTimeMillis()</code> if none) so existing users don't lose scores unexpectedly on update.</li>
+            <li>Update Room schema JSON <code>21.json</code> in both <code>app/schemas/</code> and <code>app/src/test/assets/</code> and extend <code>MigrationTest.kt</code>.</li>
+          </ul>
+        </div>
+        <div class="wb-card-inner p-4 space-y-2">
+          <div class="font-bold text-slate-100">Edge Cases Covered</div>
+          <ul class="list-disc pl-5 space-y-1 text-xs" style="color: var(--wb-muted);">
+            <li><strong>Draft staleness:</strong> If decay runs on launch/foreground and the active workout is still unstarted (<code>!draft.isStarted</code>), update its starting scores &amp; regenerate sets so recommendations drop immediately.</li>
+            <li><strong>User edits profile (weight/age/height):</strong> <code>updateUserProfile</code> preserves all new <code>UserProfileEntity</code> columns (note: current line 2156 constructs a fresh <code>UserProfileEntity(...)</code> instead of <code>currentProfile.copy(...)</code> — we will switch to <code>.copy(...)</code>!).</li>
+            <li><strong>Score never rises from decay:</strong> If <code>score &lt;= baseline</code>, decay leaves it unchanged.</li>
+            <li><strong>Unit tests:</strong> Add tests in <code>WorkoutProgressionTest</code>, <code>WorkoutViewModelTest</code>, and <code>MigrationTest</code>; run <code>.\gradlew.bat testDebugUnitTest</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Quick Approve All button -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t" style="border-color: var(--wb-border);">
+        <p class="text-xs" style="color: var(--wb-muted);">
+          Queue individual decisions above (or annotate anything in the doc), or approve all recommended defaults in one click, then click <strong>Send to Agent</strong> in the top bar.
+        </p>
+        <button type="button" class="btn btn-success btn-sm font-bold text-white"
+                onclick="window.lavish.queuePrompt('Approved all recommended defaults for Issues #8 and #11: (1) ExerciseEntity.usesWeight in DB v21 + custom exercise toggle, (2) 17 weightless lifts (including Standing Calf Raise &amp; Step-ups, keeping Reverse Lunge weighted), (3) Modality-specific decay with 5-day grace period and 3%/day decay toward profile baseline + recommendation scaling. Proceed with implementation.', { tag: 'approve', queueKey: 'approveAll', text: 'Approve recommended defaults &amp; implement' }); this.textContent = 'Queued Approval — click Send to Agent';">
+          Approve Recommended Defaults
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      const startEl = document.getElementById('simStart');
+      const baseEl = document.getElementById('simBase');
+      const graceEl = document.getElementById('simGrace');
+      const rateEl = document.getElementById('simRate');
+
+      function computeScore(start, base, grace, ratePct, days) {
+        if (start <= base) return start;
+        if (days <= grace) return start;
+        const decayDays = days - grace;
+        const factor = Math.pow(1 - ratePct / 100, decayDays);
+        return base + (start - base) * factor;
+      }
+
+      function roundTo25(v) {
+        return Math.max(2.5, Math.round(v / 2.5) * 2.5);
+      }
+
+      function render() {
+        const start = Number(startEl.value);
+        const base = Number(baseEl.value);
+        const grace = Number(graceEl.value);
+        const rate = Number(rateEl.value);
+
+        document.getElementById('simStartVal').textContent = start;
+        document.getElementById('simBaseVal').textContent = base;
+        document.getElementById('simGraceVal').textContent = grace + ' days';
+        document.getElementById('simRateVal').textContent = rate + '%';
+
+        const maxDays = 45;
+        const points = [];
+        for (let d = 0; d <= maxDays; d++) {
+          points.push({ d, s: computeScore(start, base, grace, rate, d) });
+        }
+
+        const s14 = computeScore(start, base, grace, rate, 14);
+        const s30 = computeScore(start, base, grace, rate, 30);
+        const r14 = Math.max(0.4, Math.min(1.0, s14 / start));
+        const r30 = Math.max(0.4, Math.min(1.0, s30 / start));
+
+        document.getElementById('simDay14Score').textContent = 'Score: ' + s14.toFixed(1);
+        document.getElementById('simDay14Rec').textContent =
+          'Bench (was 80kg x 10): ' + roundTo25(80 * r14) + 'kg x ' + Math.max(5, Math.round(10 * Math.sqrt(r14)));
+
+        document.getElementById('simDay30Score').textContent = 'Score: ' + s30.toFixed(1);
+        document.getElementById('simDay30Rec').textContent =
+          'Pull-ups (was 12 reps): ' + Math.max(5, Math.round(12 * r30)) + ' reps';
+
+        const svg = document.getElementById('decayChart');
+        const W = 600, H = 210, padL = 44, padR = 20, padT = 18, padB = 30;
+        const yMax = Math.max(start + 15, base + 20, 100);
+        const yMin = Math.max(0, Math.min(base, start) - 20);
+        const xScale = d => padL + (d / maxDays) * (W - padL - padR);
+        const yScale = v => padT + ((yMax - v) / (yMax - yMin)) * (H - padT - padB);
+
+        const pathD = points.map((p, i) => (i === 0 ? 'M' : 'L') + xScale(p.d).toFixed(1) + ',' + yScale(p.s).toFixed(1)).join(' ');
+        const baseY = yScale(base).toFixed(1);
+        const graceX = xScale(grace).toFixed(1);
+
+        svg.innerHTML = `
+          <rect x="${padL}" y="${padT}" width="${(xScale(grace) - padL).toFixed(1)}" height="${H - padT - padB}" fill="rgba(34,197,94,0.08)" />
+          <line x1="${graceX}" y1="${padT}" x2="${graceX}" y2="${H - padB}" stroke="#22C55E" stroke-dasharray="4 4" stroke-width="1.2" />
+          <text x="${Number(graceX) + 5}" y="${padT + 12}" fill="#22C55E" font-size="10" font-weight="bold">Grace (${grace}d)</text>
+
+          <line x1="${padL}" y1="${baseY}" x2="${W - padR}" y2="${baseY}" stroke="#22D3EE" stroke-dasharray="5 4" stroke-width="1.5" />
+          <text x="${W - padR - 4}" y="${Number(baseY) - 5}" text-anchor="end" fill="#22D3EE" font-size="10" font-weight="bold">Baseline (${base})</text>
+
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#2A3142" />
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#2A3142" />
+
+          ${[0, 14, 30, 45].map(d => `
+            <text x="${xScale(d).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#8A94A6" font-size="10">${d}d</text>
+          `).join('')}
+          <text x="${padL - 6}" y="${yScale(start).toFixed(1)}" text-anchor="end" fill="#F1F5F9" font-size="10">${start}</text>
+          <text x="${padL - 6}" y="${baseY}" text-anchor="end" fill="#22D3EE" font-size="10">${base}</text>
+
+          <path d="${pathD}" fill="none" stroke="#FB7185" stroke-width="3" stroke-linecap="round" />
+          <circle cx="${xScale(14).toFixed(1)}" cy="${yScale(s14).toFixed(1)}" r="4.5" fill="#FBBF24" />
+          <circle cx="${xScale(30).toFixed(1)}" cy="${yScale(s30).toFixed(1)}" r="4.5" fill="#22D3EE" />
+        `;
+      }
+
+      [startEl, baseEl, graceEl, rateEl].forEach(el => el.addEventListener('input', render));
+      render();
+    })();
+  </script>
+</body>
+</html>

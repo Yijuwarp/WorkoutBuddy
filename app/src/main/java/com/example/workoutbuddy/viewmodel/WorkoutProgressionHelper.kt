@@ -36,6 +36,9 @@ object WorkoutProgressionHelper {
     }
 
     fun progressLift(lastWeight: Double, lastReps: Int): Pair<Double, Int> {
+        if (lastWeight == 0.0) {
+            return 0.0 to (lastReps + 1)
+        }
         return if (lastReps >= LIFT_REP_CAP) {
             (lastWeight + 2.5) to LIFT_REPS_RESET
         } else {
@@ -59,6 +62,12 @@ object WorkoutProgressionHelper {
             name.contains("Dumbbell", ignoreCase = true) -> 0.25
             name.contains("Push-ups", ignoreCase = true) -> 0.0
             name.contains("Pull-ups", ignoreCase = true) -> 0.0
+            name.contains("Jumping Jacks", ignoreCase = true) -> 0.0
+            name.contains("High Knees", ignoreCase = true) -> 0.0
+            name.contains("Burpees", ignoreCase = true) -> 0.0
+            name.contains("Mountain Climbers", ignoreCase = true) -> 0.0
+            name.contains("Butt Kicks", ignoreCase = true) -> 0.0
+            name.contains("Skater Jumps", ignoreCase = true) -> 0.0
             else -> 0.30
         }
         if (ratio == 0.0) return 0.0

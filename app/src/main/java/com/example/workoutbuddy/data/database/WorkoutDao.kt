@@ -58,6 +58,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workouts WHERE isCompleted = 1 AND date >= :startOfDay AND date < :endOfDay ORDER BY date DESC")
     fun getCompletedWorkoutsForDate(startOfDay: Long, endOfDay: Long): List<WorkoutEntity>
 
+    @Query("SELECT MAX(w.date) FROM workouts w INNER JOIN workout_sets s ON s.workoutId = w.id INNER JOIN exercises e ON e.id = s.exerciseId WHERE w.isCompleted = 1 AND s.isCompleted = 1 AND e.type IN (:types)")
+    fun getLastCompletedWorkoutDateForTypes(types: List<String>): Long?
+
     // Workout Set Queries
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertWorkoutSets(sets: List<WorkoutSetEntity>)

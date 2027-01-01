@@ -16,5 +16,6 @@ data class ExerciseEntity(
     val impactLevel: String, // "HIGH", "MEDIUM", "LOW"
     val youtubeUrl: String = "", // YouTube tutorial link
     val equipment: String = "", // CSV of Equipment ids; empty = bodyweight-only, always available
-    val difficulty: String = "MEDIUM" // "EASY", "MEDIUM", "HARD" - see Difficulty enum
+    val difficulty: String = "MEDIUM", // "EASY", "MEDIUM", "HARD" - see Difficulty enum
+    val usesWeight: Boolean = true // false for bodyweight/unloaded lifts (Pull-ups, Push-ups, etc.)
 )

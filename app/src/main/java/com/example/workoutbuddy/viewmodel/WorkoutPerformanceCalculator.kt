@@ -13,12 +13,11 @@ private const val ON_PAR_SCORE = 70.0
 object WorkoutPerformanceCalculator {
 
     private val TIME_ONLY_CARDIO = listOf(
-        "Jump Rope", "Jumping Jacks", "High Knees", "Burpees",
-        "Mountain Climbers", "Butt Kicks", "Skater Jumps", "Shadow Boxing", "Battle Ropes"
+        "Jump Rope", "Shadow Boxing", "Battle Ropes"
     )
 
     fun isTimeOnlyCardio(name: String, category: String? = null): Boolean =
-        category == "FULL_BODY" || TIME_ONLY_CARDIO.any { name.contains(it, ignoreCase = true) }
+        TIME_ONLY_CARDIO.any { name.contains(it, ignoreCase = true) }
 
     fun muscleGroupsForBodyPart(bodyPart: String): List<String> {
         val parts = bodyPart.split("&").map { it.trim() }
