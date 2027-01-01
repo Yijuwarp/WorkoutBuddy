@@ -18,7 +18,9 @@ class SeedRefreshTest {
 
     @Test
     fun correctedEquipmentReachesExistingInstalls() = runBlocking {
-        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Application>(), WorkoutDatabase::class.java).build()
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Application>(), WorkoutDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
         try {
             val seeds = DatabaseInitializer.getSeedExercises()
             // As an earlier version left it: only the equipment differs.
