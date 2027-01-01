@@ -110,6 +110,8 @@ dependencies {
 
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
+  testImplementation(composeBom)
+  testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.androidx.room.testing)
   testImplementation(libs.androidx.test.core)

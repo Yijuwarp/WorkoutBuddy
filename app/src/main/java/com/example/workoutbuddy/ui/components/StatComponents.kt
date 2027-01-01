@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +38,7 @@ fun CalendarWidget(
     onDateSelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var calendar by remember { mutableStateOf(Calendar.getInstance()) }
+    var calendar by rememberSaveable { mutableStateOf(Calendar.getInstance()) }
     val currentMonthName = remember(calendar) {
         SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendar.time)
     }

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +64,7 @@ fun ExerciseDetailBottomSheet(
     onStartWorkout: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showHowToSheet by remember { mutableStateOf(false) }
+    var showHowToSheet by rememberSaveable { mutableStateOf(false) }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
@@ -647,25 +648,25 @@ fun ExercisePickerDialog(
     initialTab: Int = 0,
     initialMuscleGroup: String? = null
 ) {
-    var isCreating by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var newType by remember { mutableStateOf("LIFT") }
-    var selectedBodyParts by remember { mutableStateOf(emptySet<String>()) }
-    var newImpact by remember { mutableStateOf("MEDIUM") }
+    var isCreating by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
+    var newType by rememberSaveable { mutableStateOf("LIFT") }
+    var selectedBodyParts by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var newImpact by rememberSaveable { mutableStateOf("MEDIUM") }
 
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     // Tab state: 0 = All, 1 = Muscle Group. Replace opens this scoped to the exercise being
     // replaced (initialTab=1, initialMuscleGroup=its bodyPart); the user can still switch tabs
     // or back out to the muscle-group list to pick a different group, since these are just the
     // starting values, not a lock-in.
-    var activeTab by remember { mutableStateOf(initialTab) }
-    var selectedMuscleGroup by remember { mutableStateOf(initialMuscleGroup) }
-    var showBodyPartPicker by remember { mutableStateOf(false) }
+    var activeTab by rememberSaveable { mutableStateOf(initialTab) }
+    var selectedMuscleGroup by rememberSaveable { mutableStateOf(initialMuscleGroup) }
+    var showBodyPartPicker by rememberSaveable { mutableStateOf(false) }
 
     var showSortFilterMenu by remember { mutableStateOf(false) }
-    var sortMode by remember { mutableStateOf(ExerciseSortMode.ALPHABETICAL) }
-    var equipmentFilter by remember { mutableStateOf(EquipmentFilterMode.AVAILABLE) }
+    var sortMode by rememberSaveable { mutableStateOf(ExerciseSortMode.ALPHABETICAL) }
+    var equipmentFilter by rememberSaveable { mutableStateOf(EquipmentFilterMode.AVAILABLE) }
 
     fun passesEquipmentFilter(exercise: ExerciseEntity): Boolean {
         return when (equipmentFilter) {
@@ -1243,7 +1244,7 @@ fun BodyPartPickerDialog(
     onDismissRequest: () -> Unit,
     onApply: (Set<String>) -> Unit
 ) {
-    var tempSelected by remember(selectedParts) { mutableStateOf(selectedParts) }
+    var tempSelected by rememberSaveable(selectedParts) { mutableStateOf(selectedParts) }
     val bodyPartsList = listOf("Chest", "Back", "Shoulders", "Biceps", "Triceps", "Legs", "Core", "Glutes", "Calves", "Cardio", "Full Body")
  
     Dialog(

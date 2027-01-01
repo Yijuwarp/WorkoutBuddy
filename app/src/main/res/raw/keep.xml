@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exercise photos are looked up by a name built at runtime (see ExerciseThumbnail), so the
+     resource shrinker can't see that they're used. Keep them all in release builds. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_ex_*" />

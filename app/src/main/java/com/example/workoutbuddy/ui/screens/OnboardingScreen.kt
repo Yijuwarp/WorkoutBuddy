@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,19 +65,19 @@ fun OnboardingScreen(
     viewModel: WorkoutViewModel,
     modifier: Modifier = Modifier
 ) {
-    var step by remember { mutableStateOf(1) }
+    var step by rememberSaveable { mutableStateOf(1) }
 
     // User Form State
-    var nickname by remember { mutableStateOf("") }
+    var nickname by rememberSaveable { mutableStateOf("") }
     // Empty until the user picks — gender is required and Next is gated on it.
-    var gender by remember { mutableStateOf("") }
-    var age by remember { mutableStateOf(35) }
-    var height by remember { mutableStateOf(178.0) }
-    var weight by remember { mutableStateOf(78.0) }
-    var heightWeightTouched by remember { mutableStateOf(false) }
-    var gymExperience by remember { mutableStateOf("Beginner") }
-    var equipmentOwned by remember { mutableStateOf(com.example.workoutbuddy.data.Equipment.entries.toSet()) }
-    var workoutLength by remember { mutableStateOf(45) }
+    var gender by rememberSaveable { mutableStateOf("") }
+    var age by rememberSaveable { mutableStateOf(35) }
+    var height by rememberSaveable { mutableStateOf(178.0) }
+    var weight by rememberSaveable { mutableStateOf(78.0) }
+    var heightWeightTouched by rememberSaveable { mutableStateOf(false) }
+    var gymExperience by rememberSaveable { mutableStateOf("Beginner") }
+    var equipmentOwned by rememberSaveable { mutableStateOf(com.example.workoutbuddy.data.Equipment.entries.toSet()) }
+    var workoutLength by rememberSaveable { mutableStateOf(45) }
 
     // Keep height/weight defaults matched to gender until the user manually adjusts either
     // slider, so switching gender on the previous step doesn't silently keep stale defaults.

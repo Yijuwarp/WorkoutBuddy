@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +50,7 @@ fun EquipmentScreen(
     val selected = remember(profile) {
         Equipment.parseCsv(profile?.equipmentOwned ?: Equipment.allIdsCsv)
     }
-    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
     var presetPendingDelete by remember { mutableStateOf<EquipmentPresetEntity?>(null) }
 
     androidx.activity.compose.BackHandler(onBack = onBack)
@@ -206,7 +207,7 @@ private fun SavePresetDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Save preset", fontWeight = FontWeight.Bold) },

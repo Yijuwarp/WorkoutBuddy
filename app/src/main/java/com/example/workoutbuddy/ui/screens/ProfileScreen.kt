@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,19 +48,25 @@ fun ProfileScreen(
     val profileState by viewModel.userProfile.collectAsState()
 
     // Form inputs state
-    var nickname by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf("Male") }
-    var ageText by remember { mutableStateOf("") }
-    var heightText by remember { mutableStateOf("") }
-    var weightText by remember { mutableStateOf("") }
-    var showEquipmentScreen by remember { mutableStateOf(false) }
-    var showDifficultyDialog by remember { mutableStateOf(false) }
-    var showWorkoutLengthDialog by remember { mutableStateOf(false) }
-    var showManageExercises by remember { mutableStateOf(false) }
+    var nickname by rememberSaveable { mutableStateOf("") }
+    var gender by rememberSaveable { mutableStateOf("Male") }
+    var ageText by rememberSaveable { mutableStateOf("") }
+    var heightText by rememberSaveable { mutableStateOf("") }
+    var weightText by rememberSaveable { mutableStateOf("") }
+    var showEquipmentScreen by rememberSaveable { mutableStateOf(false) }
+    var showDifficultyDialog by rememberSaveable { mutableStateOf(false) }
+    var showWorkoutLengthDialog by rememberSaveable { mutableStateOf(false) }
+    var showManageExercises by rememberSaveable { mutableStateOf(false) }
+
+    // Which profile version the inputs were last filled from. Saved with the inputs, so that
+    // rotating the screen doesn't overwrite edits the user hasn't saved yet.
+    var syncedProfileHash by rememberSaveable { mutableStateOf<Int?>(null) }
 
     // Sync input states once profile is loaded
     LaunchedEffect(profileState) {
         profileState?.let { p ->
+            if (syncedProfileHash == p.hashCode()) return@let
+            syncedProfileHash = p.hashCode()
             nickname = p.nickname
             gender = p.gender
             ageText = p.age.toString()
@@ -105,7 +112,7 @@ fun ProfileScreen(
             )
 
             // --- Profile Form Details (collapsible, starts collapsed) ---
-            var personalDetailsExpanded by remember { mutableStateOf(false) }
+            var personalDetailsExpanded by rememberSaveable { mutableStateOf(false) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -470,7 +477,7 @@ fun ProfileScreen(
             com.example.workoutbuddy.data.Difficulty.fromName(profileState?.difficultyCeiling)
                 ?: com.example.workoutbuddy.data.Difficulty.EASY
         }
-        var selected by remember(profileState) { mutableStateOf(currentCeiling) }
+        var selected by rememberSaveable(profileState) { mutableStateOf(currentCeiling) }
         val entrance = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
             entrance.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))

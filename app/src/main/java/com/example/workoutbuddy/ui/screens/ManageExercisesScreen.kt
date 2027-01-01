@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -63,12 +64,12 @@ fun ManageExercisesScreen(
         Equipment.parseCsv(profile?.equipmentOwned ?: Equipment.allIdsCsv)
     }
 
-    var searchQuery by remember { mutableStateOf("") }
-    var activeTab by remember { mutableStateOf(0) } // 0 = All, 1 = Muscle Group
-    var selectedMuscleGroup by remember { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var activeTab by rememberSaveable { mutableStateOf(0) } // 0 = All, 1 = Muscle Group
+    var selectedMuscleGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var showSortFilterMenu by remember { mutableStateOf(false) }
-    var sortMode by remember { mutableStateOf(ExerciseSortMode.ALPHABETICAL) }
-    var equipmentFilter by remember { mutableStateOf(EquipmentFilterMode.AVAILABLE) }
+    var sortMode by rememberSaveable { mutableStateOf(ExerciseSortMode.ALPHABETICAL) }
+    var equipmentFilter by rememberSaveable { mutableStateOf(EquipmentFilterMode.AVAILABLE) }
 
     fun passesEquipmentFilter(exercise: ExerciseEntity): Boolean {
         return when (equipmentFilter) {

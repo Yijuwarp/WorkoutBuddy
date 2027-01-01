@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -81,33 +82,35 @@ fun WorkoutScreen(
     val exercisePreferences by viewModel.exercisePreferences.collectAsState()
 
     var showCategoryMenu by remember { mutableStateOf(false) }
-    var showAddExerciseDialog by remember { mutableStateOf(false) }
-    var showReplaceDialogForExerciseId by remember { mutableStateOf<Int?>(null) }
-    var selectedExerciseId by remember { mutableStateOf<Int?>(null) }
-    var showRestModal by remember { mutableStateOf(false) }
-    var showCountdownModal by remember { mutableStateOf(false) }
-    var showIncompleteWarning by remember { mutableStateOf(false) }
+    var showAddExerciseDialog by rememberSaveable { mutableStateOf(false) }
+    var showReplaceDialogForExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectedExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showRestModal by rememberSaveable { mutableStateOf(false) }
+    var showCountdownModal by rememberSaveable { mutableStateOf(false) }
+    var showIncompleteWarning by rememberSaveable { mutableStateOf(false) }
 
     // First-open coach-mark tour state
-    var tourStep by remember { mutableStateOf(0) }
+    var tourStep by rememberSaveable { mutableStateOf(0) }
     var categoryBadgeBounds by remember { mutableStateOf<Rect?>(null) }
     var refreshButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var dialsBounds by remember { mutableStateOf<Rect?>(null) }
     val showTour = userProfileForEquipment?.hasSeenWorkoutTour == false && activeWorkout != null && !isStarted
 
+    // These effects also run when the screen is recreated (e.g. on rotation). Remember which
+    // timer state was last handled, so a timer the user minimized doesn't pop back open.
+    var handledCooldownExercise by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(cooldownExercise) {
-        if (cooldownExercise != null) {
-            showRestModal = true
-        } else {
-            showRestModal = false
+        if (cooldownExercise != handledCooldownExercise) {
+            handledCooldownExercise = cooldownExercise
+            showRestModal = cooldownExercise != null
         }
     }
 
+    var handledCountdownActive by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isCountdownActive) {
-        if (isCountdownActive) {
-            showCountdownModal = true
-        } else {
-            showCountdownModal = false
+        if (isCountdownActive != handledCountdownActive) {
+            handledCountdownActive = isCountdownActive
+            showCountdownModal = isCountdownActive
         }
     }
 
@@ -538,7 +541,7 @@ fun WorkoutScreen(
             val shareScope = rememberCoroutineScope()
             // Once the user shares, the sharesheet covers the app — don't auto-dismiss
             // underneath it or the celebration is gone when they come back.
-            val heldForShare = remember(celeb.exerciseName) { mutableStateOf(false) }
+            val heldForShare = rememberSaveable(celeb.exerciseName) { mutableStateOf(false) }
             // Keyed on the exercise, not the whole state object: a value-only refresh of the
             // pending record (user edited the set after completing it) must not replay the
             // chime or restart the entrance animation.
@@ -970,7 +973,7 @@ fun WorkoutSummaryDialog(
     onDismiss: () -> Unit,
     onUpdateDuration: (Long) -> Unit
 ) {
-    var showEditDurationDialog by remember { mutableStateOf(false) }
+    var showEditDurationDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val shareLayer = rememberGraphicsLayer()
     val shareScope = rememberCoroutineScope()
@@ -1230,7 +1233,7 @@ fun WorkoutSummaryDialog(
     }
 
     if (showEditDurationDialog) {
-        var editedSeconds by remember { mutableStateOf(summary.durationInSeconds.toInt()) }
+        var editedSeconds by rememberSaveable { mutableStateOf(summary.durationInSeconds.toInt()) }
         Dialog(onDismissRequest = { showEditDurationDialog = false }) {
             Card(
                 modifier = Modifier

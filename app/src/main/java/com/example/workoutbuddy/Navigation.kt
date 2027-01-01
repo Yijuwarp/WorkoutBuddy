@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -91,7 +92,7 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
     } else if (profileState == null) {
         OnboardingScreen(viewModel = viewModel)
     } else {
-        var currentTab by remember { mutableStateOf(WorkoutTab.WORKOUT) }
+        var currentTab by rememberSaveable { mutableStateOf(WorkoutTab.WORKOUT) }
         val isWorkoutStarted by viewModel.isWorkoutStarted.collectAsState()
         val isTimerPaused by viewModel.isTimerPaused.collectAsState()
         // Focused mode: hide the nav bar while the workout timer is actively running.
