@@ -73,7 +73,7 @@ Agreed 2027-01-01.
 
 | Phone | Source | Asks for |
 |---|---|---|
-| Android 14 or later, up to date | Health Connect, which also counts the phone's own steps | Steps |
+| Android 14 or later, up to date | Health Connect, which also counts the phone's own steps | Steps, then physical activity for live steps (from 3.1). Steps stay on without it |
 | Android 14 or later, not updated for step counting | Health Connect and the phone counter | Steps, then physical activity |
 | Android 9–13 with Health Connect | Health Connect and the phone counter | Steps, then physical activity |
 | Android 9–13 without Health Connect | Phone counter. Profile offers "Use a watch? Get Health Connect" | Physical activity |
@@ -85,7 +85,7 @@ Health Connect **doesn't count steps itself on Android 13 or older**; it only ho
 With two sources, each day uses **the higher one, never the sum**. The same goes for a walk's time window.
 
 ### Live steps during a walk
-Live counting needs the physical activity permission. Phones that only needed Health Connect are asked when they first start a walk or run timer, with one line saying why.
+Live counting needs the physical activity permission. Setup asks for it from 3.1 on, because Health Connect alone runs a minute or more behind. Anyone who turned steps on in 3.0 can allow it in Profile → Count steps, or is asked when they first start a walk or run timer, with one line saying why.
 - **Allowed:** live steps and distance.
 - **Refused:** the timer runs as it does today. At the end, the steps are looked up from the source for that time and can be corrected. It doesn't ask again at each walk.
 - **Steps off:** the timer and logging work exactly as now.

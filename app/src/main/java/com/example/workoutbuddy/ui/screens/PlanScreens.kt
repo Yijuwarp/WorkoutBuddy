@@ -84,8 +84,9 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
             }
         }
     }
-    val areStepsOn = viewModel.steps.state.collectAsState().value?.status == StepsStatus.ON
-    LaunchedEffect(lifecycle, areStepsOn) {
+    val stepsState by viewModel.steps.state.collectAsState()
+    val areStepsOn = stepsState?.status == StepsStatus.ON
+    LaunchedEffect(lifecycle, areStepsOn, stepsState?.isLiveMissing) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 if (areStepsOn) viewModel.steps.watchToday()
@@ -99,7 +100,6 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
         }
     }
 
-    val stepsState by viewModel.steps.state.collectAsState()
     val plan = state?.plan
     val choices = state?.choices
     Box(modifier.fillMaxSize()) {

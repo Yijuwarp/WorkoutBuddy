@@ -218,7 +218,7 @@ cd WorkoutBuddy
 | **Kotlin Coroutines** | Async operations & timers |
 | **Navigation3** | Compose navigation |
 | **KSP** | Kotlin Symbol Processing for Room code-gen |
-| **Version** | v3.0 (versionCode 13, DB schema v25) |
+| **Version** | v3.1 (versionCode 14, DB schema v25) |
 
 ---
 

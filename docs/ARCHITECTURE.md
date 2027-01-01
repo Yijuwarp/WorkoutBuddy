@@ -223,8 +223,8 @@ Calories are estimated at workout completion using simplified metabolic equivale
 | `minSdk` | 24 (Android 7.0) |
 | `targetSdk` | 36 |
 | `jvmToolchain` | 17 |
-| `versionCode` | 13 |
-| `versionName` | 3.0 |
+| `versionCode` | 14 |
+| `versionName` | 3.1 |
 
 Key Gradle plugins:
 - `kotlin.serialization` – for navigation type-safe routes
