@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -247,6 +249,7 @@ private fun NicknameStep(
         value = nickname,
         onValueChange = onNicknameChange,
         placeholder = { Text("Enter your nickname...") },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
         colors = warmTextFieldColors(),
