@@ -104,7 +104,7 @@ app/src/main/java/com/example/workoutbuddy/
 
 ### Assets (`app/src/main/res/`)
 - `drawable/ic_ex_*.jpg` – 63 exercise photos, one per seeded exercise
-- `drawable/ic_launcher_foreground.xml`, `ic_launcher_background.xml` – adaptive icon layers
+- `drawable/ic_launcher_foreground.xml`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml` – adaptive icon layers
 - `mipmap-*dpi/ic_launcher*.png` – legacy launcher icons (incl. round variants)
 - `raw/chime.ogg` – sound played when a timer expires
 - `xml/backup_rules.xml`, `xml/data_extraction_rules.xml` – Android backup/data-extraction policy

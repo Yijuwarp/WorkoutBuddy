@@ -8,12 +8,15 @@ import android.os.Build
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.workoutbuddy.R
 import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.audio.Haptics
 import com.example.workoutbuddy.audio.SoundPlayer
+import com.example.workoutbuddy.WorkoutApplication
+import com.example.workoutbuddy.data.AppSettings
 import com.example.workoutbuddy.data.MAX_REST_SECONDS
 import com.example.workoutbuddy.data.MIN_REST_SECONDS
+import com.example.workoutbuddy.data.SetField
+import com.example.workoutbuddy.data.SetValues
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.*
 import com.example.workoutbuddy.data.defaultRestSeconds
@@ -23,6 +26,11 @@ import com.example.workoutbuddy.plan.PlanSetup
 import com.example.workoutbuddy.plan.PlanExercises
 import com.example.workoutbuddy.plan.Recovery
 import com.example.workoutbuddy.plan.planKind
+import com.example.workoutbuddy.data.describeSet
+import com.example.workoutbuddy.data.formatNumber
+import com.example.workoutbuddy.data.formatTime
+import com.example.workoutbuddy.data.setFields
+import com.example.workoutbuddy.data.valuesFor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -72,6 +80,7 @@ class WorkoutViewModel(
 
     /** The user's workout plan. Without one, workouts simply take turns. */
     val plans = PlanManager(repository)
+    val settings = (application as? WorkoutApplication)?.settings ?: AppSettings(application)
 
     val isExerciseScreenOpen = MutableStateFlow(false)
 
@@ -203,10 +212,10 @@ class WorkoutViewModel(
                     "LIFT" -> {
                         val w = bestOverall?.weight ?: 0.0
                         val r = bestOverall?.reps ?: 0
-                        if (w == 0.0 || !exercise.usesWeight) "$r reps" else "${formatDecimal(w)} kg x $r"
+                        if (w == 0.0 || !exercise.usesWeight) "$r reps" else "${formatNumber(w)} kg × $r"
                     }
                     "CARDIO" -> {
-                        if ((bestOverall?.distance ?: 0.0) > 0.0) "${formatDecimal(bestOverall?.distance ?: 0.0)} km"
+                        if ((bestOverall?.distance ?: 0.0) > 0.0) "${formatNumber(bestOverall?.distance ?: 0.0)} km"
                         else formatTime(bestOverall?.time ?: 0)
                     }
                     else -> formatTime(bestOverall?.time ?: 0)
@@ -236,7 +245,7 @@ class WorkoutViewModel(
         else compareBy { it.reps ?: 0 }
 
     private fun liftLabel(exercise: ExerciseEntity, set: WorkoutSetEntity): String =
-        if (exercise.usesWeight) "${formatDecimal(set.weight ?: 0.0)} kg x ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
+        if (exercise.usesWeight) "${formatNumber(set.weight ?: 0.0)} kg × ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
 
     private fun refreshExerciseUsageStats() {
         viewModelScope.launch {
@@ -460,49 +469,18 @@ class WorkoutViewModel(
             val exercise = repository.getExerciseById(exerciseId) ?: continue
             val exerciseSets = sets.filter { it.exerciseId == exerciseId }
             
-            // Best lift representation
+            // Best set from earlier workouts
             val bestSet = repository.getBestLiftSet(exercise)
             val bestDistanceSet = repository.getBestDistanceSetForExercise(exerciseId)
             val bestTimeSet = repository.getBestTimeSetForExercise(exerciseId)
             
-            val bestText = when (exercise.type) {
-                "LIFT" -> {
-                    if (bestSet != null) {
-                        val reps = bestSet.reps ?: 0
-                        val weight = bestSet.weight ?: 0.0
-                        if (weight == 0.0 || !exercise.usesWeight) "BEST ${reps} reps" else "BEST ${reps}x${formatDecimal(weight)}kg"
-                    } else {
-                        "BEST None"
-                    }
-                }
-                "CARDIO" -> {
-                    if (isTimeOnlyCardio(exercise.name, exercise.category)) {
-                        if (bestTimeSet != null) {
-                            "BEST ${formatTime(bestTimeSet.time ?: 0)}"
-                        } else {
-                            "BEST None"
-                        }
-                    } else {
-                        if (bestDistanceSet != null) {
-                            val dist = bestDistanceSet.distance ?: 0.0
-                            val incl = (bestDistanceSet.inclinePct ?: 0.0).toInt()
-                            "BEST ${formatDecimal(dist)}km at $incl%"
-                        } else {
-                            "BEST None"
-                        }
-                    }
-                }
-                "HOLD" -> {
-                    if (bestTimeSet != null) {
-                        "BEST ${formatTime(bestTimeSet.time ?: 0)}"
-                    } else {
-                        "BEST None"
-                    }
-                }
-                else -> ""
+            val best = when {
+                exercise.type == "LIFT" -> bestSet
+                SetField.DISTANCE in exercise.setFields -> bestDistanceSet
+                else -> bestTimeSet
             }
 
-            // Previous lift representation
+            // Best set of the latest workout
             val prevSets = repository.getPreviousWorkoutSetsForExercise(exerciseId)
             val lastCompletedSet = prevSets.filter { it.isCompleted }.maxByOrNull { 
                 if (exercise.isBodyweightLift) (it.reps ?: 0).toDouble()
@@ -511,39 +489,12 @@ class WorkoutViewModel(
                 else (it.time ?: 0).toDouble()
             } ?: prevSets.firstOrNull()
 
-            val prevText = if (lastCompletedSet != null) {
-                when (exercise.type) {
-                    "LIFT" -> {
-                        val reps = lastCompletedSet.reps ?: lastCompletedSet.recommendedReps ?: 0
-                        val weight = lastCompletedSet.weight ?: lastCompletedSet.recommendedWeight ?: 0.0
-                        if (weight == 0.0 || !exercise.usesWeight) "LAST ${reps} reps" else "LAST ${reps}x${formatDecimal(weight)}kg"
-                    }
-                    "CARDIO" -> {
-                        val time = lastCompletedSet.time ?: lastCompletedSet.recommendedTime ?: 0
-                        val dist = lastCompletedSet.distance ?: lastCompletedSet.recommendedDistance ?: 0.0
-                        val incl = (lastCompletedSet.inclinePct ?: 0.0).toInt()
-                        if (isTimeOnlyCardio(exercise.name, exercise.category)) {
-                            "LAST ${formatTime(time)}"
-                        } else {
-                            "LAST ${formatDecimal(dist)}km at $incl%"
-                        }
-                    }
-                    "HOLD" -> {
-                        val time = lastCompletedSet.time ?: lastCompletedSet.recommendedTime ?: 0
-                        "LAST ${formatTime(time)}"
-                    }
-                    else -> ""
-                }
-            } else {
-                "LAST None"
-            }
-
             states.add(
                 ActiveExerciseState(
                     exercise = exercise,
                     sets = exerciseSets,
-                    bestLiftText = bestText,
-                    prevLiftText = prevText
+                    best = best?.valuesFor(exercise),
+                    last = lastCompletedSet?.valuesFor(exercise)
                 )
             )
         }
@@ -1159,7 +1110,7 @@ class WorkoutViewModel(
             // Calculations
             var totalCalories = 0.0
             var totalSteps = 0
-            var prCount = 0
+            val records = mutableListOf<Pair<String, String>>()
             var totalVolumeKg = 0.0
 
             for (state in states) {
@@ -1167,7 +1118,7 @@ class WorkoutViewModel(
                 val exerciseSets = state.sets.filter { it.isCompleted }
                 
                 for (set in exerciseSets) {
-                    if (set.isPR) prCount++
+                    if (set.isPR) records += exercise.name to describeSet(exercise, set.valuesFor(exercise))
 
                     // Calorie calculations
                     when (exercise.type) {
@@ -1256,7 +1207,7 @@ class WorkoutViewModel(
                 isCompleted = true,
                 totalCalories = totalCalories,
                 totalSteps = totalSteps,
-                prCount = prCount,
+                prCount = records.size,
                 durationInSeconds = workoutDuration.value,
                 totalVolumeKg = totalVolumeKg,
                 date = System.currentTimeMillis(), // save completion date
@@ -1273,7 +1224,7 @@ class WorkoutViewModel(
                 category = finalWorkout.category,
                 totalCalories = totalCalories,
                 totalSteps = totalSteps,
-                prCount = prCount,
+                records = records,
                 durationInSeconds = workoutDuration.value,
                 totalVolumeKg = totalVolumeKg,
                 strengthScoreDelta = strengthDelta,
@@ -1701,10 +1652,10 @@ class WorkoutViewModel(
 
                     // No !isPR guard — see the LIFT branch note; the celebrate latch dedupes.
                     if (hasNewPR && currentBestSet != null && pastBestSet != null) {
-                        val oldIncl = if ((pastBestSet.inclinePct ?: 0.0) > 0.0) " at ${formatDecimal(pastBestSet.inclinePct ?: 0.0)}%" else ""
-                        val newIncl = if ((currentBestSet.inclinePct ?: 0.0) > 0.0) " at ${formatDecimal(currentBestSet.inclinePct ?: 0.0)}%" else ""
-                        val freshOldRec = "${formatDecimal(pastBestSet.distance ?: 0.0)} km$oldIncl"
-                        val newRec = "${formatDecimal(currentBestSet.distance ?: 0.0)} km$newIncl"
+                        val oldIncl = if ((pastBestSet.inclinePct ?: 0.0) > 0.0) " at ${formatNumber(pastBestSet.inclinePct ?: 0.0)}%" else ""
+                        val newIncl = if ((currentBestSet.inclinePct ?: 0.0) > 0.0) " at ${formatNumber(currentBestSet.inclinePct ?: 0.0)}%" else ""
+                        val freshOldRec = "${formatNumber(pastBestSet.distance ?: 0.0)} km$oldIncl"
+                        val newRec = "${formatNumber(currentBestSet.distance ?: 0.0)} km$newIncl"
                         celebrateRecordBroken(workoutId, exerciseId, exercise.name, freshOldRec, newRec)
                     }
 
@@ -1742,27 +1693,6 @@ class WorkoutViewModel(
         }
     }
 
-    // --- Helpers ---
-
-    private fun formatDecimal(value: Double): String {
-        return if (value % 1.0 == 0.0) {
-            value.toInt().toString()
-        } else {
-            String.format("%.1f", value)
-        }
-    }
-
-    private fun formatTime(seconds: Int): String {
-        val h = seconds / 3600
-        val m = (seconds % 3600) / 60
-        val s = seconds % 60
-        return if (h > 0) {
-            String.format("%d:%02d:%02d", h, m, s)
-        } else {
-            String.format("%d:%02d", m, s)
-        }
-    }
-
     // --- User Profile & Strength Logic ---
 
     companion object {
@@ -1771,9 +1701,6 @@ class WorkoutViewModel(
 
         fun deriveRankTier(strengthScore: Double, staminaScore: Double): String =
             WorkoutProgressionHelper.deriveRankTier(strengthScore, staminaScore)
-
-        fun rankBadgeRes(tier: String): Int =
-            WorkoutProgressionHelper.rankBadgeRes(tier)
 
         fun calculateInitialStrengthScore(age: Int, height: Double, weight: Double, gender: String, gymExperience: String): Double =
             WorkoutProgressionHelper.calculateInitialStrengthScore(age, height, weight, gender, gymExperience)
@@ -2288,8 +2215,9 @@ data class ExerciseResultSummary(
 data class ActiveExerciseState(
     val exercise: ExerciseEntity,
     val sets: List<WorkoutSetEntity>,
-    val bestLiftText: String,
-    val prevLiftText: String
+    /** Best set and latest set from earlier workouts, or null when it hasn't been done before. */
+    val best: SetValues? = null,
+    val last: SetValues? = null
 )
 
 data class WorkoutSummaryState(
@@ -2297,7 +2225,8 @@ data class WorkoutSummaryState(
     val category: String,
     val totalCalories: Double,
     val totalSteps: Int,
-    val prCount: Int,
+    /** Exercise name and winning set of every record broken. */
+    val records: List<Pair<String, String>>,
     val durationInSeconds: Long,
     val totalVolumeKg: Double = 0.0,
     val strengthScoreDelta: Double = 0.0,

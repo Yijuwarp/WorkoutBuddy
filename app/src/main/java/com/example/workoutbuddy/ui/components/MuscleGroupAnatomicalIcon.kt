@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.workoutbuddy.theme.*
 
 /**
  * Renders an anatomical body silhouette icon for any muscle group,
@@ -31,22 +32,18 @@ fun MuscleGroupAnatomicalIcon(
     size: Dp = 44.dp
 ) {
     val shape = RoundedCornerShape(10.dp)
-    val containerBg = Color(0xFF1E222D)
-    val containerBorder = Color(0xFF2C3242)
+    val bodyColor = Warm.colors.outline.copy(alpha = 0.55f)
+    val highlightColor = Warm.colors.ink
 
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(containerBg)
-            .border(1.dp, containerBorder, shape),
+            .background(Warm.colors.tint),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(size * 0.75f)) {
             val h = this.size.height
-
-            val bodyColor = Color(0xFF4A5268) // Dark slate mannequin color
-            val highlightColor = Color.White    // Target muscle highlight color
 
             // Normalize muscle group string
             val normalized = muscleGroup.trim().lowercase()

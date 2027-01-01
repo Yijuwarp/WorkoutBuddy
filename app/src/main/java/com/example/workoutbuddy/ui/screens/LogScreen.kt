@@ -1,43 +1,37 @@
 package com.example.workoutbuddy.ui.screens
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.database.WorkoutEntity
+import com.example.workoutbuddy.data.database.WorkoutSetEntity
+import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.ui.components.CalendarWidget
-import com.example.workoutbuddy.ui.components.ExerciseThumbnail
+import com.example.workoutbuddy.ui.components.FullScreenDialog
+import com.example.workoutbuddy.ui.components.ScreenTitle
+import com.example.workoutbuddy.ui.components.SecondaryButton
+import com.example.workoutbuddy.ui.components.WarmCard
+import com.example.workoutbuddy.ui.components.WorkoutTypeTag
+import com.example.workoutbuddy.viewmodel.ExerciseDetailState
+import com.example.workoutbuddy.viewmodel.WorkoutDetailState
+import com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.roundToInt
 
 @Composable
 fun LogScreen(
@@ -52,168 +46,88 @@ fun LogScreen(
     // Determine what to show in the list
     val listToShow = if (selectedDate != null) workoutsForSelectedDate else completedWorkouts
 
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
-    Box(modifier = modifier.fillMaxSize()) {
-        if (isLandscape) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Left Column: Calendar Widget
-                Column(
-                    modifier = Modifier
-                        .weight(0.44f)
-                        .fillMaxHeight()
-                ) {
-                    CalendarWidget(
-                        completedWorkouts = completedWorkouts,
-                        selectedDate = selectedDate,
-                        onDateSelected = { timestamp ->
-                            if (selectedDate == timestamp) {
-                                viewModel.selectedDate.value = null
-                            } else {
-                                viewModel.selectedDate.value = timestamp
-                            }
-                        }
-                    )
-                }
-
-                // Right Column: Completed Workout History List
-                Column(
-                    modifier = Modifier
-                        .weight(0.56f)
-                        .fillMaxHeight()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
-                        )
-                        
-                        if (selectedDate != null) {
-                            TextButton(
-                                onClick = { viewModel.selectedDate.value = null },
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
-                            }
-                        }
-                    }
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        if (listToShow.isEmpty()) {
-                            item {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 40.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextMuted,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-                        } else {
-                            items(listToShow) { workout ->
-                                CompletedWorkoutItem(
-                                    workout = workout,
-                                    onClick = { viewModel.loadWorkoutDetail(workout.id) }
-                                )
-                            }
-                        }
-                    }
-                }
+    val calendar: @Composable () -> Unit = {
+        CalendarWidget(
+            completedWorkouts = completedWorkouts,
+            selectedDate = selectedDate,
+            onDateSelected = { timestamp ->
+                viewModel.selectedDate.value = if (selectedDate == timestamp) null else timestamp
             }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                // Calendar
-                item {
-                    CalendarWidget(
-                        completedWorkouts = completedWorkouts,
-                        selectedDate = selectedDate,
-                        onDateSelected = { timestamp ->
-                            if (selectedDate == timestamp) {
-                                viewModel.selectedDate.value = null
-                            } else {
-                                viewModel.selectedDate.value = timestamp
-                            }
-                        }
+        )
+    }
+    val history: LazyListScope.() -> Unit = {
+        if (selectedDate != null) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Workouts on this day",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Warm.colors.ink
                     )
-                }
-
-                item {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (selectedDate != null) "Filtered Workouts" else "All Workouts",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
-                        )
-                        
-                        if (selectedDate != null) {
-                            TextButton(
-                                onClick = { viewModel.selectedDate.value = null },
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                Text("Clear filter", color = BluePrimary, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-
-                if (listToShow.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (selectedDate != null) "No workouts completed on this date." else "No workouts logged yet. Start a workout!",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextMuted,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                } else {
-                    items(listToShow) { workout ->
-                        CompletedWorkoutItem(
-                            workout = workout,
-                            onClick = { viewModel.loadWorkoutDetail(workout.id) }
-                        )
+                    TextButton(onClick = { viewModel.selectedDate.value = null }) {
+                        Text("Clear filter", style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
                     }
                 }
             }
         }
+        if (listToShow.isEmpty()) {
+            item { EmptyMessage("No workouts on this day.") }
+        } else {
+            items(listToShow) { workout ->
+                CompletedWorkoutItem(
+                    workout = workout,
+                    onClick = { viewModel.loadWorkoutDetail(workout.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+    }
 
-        // Detailed Workout Dialog
+    Box(modifier = modifier.fillMaxSize().background(Warm.colors.page)) {
+        if (completedWorkouts.isEmpty()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ScreenTitle("Log")
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyMessage("No workouts yet. Finish one and it will show up here.")
+                }
+            }
+        } else if (isLandscape) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    calendar()
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(0.54f).fillMaxHeight(),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = history
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item { calendar() }
+                history()
+            }
+        }
+
         selectedWorkoutDetail?.let { detail ->
             WorkoutDetailDialog(
                 detail = detail,
@@ -225,431 +139,208 @@ fun LogScreen(
 }
 
 @Composable
-fun CompletedWorkoutItem(
+private fun EmptyMessage(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 40.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Warm.colors.muted,
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+private fun CompletedWorkoutItem(
     workout: WorkoutEntity,
-    onClick: () -> Unit
-) {
-    val dateText = remember(workout.date) {
-        SimpleDateFormat("EEE, MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(workout.date))
-    }
-
-    val categoryColor = when (workout.category) {
-        "PUSH" -> BluePrimary
-        "PULL" -> GreenSuccess
-        "LOWER_BODY" -> GoldPR
-        "CARDIO" -> PerformanceRed
-        "FULL_BODY" -> PurpleAccent
-        else -> BlueSecondary
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                 Text(
-                    text = workout.category.replace("_", " "),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                    color = categoryColor
-                )
-                Text(
-                    text = formatDuration(workout.durationInSeconds),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextMuted
-                )
-            }
-
-            Text(
-                text = dateText,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextBlue, // Blue subtext as requested!
-                modifier = Modifier.padding(top = 2.dp)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Quick statistics
-            WorkoutQuickStats(
-                calories = workout.totalCalories.toInt(),
-                steps = workout.totalSteps,
-                strengthGain = workout.strengthGain,
-                staminaGain = workout.staminaGain,
-                prCount = workout.prCount
-            )
-        }
-    }
-}
-
-@Composable
-fun QuickStatItem(
-    label: String,
-    subtext: String,
-    labelColor: Color = TextDark
-) {
-    Column {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = labelColor
-        )
-        Text(
-            text = subtext,
-            fontSize = 10.sp,
-            color = TextMuted
-        )
-    }
-}
-
-// All stats sit in a single wrapping row, spilling onto a second line only if they don't fit
-// on one — rather than calories/steps/records hard-pinned to row 1 and strength/stamina forced
-// onto a separate row regardless of available width.
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun WorkoutQuickStats(
-    calories: Int,
-    steps: Int,
-    strengthGain: Double,
-    staminaGain: Double,
-    prCount: Int,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        QuickStatItem(label = "$calories kcal", subtext = "Burned")
-        if (steps > 0) {
-            QuickStatItem(label = "$steps", subtext = "Steps")
+    val dateText = remember(workout.date) {
+        val thisYear = Calendar.getInstance().get(Calendar.YEAR)
+        val year = Calendar.getInstance().apply { timeInMillis = workout.date }.get(Calendar.YEAR)
+        SimpleDateFormat(if (year == thisYear) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault())
+            .format(Date(workout.date))
+    }
+    val type = WorkoutType.from(workout.category)
+    val duration = formatMinutes(workout.durationInSeconds)
+    val summary = if (workout.totalVolumeKg > 0) "${formatVolume(workout.totalVolumeKg)} · $duration" else duration
+
+    WarmCard(modifier = modifier, onClick = onClick) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (type != null) {
+                WorkoutTypeTag(type)
+            } else {
+                Text(workout.category.replace("_", " "), style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
+            }
+            Text(dateText, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
         }
-        if (prCount > 0) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = GoldPR,
-                        modifier = Modifier.size(14.dp).padding(end = 2.dp)
-                    )
-                    Text(
-                        text = "$prCount",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GoldPR
-                    )
-                }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(summary, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+            if (workout.prCount > 0) {
                 Text(
-                    text = "Records",
-                    fontSize = 10.sp,
-                    color = TextMuted
+                    if (workout.prCount == 1) "1 record" else "${workout.prCount} records",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Warm.colors.record
                 )
             }
-        }
-        if (strengthGain > 0.0) {
-            QuickStatItem(
-                label = "+${String.format("%.1f", strengthGain)}",
-                subtext = "Strength",
-                labelColor = StrengthRoseLight
-            )
-        }
-        if (staminaGain > 0.0) {
-            QuickStatItem(
-                label = "+${String.format("%.1f", staminaGain)}",
-                subtext = "Stamina",
-                labelColor = StaminaCyanLight
-            )
         }
     }
 }
 
 // --- Workout Detail Dialog ---
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WorkoutDetailDialog(
-    detail: com.example.workoutbuddy.viewmodel.WorkoutDetailState,
+private fun WorkoutDetailDialog(
+    detail: WorkoutDetailState,
     onDismiss: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val dateText = remember(detail.workout.date) {
-        SimpleDateFormat("MMMM dd, yyyy 'at' hh:mm a", Locale.getDefault()).format(Date(detail.workout.date))
+    val workout = detail.workout
+    val dateText = remember(workout.date) {
+        SimpleDateFormat("d MMMM yyyy, h:mm a", Locale.getDefault()).format(Date(workout.date))
     }
-    val entrance = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        entrance.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+    val stats = buildList {
+        add(formatMinutes(workout.durationInSeconds) to "duration")
+        if (workout.totalVolumeKg > 0) add(formatVolume(workout.totalVolumeKg) to "lifted")
+        add("${workout.totalCalories.toInt()} kcal" to "burned")
+        if (workout.totalSteps > 0) add(String.format("%,d", workout.totalSteps) to "steps")
+        if (workout.strengthGain > 0.0) add("+${String.format("%.1f", workout.strengthGain)}" to "strength")
+        if (workout.staminaGain > 0.0) add("+${String.format("%.1f", workout.staminaGain)}" to "stamina")
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.85f)
-                .scale(0.92f + 0.08f * entrance.value)
-                .alpha(entrance.value),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp)
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.safeDrawingPadding()) {
+            ScreenTitle(
+                text = WorkoutType.from(workout.category)?.label ?: workout.category.replace("_", " "),
+                onBack = onDismiss,
+                backDescription = "Close"
+            )
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${detail.workout.category.replace("_", " ")} Workout",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                            color = TextDark
-                        )
-                        Text(
-                            text = dateText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextBlue
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
-                    }
+                item {
+                    Text(dateText, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
                 }
 
-                Divider(modifier = Modifier.padding(vertical = 12.dp), color = BorderLight)
-
-                // Scrollable Content
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // Quick statistics at the very top
-                    item {
-                        WorkoutQuickStats(
-                            calories = detail.workout.totalCalories.toInt(),
-                            steps = detail.workout.totalSteps,
-                            strengthGain = detail.workout.strengthGain,
-                            staminaGain = detail.workout.staminaGain,
-                            prCount = detail.workout.prCount,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(LightBackground, MaterialTheme.shapes.medium)
-                                .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
-                                .padding(12.dp)
-                        )
-                    }
-
-                    // Muscle Impacts section
-                    if (detail.muscleImpacts.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "Estimated Muscle Group Impact",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextMuted
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(LightBackground, MaterialTheme.shapes.medium)
-                                    .border(1.dp, BorderLight, MaterialTheme.shapes.medium)
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                detail.muscleImpacts.forEach { (muscle, score) ->
-                                    val scoreLabel = when {
-                                        score >= 3.0 -> "Heavy Impact"
-                                        score >= 1.5 -> "Medium Impact"
-                                        else -> "Light Impact"
-                                    }
-                                    val progressVal = (score / 4.0).toFloat().coerceAtMost(1f)
-                                    
-                                    Column {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = muscle,
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = TextDark
-                                            )
-                                            Text(
-                                                text = scoreLabel,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextBlue
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        LinearProgressIndicator(
-                                            progress = progressVal,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(CircleShape),
-                                            color = BluePrimary,
-                                            trackColor = BorderLight
-                                        )
-                                    }
-                                }
+                items(stats.chunked(2)) { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { (value, label) ->
+                            WarmCard(modifier = Modifier.weight(1f)) {
+                                Text(value, style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
                             }
                         }
                     }
+                }
 
-                    // Exercises completed
+                if (detail.muscleImpacts.isNotEmpty()) {
                     item {
                         Text(
-                            text = "Exercises Logged",
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextMuted,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            "Muscles worked",
+                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Warm.colors.ink
                         )
-                    }
-
-                    items(detail.exerciseDetails) { exerciseDetail ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = LightBackground),
-                            border = BorderStroke(0.5.dp, BorderLight)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                ExerciseThumbnail(
-                                    exerciseName = exerciseDetail.exercise.name,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                            detail.muscleImpacts.forEach { (muscle, score) ->
+                                val impact = when {
+                                    score >= 3.0 -> "heavy"
+                                    score >= 1.5 -> "medium"
+                                    else -> "light"
+                                }
+                                Surface(
+                                    shape = PillShape,
+                                    color = Warm.colors.page,
+                                    contentColor = Warm.colors.ink,
+                                    border = BorderStroke(1.5.dp, Warm.colors.outline)
+                                ) {
                                     Text(
-                                        text = exerciseDetail.exercise.name,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextDark
+                                        "$muscle: $impact",
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        style = MaterialTheme.typography.labelMedium
                                     )
-                                    Text(
-                                        text = "${exerciseDetail.exercise.bodyPart} • ${exerciseDetail.exercise.type}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextMuted,
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    )
-                                    
-                                    // Completed Sets
-                                    exerciseDetail.sets.forEach { set ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 2.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Set ${set.setNumber}",
-                                                fontSize = 12.sp,
-                                                color = TextMuted
-                                            )
-                                            
-                                            val statsText = when (exerciseDetail.exercise.type) {
-                                                "LIFT" -> if ((set.weight ?: 0.0) > 0.0) "${formatDecimal(set.weight ?: 0.0)}kg x ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
-                                                "CARDIO" -> {
-                                                    val isTimeOnly = com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator.isTimeOnlyCardio(exerciseDetail.exercise.name, exerciseDetail.exercise.category)
-                                                    if (isTimeOnly || (set.distance ?: 0.0) <= 0.0) {
-                                                        formatTime(set.time ?: 0)
-                                                    } else {
-                                                        "${formatTime(set.time ?: 0)} (${formatDecimal(set.distance ?: 0.0)}km)"
-                                                    }
-                                                }
-                                                "HOLD" -> formatTime(set.time ?: 0)
-                                                else -> ""
-                                            }
-
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                if (set.isPR) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Star,
-                                                        contentDescription = "PR",
-                                                        tint = GoldPR,
-                                                        modifier = Modifier.size(14.dp).padding(end = 2.dp)
-                                                    )
-                                                    Text(
-                                                        text = "PR! ",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = GoldPR
-                                                    )
-                                                }
-                                                Text(
-                                                    text = statsText,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = TextDark
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Delete Workout Button
-                Button(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Delete Workout", color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold)
+                items(detail.exerciseDetails) { exerciseDetail ->
+                    ExerciseSetsCard(exerciseDetail)
                 }
+            }
+
+            SecondaryButton(
+                text = "Delete workout",
+                onClick = onDelete,
+                color = Warm.colors.bad,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExerciseSetsCard(detail: ExerciseDetailState) {
+    WarmCard {
+        Text(detail.exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+        detail.sets.forEach { set ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "Set ${set.setNumber}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Warm.colors.muted
+                )
+                if (set.isPR) {
+                    Text("Record", style = MaterialTheme.typography.labelMedium, color = Warm.colors.record)
+                }
+                Text(setText(detail, set), style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
             }
         }
     }
 }
 
-private fun formatDecimal(value: Double): String {
-    return if (value % 1.0 == 0.0) {
-        value.toInt().toString()
-    } else {
-        String.format("%.1f", value)
+private fun setText(detail: ExerciseDetailState, set: WorkoutSetEntity): String = when (detail.exercise.type) {
+    "LIFT" -> {
+        val weight = set.weight ?: 0.0
+        if (weight > 0.0) "${formatNumber(weight)} kg × ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
     }
+    "CARDIO" -> {
+        val isTimeOnly = WorkoutPerformanceCalculator.isTimeOnlyCardio(detail.exercise.name, detail.exercise.category)
+        val distance = set.distance ?: 0.0
+        if (isTimeOnly || distance <= 0.0) {
+            formatTime(set.time ?: 0)
+        } else {
+            "${formatTime(set.time ?: 0)} (${formatNumber(distance)} km)"
+        }
+    }
+    "HOLD" -> formatTime(set.time ?: 0)
+    else -> ""
 }
 
-private fun formatDuration(seconds: Long): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m, s)
-    } else {
-        String.format("%d:%02d", m, s)
-    }
-}
+private fun formatVolume(kg: Double): String = String.format("%,d kg", kg.roundToInt())
+
+private fun formatMinutes(seconds: Long): String =
+    if (seconds < 60) "<1 min" else "${(seconds + 30) / 60} min"
 
 private fun formatTime(seconds: Int): String {
     val h = seconds / 3600

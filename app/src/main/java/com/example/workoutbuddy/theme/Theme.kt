@@ -1,33 +1,64 @@
 package com.example.workoutbuddy.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-
-private val DarkColorScheme = darkColorScheme(
-    primary = BluePrimary,
-    secondary = BlueSecondary,
-    tertiary = BlueAccent,
-    background = LightBackground,
-    surface = LightSurface,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onBackground = TextDark,
-    onSurface = TextDark,
-    secondaryContainer = LightBlueContainer,
-    onSecondaryContainer = BlueAccent,
-    outline = BorderLight
-)
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import com.example.workoutbuddy.data.Appearance
 
 @Composable
+fun Appearance.isDark(): Boolean = when (this) {
+    Appearance.SYSTEM -> isSystemInDarkTheme()
+    Appearance.LIGHT -> false
+    Appearance.DARK -> true
+}
+
+/**
+ * The app's theme. Pass the current workout's [type] on workout screens to use its colours, and
+ * leave it out elsewhere.
+ */
+@Composable
 fun WorkoutBuddyTheme(
+    isDark: Boolean = isSystemInDarkTheme(),
+    type: WorkoutType? = null,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = DarkColorScheme,
-        typography = Typography,
-        shapes = Shapes,
-        content = content
-    )
+    val colors = remember(isDark, type) { warmColors(isDark, type) }
+    val scheme = remember(colors) {
+        with(colors) {
+            (if (isDark) darkColorScheme() else lightColorScheme()).copy(
+                primary = ink,
+                onPrimary = onInk,
+                primaryContainer = tint,
+                onPrimaryContainer = ink,
+                secondary = ink,
+                onSecondary = onInk,
+                secondaryContainer = tint,
+                onSecondaryContainer = ink,
+                tertiary = mark,
+                background = page,
+                onBackground = ink,
+                surface = surface,
+                onSurface = ink,
+                surfaceVariant = tint,
+                onSurfaceVariant = muted,
+                surfaceTint = surface,
+                surfaceContainerLowest = surface,
+                surfaceContainerLow = surface,
+                surfaceContainer = surface,
+                surfaceContainerHigh = surface,
+                surfaceContainerHighest = surface,
+                outline = outline,
+                outlineVariant = line,
+                error = bad,
+                onError = onInk
+            )
+        }
+    }
+    CompositionLocalProvider(LocalWarmColors provides colors) {
+        MaterialTheme(colorScheme = scheme, typography = Typography, shapes = Shapes, content = content)
+    }
 }

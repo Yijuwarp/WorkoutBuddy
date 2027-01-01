@@ -1,36 +1,34 @@
 package com.example.workoutbuddy.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingFlat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import com.example.workoutbuddy.theme.*
+import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.ui.components.MuscleGroupAnatomicalIcon
+import com.example.workoutbuddy.ui.components.ScreenTitle
+import com.example.workoutbuddy.ui.components.SegmentedPills
+import com.example.workoutbuddy.ui.components.WarmCard
+import com.example.workoutbuddy.ui.components.WarmProgressBar
+import com.example.workoutbuddy.viewmodel.ExerciseResultSummary
 import com.example.workoutbuddy.viewmodel.ExerciseTrend
+import com.example.workoutbuddy.viewmodel.RECOVERY_MUSCLE_GROUPS
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
-private enum class BodyTab { RESULTS, RECOVERY }
+private enum class BodyTab(val label: String) { RESULTS("Results"), RECOVERY("Recovery") }
+
+private val ListPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 @Composable
 fun BodyScreen(
@@ -46,42 +44,15 @@ fun BodyScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(LightBackground)
+            .background(Warm.colors.page)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(12.dp))
-        ) {
-            listOf(BodyTab.RESULTS to "Results", BodyTab.RECOVERY to "Recovery").forEach { (t, label) ->
-                val selected = tab == t
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) BluePrimary else Color.Transparent)
-                        .clickable(onClickLabel = "Select " + label + " tab") { tab = t }
-                .semantics {
-                    role = Role.Tab
-                    this.selected = selected
-                    contentDescription = label + " tab"
-                }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) Color.White else TextMuted,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
+        ScreenTitle("Body")
+        SegmentedPills(
+            options = BodyTab.entries.map { it.label },
+            selectedIndex = tab.ordinal,
+            onSelect = { tab = BodyTab.entries[it] },
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
 
         when (tab) {
             BodyTab.RESULTS -> ResultsTab(viewModel)
@@ -97,99 +68,58 @@ private fun ResultsTab(viewModel: WorkoutViewModel) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = ListPadding,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            profile?.let { p ->
+        profile?.let { p ->
+            item {
                 ProfileScoresCard(
                     nickname = p.nickname,
                     strengthScore = p.strengthScore,
-                    staminaScore = p.staminaScore,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    staminaScore = p.staminaScore
                 )
             }
         }
 
         if (summaries.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Log a few exercises and your PRs will show up here.",
-                        color = TextMuted,
-                        fontSize = 13.sp
-                    )
-                }
+                Text(
+                    "Log a few exercises and your records will show up here.",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Warm.colors.muted,
+                    textAlign = TextAlign.Center
+                )
             }
         } else {
             items(summaries) { summary ->
-                ExerciseResultCard(summary = summary)
+                ExerciseResultCard(summary)
             }
         }
     }
 }
+
 @Composable
-private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.ExerciseResultSummary) {
-    val (trendIcon, trendText, trendColor, trendBg) = when (summary.trend) {
-        ExerciseTrend.UP -> Triple4(
-            Icons.AutoMirrored.Filled.TrendingUp,
-            "Improving",
-            GreenSuccess,
-            GreenSuccess.copy(alpha = 0.15f)
-        )
-        ExerciseTrend.DOWN -> Triple4(
-            Icons.AutoMirrored.Filled.TrendingDown,
-            "Declining",
-            RedDanger,
-            RedDanger.copy(alpha = 0.15f)
-        )
-        ExerciseTrend.FLAT -> Triple4(
-            Icons.AutoMirrored.Filled.TrendingFlat,
-            "Steady",
-            TextMuted,
-            TextMuted.copy(alpha = 0.12f)
-        )
+private fun ExerciseResultCard(summary: ExerciseResultSummary) {
+    val colors = Warm.colors
+    val (trendIcon, trendText, trendColor) = when (summary.trend) {
+        ExerciseTrend.UP -> Triple(Icons.AutoMirrored.Filled.TrendingUp, "Improving", colors.good)
+        ExerciseTrend.DOWN -> Triple(Icons.AutoMirrored.Filled.TrendingDown, "Declining", colors.bad)
+        ExerciseTrend.FLAT -> Triple(Icons.AutoMirrored.Filled.TrendingFlat, "Steady", colors.muted)
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    WarmCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header Row: Exercise Name & Trend Pill Badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = summary.name,
-                    fontWeight = FontWeight.Bold,
-                    color = TextDark,
-                    fontSize = 15.sp,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                // Clear Trend Badge (Icon + Text)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(summary.name, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                Text("Personal record", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(trendBg)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -197,137 +127,52 @@ private fun ExerciseResultCard(summary: com.example.workoutbuddy.viewmodel.Exerc
                         imageVector = trendIcon,
                         contentDescription = "Trend " + summary.trend.name.lowercase(),
                         tint = trendColor,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Text(
-                        text = trendText,
-                        color = trendColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(trendText, style = MaterialTheme.typography.labelSmall, color = trendColor)
                 }
-            }
-
-            // Divider Line
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                thickness = 1.dp
-            )
-
-            // PR Row: Personal Record Header + Prominent Highlight Badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.EmojiEvents,
-                        contentDescription = "Personal Record",
-                        tint = GoldPR,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "PERSONAL RECORD",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
-                    )
-                }
-
-                // Highlighted PR Value Badge
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = BluePrimary.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.35f))
-                ) {
-                    Text(
-                        text = summary.prLabel,
-                        color = BluePrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Text(summary.prLabel, style = MaterialTheme.typography.titleMedium, color = colors.record)
             }
         }
     }
 }
 
-private data class Triple4<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
-
 @Composable
 private fun RecoveryTab(viewModel: WorkoutViewModel) {
     val recoveryByGroup by viewModel.muscleGroupRecovery.collectAsState()
-    val muscleGroups = com.example.workoutbuddy.viewmodel.RECOVERY_MUSCLE_GROUPS
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = ListPadding,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(muscleGroups) { group ->
+        items(RECOVERY_MUSCLE_GROUPS) { group ->
             val recoveryPct = WorkoutViewModel.currentRecoveryPct(recoveryByGroup[group])
             val barColor = when {
-                recoveryPct >= 80 -> GreenSuccess
-                recoveryPct >= 40 -> AmberWarning
-                else -> RedDanger
+                recoveryPct >= 80 -> Warm.colors.good
+                recoveryPct >= 40 -> Warm.colors.warning
+                else -> Warm.colors.bad
             }
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            com.example.workoutbuddy.ui.components.MuscleGroupAnatomicalIcon(
-                                muscleGroup = group,
-                                size = 40.dp
-                            )
-                            Text(
-                                group.replace("_", " "),
-                                fontWeight = FontWeight.Bold,
-                                color = TextDark,
-                                fontSize = 15.sp
-                            )
-                        }
-                        Text(
-                            "${recoveryPct.toInt()}%",
-                            fontWeight = FontWeight.Black,
-                            color = barColor,
-                            fontSize = 15.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction = (recoveryPct / 100.0).toFloat().coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(barColor)
-                        )
-                    }
+            WarmCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MuscleGroupAnatomicalIcon(muscleGroup = group, size = 40.dp)
+                    Text(
+                        group.replace("_", " "),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Warm.colors.ink
+                    )
+                    Text(
+                        "${recoveryPct.toInt()}%",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Warm.colors.ink
+                    )
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                WarmProgressBar(fraction = (recoveryPct / 100.0).toFloat(), color = barColor)
             }
         }
     }

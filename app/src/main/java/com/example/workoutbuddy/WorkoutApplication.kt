@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import com.example.workoutbuddy.data.AppSettings
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.WorkoutDatabase
 import com.example.workoutbuddy.notification.DailyReminderReceiver
@@ -15,6 +16,8 @@ const val TIMER_CHANNEL_ID = "timer_channel_v2"
 class WorkoutApplication : Application() {
     val database by lazy { WorkoutDatabase.getDatabase(this) }
     val repository by lazy { WorkoutRepository(database.workoutDao()) }
+
+    val settings by lazy { AppSettings(this) }
 
     override fun onCreate() {
         super.onCreate()
