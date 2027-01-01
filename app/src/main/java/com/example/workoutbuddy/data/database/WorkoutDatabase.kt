@@ -15,10 +15,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UserProfileEntity::class,
         ExercisePreferenceEntity::class,
         EquipmentPresetEntity::class,
-        MuscleGroupRecoveryEntity::class,
-        ExerciseRestTimeEntity::class
+        ExerciseRestTimeEntity::class,
+        PlanEntity::class,
+        PlanWorkoutEntity::class,
+        PlanMainLiftEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = true
 )
 abstract class WorkoutDatabase : RoomDatabase() {
@@ -145,6 +147,33 @@ abstract class WorkoutDatabase : RoomDatabase() {
             }
         }
 
+        // Adds workout plans. Existing workouts belong to no plan. Recovery is now worked out from
+        // the logged sets, so the table that kept a running total goes.
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `plans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `goal` TEXT NOT NULL, " +
+                        "`daysPerWeek` INTEGER NOT NULL, `split` TEXT NOT NULL, `totalWorkouts` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+                        "`startedAt` INTEGER NOT NULL, `finishedAt` INTEGER, `startStrengthScore` REAL NOT NULL, " +
+                        "`startStaminaScore` REAL NOT NULL, `endStrengthScore` REAL, `endStaminaScore` REAL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `plan_workouts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `planId` INTEGER NOT NULL, " +
+                        "`position` INTEGER NOT NULL, `kind` TEXT NOT NULL, `exerciseIds` TEXT, `completedWorkoutId` INTEGER, " +
+                        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_plan_workouts_planId` ON `plan_workouts` (`planId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `plan_main_lifts` (`planId` INTEGER NOT NULL, `lift` TEXT NOT NULL, " +
+                        "`exerciseId` INTEGER NOT NULL, `startWeight` REAL, `startReps` INTEGER, PRIMARY KEY(`planId`, `lift`), " +
+                        "FOREIGN KEY(`planId`) REFERENCES `plans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("ALTER TABLE workouts ADD COLUMN planId INTEGER")
+                db.execSQL("ALTER TABLE workouts ADD COLUMN planWorkoutId INTEGER")
+                db.execSQL("DROP TABLE IF EXISTS muscle_group_recovery")
+            }
+        }
+
         fun getDatabase(context: Context): WorkoutDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -152,7 +181,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
                     WorkoutDatabase::class.java,
                     "workout_database"
                 )
-                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23)
                 .build()
                 INSTANCE = instance
                 instance

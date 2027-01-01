@@ -17,6 +17,12 @@ import com.example.workoutbuddy.data.MIN_REST_SECONDS
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.*
 import com.example.workoutbuddy.data.defaultRestSeconds
+import com.example.workoutbuddy.plan.MuscleFatigue
+import com.example.workoutbuddy.plan.PlanManager
+import com.example.workoutbuddy.plan.PlanSetup
+import com.example.workoutbuddy.plan.PlanExercises
+import com.example.workoutbuddy.plan.Recovery
+import com.example.workoutbuddy.plan.planKind
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +55,7 @@ private const val HIGH_INTENSITY_RATIO_THRESHOLD = 0.65
 // of them may share the same bodyPart before the rest of the pool is preferred instead.
 private const val MAIN_EXERCISES_PER_WORKOUT = 4
 private const val MAX_EXERCISES_PER_BODY_PART = 2
+private const val CARDIO_FINISHER_SECONDS = 600
 
 // Workout length -> (main exercise count, cardio finisher count). 45 min is the default
 // and matches the original fixed behavior (4 + 1 cardio); short workouts drop the cardio
@@ -56,13 +63,15 @@ private const val MAX_EXERCISES_PER_BODY_PART = 2
 private fun workoutSizing(lengthMinutes: Int): Pair<Int, Int> = WorkoutProgressionHelper.workoutSizing(lengthMinutes)
 private fun cardioWorkoutSizing(lengthMinutes: Int): Pair<Int, Int> = WorkoutProgressionHelper.cardioWorkoutSizing(lengthMinutes)
 fun isTimeOnlyCardio(name: String, category: String? = null): Boolean = WorkoutPerformanceCalculator.isTimeOnlyCardio(name, category)
-private fun muscleGroupsForBodyPart(bodyPart: String): List<String> = WorkoutPerformanceCalculator.muscleGroupsForBodyPart(bodyPart)
 class WorkoutViewModel(
     application: Application,
     private val repository: WorkoutRepository
 ) : AndroidViewModel(application) {
 
     val soundPlayer = SoundPlayer(application)
+
+    /** The user's workout plan. Without one, workouts simply take turns. */
+    val plans = PlanManager(repository)
 
     val isExerciseScreenOpen = MutableStateFlow(false)
 
@@ -158,10 +167,10 @@ class WorkoutViewModel(
         .map { it.filterValues { freq -> freq != null }.mapValues { (_, freq) -> freq!! } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    // Raw per-muscle-group fatigue rows (muscleGroup -> entity); the Body tab's Recovery view
-    // computes the live, decayed percentage from these at render time.
-    val muscleGroupRecovery = repository.getAllRecoveryFlow()
-        .map { list -> list.associateBy { it.muscleGroup } }
+    // How tired each muscle was when last trained; the Body tab's Recovery view computes the live
+    // percentage from these at render time.
+    val muscleGroupRecovery = repository.getLoggedSetsSinceFlow(Recovery.historyStart(System.currentTimeMillis()))
+        .map { Recovery.fatigueByMuscle(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     // Body tab "Results" list: only exercises logged at least once, refreshed on demand
@@ -267,45 +276,81 @@ class WorkoutViewModel(
 
     // --- Active Workout Logic ---
 
-    fun loadOrGenerateActiveWorkout(forceCategory: String? = null) {
-        viewModelScope.launch {
-            var draft = repository.getActiveWorkoutDraft()
-            
-            // If user forces a category, delete current draft and start fresh
-            if (forceCategory != null && draft != null && draft.category != forceCategory) {
-                repository.deleteWorkout(draft.id)
-                draft = null
-            }
+    // Opening, replacing and planning a workout each look for the current draft first. They run one
+    // at a time so two quick taps can't leave two drafts behind.
+    private val draftChanges = Mutex()
 
-            if (draft != null) {
-                activeWorkout.value = draft
-                displayedIntensity.value = draft.intensityScore
-                displayedCalories.value = draft.totalCalories
-                workoutDuration.value = draft.durationInSeconds
-                isTimerPaused.value = false
-                isWorkoutStarted.value = draft.isStarted
-                if (draft.isStarted) {
-                    startWorkoutTimer()
-                }
-                loadExerciseStatesForWorkout(draft.id)
-            } else {
-                // Generate next workout
-                val nextCategory = forceCategory ?: determineNextCategory()
-                val profile = repository.getUserProfile()
-                val startingStrength = profile?.strengthScore ?: 100.0
-                val startingStamina = profile?.staminaScore ?: 100.0
-                val newDraft = repository.createActiveWorkoutDraft(nextCategory, startingStrength, startingStamina)
-                generateExercisesForWorkout(newDraft.id, nextCategory)
-                
-                activeWorkout.value = newDraft
-                displayedIntensity.value = newDraft.intensityScore
-                displayedCalories.value = newDraft.totalCalories
-                workoutDuration.value = 0L
-                isWorkoutStarted.value = false
-                isTimerPaused.value = false
-                loadExerciseStatesForWorkout(newDraft.id)
-            }
+    private fun launchDraftChange(block: suspend () -> Unit) {
+        viewModelScope.launch { draftChanges.withLock { block() } }
+    }
+
+    /**
+     * Shows the workout being planned or done. Without one it plans the next: from the user's plan
+     * if they have one, else the next type in turn. [forceCategory] plans that type instead, as a
+     * one-off that doesn't use up a planned workout.
+     */
+    fun loadOrGenerateActiveWorkout(forceCategory: String? = null) = launchDraftChange {
+        var draft = repository.getActiveWorkoutDraft()
+
+        // If user forces a category, delete current draft and start fresh
+        if (forceCategory != null && draft != null && (draft.category != forceCategory || draft.planWorkoutId != null)) {
+            setAside(draft)
+            draft = null
         }
+
+        if (draft != null) {
+            activeWorkout.value = draft
+            displayedIntensity.value = draft.intensityScore
+            displayedCalories.value = draft.totalCalories
+            workoutDuration.value = draft.durationInSeconds
+            isTimerPaused.value = false
+            isWorkoutStarted.value = draft.isStarted
+            if (draft.isStarted) {
+                startWorkoutTimer()
+            }
+            loadExerciseStatesForWorkout(draft.id)
+        } else {
+            val planned = if (forceCategory == null) plans.next() else null
+            createDraft(forceCategory ?: planned?.planKind?.category ?: determineNextCategory(), planned?.id)
+        }
+    }
+
+    /** Opens one of the plan's workouts. Does nothing while a workout is in progress. */
+    fun openPlannedWorkout(planWorkoutId: Long) = launchDraftChange {
+        val planned = plans.workout(planWorkoutId)?.takeIf { it.completedWorkoutId == null } ?: return@launchDraftChange
+        val draft = repository.getActiveWorkoutDraft()
+        if (draft?.isStarted == true || draft?.planWorkoutId == planWorkoutId) return@launchDraftChange
+        draft?.let { setAside(it) }
+        createDraft(planned.planKind.category, planned.id)
+    }
+
+    /** Starts a new plan in place of the current one. Does nothing while a workout is in progress. */
+    fun startPlan(setup: PlanSetup) {
+        viewModelScope.launch {
+            val started = draftChanges.withLock { plans.start(setup) }
+            if (started != null) loadOrGenerateActiveWorkout()
+        }
+    }
+
+    private suspend fun setAside(draft: WorkoutEntity) {
+        plans.rememberExercises(draft)
+        repository.deleteWorkout(draft.id)
+    }
+
+    private suspend fun createDraft(category: String, planWorkoutId: Long?) {
+        val profile = repository.getUserProfile()
+        val newDraft = repository.createActiveWorkoutDraft(
+            category, profile?.strengthScore ?: 100.0, profile?.staminaScore ?: 100.0, planWorkoutId
+        )
+        generateExercisesForWorkout(newDraft)
+
+        activeWorkout.value = newDraft
+        displayedIntensity.value = newDraft.intensityScore
+        displayedCalories.value = newDraft.totalCalories
+        workoutDuration.value = 0L
+        isWorkoutStarted.value = false
+        isTimerPaused.value = false
+        loadExerciseStatesForWorkout(newDraft.id)
     }
 
     // Applies any score decay due since it was last checked. An unstarted draft was planned around
@@ -336,17 +381,22 @@ class WorkoutViewModel(
     }
 
     private suspend fun recommendationFor(exercise: ExerciseEntity, profile: UserProfileEntity?): SetRecommendation {
-        val lastSets = repository.getPreviousWorkoutSetsForExercise(exercise.id).filter { it.isCompleted }
-        val lastWorkout = lastSets.firstOrNull()?.let { repository.getWorkoutById(it.workoutId) }
-        return WorkoutProgressionHelper.recommendSet(
+        val sessions = repository.getRecentSessions(exercise.id)
+        val lastWorkout = sessions.firstOrNull()?.let { repository.getWorkoutById(it.first().workoutId) }
+        val target = WorkoutProgressionHelper.recommendSet(
             exercise = exercise,
-            lastCompletedSets = lastSets,
+            recentSessions = sessions,
             lastStrengthScore = lastWorkout?.startingStrengthScore,
             lastStaminaScore = lastWorkout?.startingStaminaScore,
             strengthScore = profile?.strengthScore ?: 100.0,
             staminaScore = profile?.staminaScore ?: 100.0,
-            bodyWeight = profile?.weight ?: 75.0
+            bodyWeight = profile?.weight ?: 75.0,
+            isMainLift = plans.isMainLift(exercise.id)
         )
+        // In a planned lifting workout, cardio is a short finish rather than a session of its own.
+        val draft = repository.getActiveWorkoutDraft()
+        val isFinisher = exercise.type == "CARDIO" && draft?.planWorkoutId != null && draft.category != "CARDIO"
+        return if (isFinisher) WorkoutProgressionHelper.shortenCardio(target, CARDIO_FINISHER_SECONDS) else target
     }
 
     private fun WorkoutSetEntity.withRecommendation(rec: SetRecommendation) = copy(
@@ -368,68 +418,24 @@ class WorkoutViewModel(
         }
     }
 
-    // The exercises a day of this category can draw from: main pool to cardio pool.
-    private suspend fun exercisePoolsFor(category: String): Pair<List<ExerciseEntity>, List<ExerciseEntity>> {
-        val allExs = repository.getAllExercises().filter { it.isNotEmpty() }.first()
-        val isCardioDay = category == "CARDIO"
-        val categoryExercises = if (isCardioDay) {
-            // Cardio day: actual cardio exercises take the hero cardio slots; full-body moves
-            // (burpees, jumping jacks, mountain climbers, deadlifts, ...) fill the rest.
-            allExs.filter { it.category == "FULL_BODY" || it.bodyPart.contains("Full Body", ignoreCase = true) }
-        } else {
-            // Full Body exercises are valid on any day (they also serve as the filler pool
-            // that lets longer workouts reach their exercise count).
-            (repository.getExercisesByCategory(category) +
-                allExs.filter { it.category == "FULL_BODY" || it.bodyPart.contains("Full Body", ignoreCase = true) })
-                .distinctBy { it.id }
-                .filter { it.type != "CARDIO" || category == "FULL_BODY" }
-        }
-        val cardioExercises = if (isCardioDay) {
-            allExs.filter { it.category == "CARDIO" && it.type == "CARDIO" }
-        } else {
-            allExs.filter { it.category == "CARDIO" || (it.type == "CARDIO" && it.category != "FULL_BODY") }
-        }
-        return categoryExercises to cardioExercises
-    }
-
-    private suspend fun generateExercisesForWorkout(workoutId: Long, category: String) {
-        // Fetch user profile for adaptive weight recommendations, and to know what equipment
-        // is available so generation never picks an exercise the user has no way to do.
+    private suspend fun generateExercisesForWorkout(workout: WorkoutEntity) {
         val profile = repository.getUserProfile()
-        val ownedEquipment = com.example.workoutbuddy.data.Equipment.parseCsv(
-            profile?.equipmentOwned ?: com.example.workoutbuddy.data.Equipment.allIdsCsv
-        )
-        // Ceiling is set at profile creation (proxied from gym experience) or by migration, so
-        // this should always resolve - MEDIUM is just a defensive fallback if it's ever unset.
-        val difficultyCeiling = com.example.workoutbuddy.data.Difficulty.fromName(profile?.difficultyCeiling)
-            ?: com.example.workoutbuddy.data.Difficulty.MEDIUM
-        val preferences = repository.getAllPreferencesOnce()
-            .associate { it.exerciseId to com.example.workoutbuddy.data.Frequency.fromName(it.frequency) }
-            .filterValues { it != null }
-            .mapValues { it.value!! }
-
-        // Selection (gates + Always/Often/Less/Never weighting, applied identically to the
-        // main category pool and the cardio pool) lives in selectWorkoutExercises - kept as a
-        // pure function so it's unit-testable without Room/coroutines.
-        val isCardioDay = category == "CARDIO"
-        val lengthMinutes = profile?.workoutLengthMinutes ?: 45
-        val (mainCount, cardioCount) = if (isCardioDay) {
-            cardioWorkoutSizing(lengthMinutes)
-        } else {
-            workoutSizing(lengthMinutes)
+        val planned = workout.planWorkoutId?.let { plans.workout(it) }
+        val exerciseIdsToUse = if (planned != null) plans.exercisesFor(planned) else {
+            val isCardioDay = workout.category == "CARDIO"
+            val lengthMinutes = profile?.workoutLengthMinutes ?: 45
+            val (mainCount, cardioCount) =
+                if (isCardioDay) cardioWorkoutSizing(lengthMinutes) else workoutSizing(lengthMinutes)
+            val (mainPool, cardioPool) = exercisePools(workout.category, repository.getAllExercises().first { it.isNotEmpty() })
+            selectWorkoutExercises(
+                categoryPool = mainPool,
+                cardioPool = cardioPool,
+                rules = repository.getSelectionRules(),
+                count = mainCount,
+                maxPerBodyPart = if (isCardioDay) Int.MAX_VALUE else MAX_EXERCISES_PER_BODY_PART,
+                cardioCount = cardioCount
+            )
         }
-        val (categoryExercises, cardioExercises) = exercisePoolsFor(category)
-
-        val exerciseIdsToUse = selectWorkoutExercises(
-            categoryPool = categoryExercises,
-            cardioPool = cardioExercises,
-            ownedEquipment = ownedEquipment,
-            difficultyCeiling = difficultyCeiling,
-            preferences = preferences,
-            count = mainCount,
-            maxPerBodyPart = if (isCardioDay) Int.MAX_VALUE else MAX_EXERCISES_PER_BODY_PART,
-            cardioCount = cardioCount
-        ).toMutableList()
 
         val setsToInsert = mutableListOf<WorkoutSetEntity>()
         for (exerciseId in exerciseIdsToUse) {
@@ -438,7 +444,7 @@ class WorkoutViewModel(
             val targetSets = if (exercise.type == "CARDIO") 1 else 3
             for (setNum in 1..targetSets) {
                 setsToInsert.add(
-                    WorkoutSetEntity(workoutId = workoutId, exerciseId = exerciseId, setNumber = setNum).withRecommendation(rec)
+                    WorkoutSetEntity(workoutId = workout.id, exerciseId = exerciseId, setNumber = setNum).withRecommendation(rec)
                 )
             }
         }
@@ -569,7 +575,8 @@ class WorkoutViewModel(
         startWorkoutTimer()
         activeWorkout.value?.let {
             viewModelScope.launch {
-                val updated = it.copy(isStarted = true)
+                // Counts from now for recovery; the draft may have been planned days ago.
+                val updated = it.copy(isStarted = true, date = System.currentTimeMillis())
                 repository.updateWorkout(updated)
                 activeWorkout.value = updated
             }
@@ -765,9 +772,6 @@ class WorkoutViewModel(
                     } else null
 
                     reevaluatePRsForExercise(activeId, match.exerciseId)
-                    if (isCompleted) {
-                        applyFatigue(match, state.exercise)
-                    }
                     loadExerciseStatesForWorkout(activeId)
 
                     var exerciseCompletedNow = false
@@ -1257,9 +1261,11 @@ class WorkoutViewModel(
                 totalVolumeKg = totalVolumeKg,
                 date = System.currentTimeMillis(), // save completion date
                 strengthGain = strengthDelta,
-                staminaGain = staminaDelta
+                staminaGain = staminaDelta,
+                planId = plans.activePlan()?.id
             )
             repository.updateWorkout(finalWorkout)
+            plans.onWorkoutCompleted(finalWorkout)
 
             // Trigger summary overlay
             workoutSummary.value = WorkoutSummaryState(
@@ -1421,6 +1427,7 @@ class WorkoutViewModel(
                     )
                 }
             }
+            plans.onWorkoutDeleted(workoutId)
             repository.deleteWorkoutSetsForWorkout(workoutId)
             repository.deleteWorkout(workoutId)
             selectedWorkoutDetail.value = null
@@ -1610,48 +1617,6 @@ class WorkoutViewModel(
         }
     }
 
-    /**
-     * Bumps fatigue for every individual muscle a set's exercise.bodyPart maps to.
-     * Decays existing fatigue by elapsed time, then adds a dynamic bump scaled by how hard
-     * the set was relative to the user's strength (LIFT/HOLD) or stamina (CARDIO) score.
-     * A set performed exactly at the user's score level adds WorkoutProgressionHelper.BASE_FATIGUE_BUMP (25%).
-     * The intensity multiplier is clamped to [WorkoutProgressionHelper.FATIGUE_INTENSITY_MIN, WorkoutProgressionHelper.FATIGUE_INTENSITY_MAX].
-     */
-    private suspend fun applyFatigue(set: WorkoutSetEntity, exercise: ExerciseEntity) {
-        val now = System.currentTimeMillis()
-        val profile = repository.getUserProfile()
-        val relevantScore = if (exercise.type == "CARDIO") {
-            profile?.staminaScore ?: 100.0
-        } else {
-            profile?.strengthScore ?: 100.0
-        }
-        val perf = calculateSetPerformance(
-            exerciseName = exercise.name,
-            weight = set.weight,
-            reps = set.reps,
-            time = set.time,
-            distance = set.distance,
-            exerciseType = exercise.type,
-            userBodyWeight = profile?.weight ?: 70.0,
-            inclinePct = set.inclinePct
-        )
-        val intensityMultiplier = (perf / relevantScore)
-            .coerceIn(WorkoutProgressionHelper.FATIGUE_INTENSITY_MIN, WorkoutProgressionHelper.FATIGUE_INTENSITY_MAX)
-        val fatigueBump = WorkoutProgressionHelper.BASE_FATIGUE_BUMP * intensityMultiplier
-
-        for (muscle in muscleGroupsForBodyPart(exercise.bodyPart)) {
-            val existing = repository.getRecovery(muscle)
-            val decayed = if (existing == null) {
-                0.0
-            } else {
-                val elapsedDays = (now - existing.lastUpdatedAt) / WorkoutProgressionHelper.MS_PER_DAY
-                (existing.fatiguePct - WorkoutProgressionHelper.RECOVERY_PCT_PER_DAY * elapsedDays).coerceAtLeast(0.0)
-            }
-            val newFatigue = (decayed + fatigueBump).coerceAtMost(100.0)
-            repository.upsertRecovery(MuscleGroupRecoveryEntity(muscle, newFatigue, now))
-        }
-    }
-
     private suspend fun reevaluatePRsForExercise(workoutId: Long, exerciseId: Int) {
         val exercise = repository.getExerciseById(exerciseId) ?: return
         val sets = repository.getSetsForWorkout(workoutId).filter { it.exerciseId == exerciseId }
@@ -1801,8 +1766,8 @@ class WorkoutViewModel(
     // --- User Profile & Strength Logic ---
 
     companion object {
-        fun currentRecoveryPct(entity: MuscleGroupRecoveryEntity?, now: Long = System.currentTimeMillis()): Double =
-            WorkoutProgressionHelper.currentRecoveryPct(entity, now)
+        fun currentRecoveryPct(fatigue: MuscleFatigue?, now: Long = System.currentTimeMillis()): Double =
+            WorkoutProgressionHelper.currentRecoveryPct(fatigue, now)
 
         fun deriveRankTier(strengthScore: Double, staminaScore: Double): String =
             WorkoutProgressionHelper.deriveRankTier(strengthScore, staminaScore)
@@ -1865,7 +1830,8 @@ class WorkoutViewModel(
                 activeWorkout.value = updatedDraft
                 
                 repository.deleteWorkoutSetsForWorkout(draft.id)
-                generateExercisesForWorkout(draft.id, draft.category)
+                plans.forgetExercises()
+                generateExercisesForWorkout(updatedDraft)
                 loadExerciseStatesForWorkout(draft.id)
             }
         }
@@ -1880,6 +1846,7 @@ class WorkoutViewModel(
             } else {
                 repository.upsertPreference(ExercisePreferenceEntity(exerciseId, freq.name))
             }
+            plans.forgetExercises()
 
             if (freq == com.example.workoutbuddy.data.Frequency.NEVER) {
                 replaceIfInActiveWorkout(exerciseId)
@@ -1898,8 +1865,10 @@ class WorkoutViewModel(
         val owned = com.example.workoutbuddy.data.Equipment.parseCsv(
             repository.getUserProfile()?.equipmentOwned ?: com.example.workoutbuddy.data.Equipment.allIdsCsv
         )
-        val (mainPool, cardioPool) = exercisePoolsFor(draft.category)
-        if (isExerciseAvailable(exercise, owned) && (mainPool + cardioPool).any { it.id == exerciseId }) {
+        val planned = draft.planWorkoutId?.let { plans.workout(it) }
+        val suits = if (planned != null) PlanExercises.fits(planned.planKind, exercise)
+        else exercisePools(draft.category, listOf(exercise)).let { (main, cardio) -> exercise in main || exercise in cardio }
+        if (isExerciseAvailable(exercise, owned) && suits) {
             regenerateActiveDraftIfSafe()
         }
     }
@@ -1913,6 +1882,12 @@ class WorkoutViewModel(
         val activeId = activeWorkout.value?.id ?: return
         val existingSets = repository.getSetsForWorkout(activeId)
         if (existingSets.none { it.exerciseId == exerciseId }) return
+
+        // A plan's main lift has its own list of stand-ins.
+        plans.replacementForMainLift(exerciseId)?.takeIf { new -> existingSets.none { it.exerciseId == new.id } }?.let {
+            replaceExerciseInWorkout(exerciseId, it.id)
+            return
+        }
 
         val oldExercise = repository.getExerciseById(exerciseId) ?: return
         val profile = repository.getUserProfile()
@@ -1943,6 +1918,7 @@ class WorkoutViewModel(
             val profile = repository.getUserProfile() ?: return@launch
             repository.saveUserProfile(profile.copy(difficultyCeiling = difficulty.name))
             _userProfile.value = repository.getUserProfile()
+            plans.forgetExercises()
             regenerateActiveDraftIfSafe()
         }
     }
@@ -1954,6 +1930,7 @@ class WorkoutViewModel(
             val profile = repository.getUserProfile() ?: return@launch
             repository.saveUserProfile(profile.copy(workoutLengthMinutes = minutes))
             _userProfile.value = repository.getUserProfile()
+            plans.forgetExercises()
             regenerateActiveDraftIfSafe()
         }
     }
@@ -1962,11 +1939,11 @@ class WorkoutViewModel(
     // feeds into selection (equipment, difficulty) changes, and by the manual shuffle action.
     // Skipped if the draft is already started or completed, since wiping its sets at that point
     // would discard logged progress rather than just reshuffling an unstarted plan.
-    private suspend fun regenerateActiveDraftIfSafe() {
-        val draft = activeWorkout.value ?: return
-        if (draft.isCompleted || draft.isStarted) return
+    private suspend fun regenerateActiveDraftIfSafe() = draftChanges.withLock {
+        val draft = activeWorkout.value ?: return@withLock
+        if (draft.isCompleted || draft.isStarted) return@withLock
         repository.deleteWorkoutSetsForWorkout(draft.id)
-        generateExercisesForWorkout(draft.id, draft.category)
+        generateExercisesForWorkout(draft)
         loadExerciseStatesForWorkout(draft.id)
     }
 
@@ -2030,6 +2007,7 @@ class WorkoutViewModel(
             if (owned) current.add(equipment) else current.remove(equipment)
             val updatedProfile = currentProfile.copy(equipmentOwned = current.joinToString(",") { it.id })
             repository.saveUserProfile(updatedProfile)
+            plans.forgetExercises()
             regenerateActiveDraftIfSafe()
         }
     }
@@ -2038,6 +2016,7 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val currentProfile = repository.getUserProfile() ?: return@launch
             repository.saveUserProfile(currentProfile.copy(equipmentOwned = com.example.workoutbuddy.data.Equipment.allIdsCsv))
+            plans.forgetExercises()
         }
     }
 
@@ -2047,6 +2026,7 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val currentProfile = repository.getUserProfile() ?: return@launch
             repository.saveUserProfile(currentProfile.copy(equipmentOwned = equipment.joinToString(",") { it.id }))
+            plans.forgetExercises()
             regenerateActiveDraftIfSafe()
         }
     }

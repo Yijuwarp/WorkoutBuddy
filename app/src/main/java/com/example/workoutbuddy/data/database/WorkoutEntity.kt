@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 data class WorkoutEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: Long, // timestamp
-    val category: String, // "PUSH", "PULL", "LOWER_BODY"
+    val category: String, // "PUSH", "PULL", "LOWER_BODY", "UPPER_BODY", "FULL_BODY", "CARDIO"
     val isCompleted: Boolean,
     val totalCalories: Double = 0.0,
     val totalSteps: Int = 0,
@@ -19,5 +19,7 @@ data class WorkoutEntity(
     val intensityScore: Double = 0.0,
     val isStarted: Boolean = false,
     val strengthGain: Double = 0.0,
-    val staminaGain: Double = 0.0
+    val staminaGain: Double = 0.0,
+    val planId: Long? = null, // plan that was active when it was finished
+    val planWorkoutId: Long? = null // the planned workout it is for; null for a one-off extra
 )

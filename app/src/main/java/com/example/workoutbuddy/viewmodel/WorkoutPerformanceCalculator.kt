@@ -118,11 +118,8 @@ object WorkoutPerformanceCalculator {
         }
     }
 
-    fun scoreCompletedSetAgainstExpectation(
-        set: WorkoutSetEntity,
-        exercise: ExerciseEntity,
-        bodyWeight: Double
-    ): Double {
+    /** What was done in a set compared with what was suggested for it. 1 is exactly on target. */
+    fun ratioToTarget(set: WorkoutSetEntity, exercise: ExerciseEntity, bodyWeight: Double = 70.0): Double {
         val actual = calculateSetPerformance(
             exerciseName = exercise.name,
             weight = set.weight,
@@ -144,8 +141,15 @@ object WorkoutPerformanceCalculator {
             userBodyWeight = bodyWeight,
             inclinePct = set.inclinePct
         )
-        if (expected <= 0.0) return ON_PAR_SCORE
-        val ratio = actual / expected
+        return if (expected <= 0.0) 1.0 else actual / expected
+    }
+
+    fun scoreCompletedSetAgainstExpectation(
+        set: WorkoutSetEntity,
+        exercise: ExerciseEntity,
+        bodyWeight: Double
+    ): Double {
+        val ratio = ratioToTarget(set, exercise, bodyWeight)
         return when {
             ratio >= EXCEED_FULL_RATIO -> 100.0
             ratio <= ON_PAR_RATIO_LOW -> (ratio / ON_PAR_RATIO_LOW * ON_PAR_SCORE).coerceIn(0.0, ON_PAR_SCORE)

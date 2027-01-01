@@ -6,6 +6,7 @@ import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
 import com.example.workoutbuddy.viewmodel.SetRecommendation
+import com.example.workoutbuddy.viewmodel.TargetReason
 import com.example.workoutbuddy.viewmodel.WorkoutProgressionHelper as Helper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +24,7 @@ class RecommendationAndDecayTest {
         WorkoutSetEntity(workoutId = 1, exerciseId = 1, setNumber = 1, weight = weight, reps = reps, time = time, distance = distance, isCompleted = true)
 
     private fun recommend(name: String, last: List<WorkoutSetEntity>, lastScore: Double? = 100.0, score: Double = 100.0): SetRecommendation =
-        Helper.recommendSet(seed(name), last, lastScore, lastScore, score, score, bodyWeight = 75.0)
+        Helper.recommendSet(seed(name), listOf(last), lastScore, lastScore, score, score, bodyWeight = 75.0)
 
     // --- Exercise split ---
 
@@ -54,24 +55,19 @@ class RecommendationAndDecayTest {
     @Test
     fun bodyweightLiftNeverGetsWeight() {
         assertEquals(SetRecommendation(weight = 0.0, reps = 10), recommend("Step-ups", emptyList()))
-        // Past the 12-rep cap it keeps adding reps, and weight logged before the split is ignored.
-        assertEquals(SetRecommendation(weight = 0.0, reps = 16), recommend("Step-ups", listOf(set(7.5, 8), set(0.0, 15))))
-    }
-
-    @Test
-    fun weightedLiftStepsUpWhenScoreHeld() {
-        assertEquals(SetRecommendation(weight = 82.5, reps = 8), recommend("Barbell Row", listOf(set(80.0, 12))))
+        // It keeps adding reps without a cap, and weight logged before the split is ignored.
+        assertEquals(SetRecommendation(weight = 0.0, reps = 16, reason = TargetReason.REP_UP), recommend("Step-ups", listOf(set(7.5, 15), set(0.0, 15))))
     }
 
     @Test
     fun detrainedLiftsComeDown() {
-        assertEquals(SetRecommendation(weight = 65.0, reps = 9), recommend("Barbell Row", listOf(set(80.0, 10)), score = 80.0))
-        assertEquals(SetRecommendation(weight = 0.0, reps = 10), recommend("Push-ups", listOf(set(0.0, 12)), score = 80.0))
+        assertEquals(SetRecommendation(weight = 65.0, reps = 9, reason = TargetReason.TIME_OFF), recommend("Barbell Row", listOf(set(80.0, 10)), score = 80.0))
+        assertEquals(SetRecommendation(weight = 0.0, reps = 10, reason = TargetReason.TIME_OFF), recommend("Push-ups", listOf(set(0.0, 12)), score = 80.0))
     }
 
     @Test
     fun detrainedTargetsNeverExceedLastTime() {
-        assertEquals(SetRecommendation(weight = 1.0, reps = 3), recommend("Barbell Row", listOf(set(1.0, 3)), score = 97.0))
+        assertEquals(SetRecommendation(weight = 1.0, reps = 3, reason = TargetReason.TIME_OFF), recommend("Barbell Row", listOf(set(1.0, 3)), score = 97.0))
     }
 
     @Test

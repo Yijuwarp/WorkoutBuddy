@@ -1,6 +1,7 @@
 package com.example.workoutbuddy.data
 
 import com.example.workoutbuddy.data.database.*
+import com.example.workoutbuddy.viewmodel.SelectionRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -59,21 +60,18 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         workoutDao.getExerciseById(id)
     }
 
-    suspend fun getExercisesByCategory(category: String): List<ExerciseEntity> = withContext(Dispatchers.IO) {
-        workoutDao.getExercisesByCategory(category)
-    }
-
     suspend fun getActiveWorkoutDraft(): WorkoutEntity? = withContext(Dispatchers.IO) {
         workoutDao.getActiveWorkoutDraft()
     }
 
-    suspend fun createActiveWorkoutDraft(category: String, startingStrength: Double, startingStamina: Double): WorkoutEntity = withContext(Dispatchers.IO) {
+    suspend fun createActiveWorkoutDraft(category: String, startingStrength: Double, startingStamina: Double, planWorkoutId: Long? = null): WorkoutEntity = withContext(Dispatchers.IO) {
         val newWorkout = WorkoutEntity(
             date = System.currentTimeMillis(),
             category = category,
             isCompleted = false,
             startingStrengthScore = startingStrength,
-            startingStaminaScore = startingStamina
+            startingStaminaScore = startingStamina,
+            planWorkoutId = planWorkoutId
         )
         val id = workoutDao.insertWorkout(newWorkout)
         newWorkout.copy(id = id)
@@ -213,15 +211,61 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         workoutDao.deleteEquipmentPreset(id)
     }
 
-    fun getAllRecoveryFlow(): Flow<List<MuscleGroupRecoveryEntity>> = workoutDao.getAllRecoveryFlow()
+    fun getLoggedSetsSinceFlow(since: Long): Flow<List<LoggedSet>> = workoutDao.getLoggedSetsSinceFlow(since)
 
-    suspend fun getRecovery(muscleGroup: String): MuscleGroupRecoveryEntity? = withContext(Dispatchers.IO) {
-        workoutDao.getRecovery(muscleGroup)
+    suspend fun getLoggedSetsSince(since: Long): List<LoggedSet> = withContext(Dispatchers.IO) {
+        workoutDao.getLoggedSetsSince(since)
     }
 
-    suspend fun upsertRecovery(recovery: MuscleGroupRecoveryEntity) = withContext(Dispatchers.IO) {
-        workoutDao.upsertRecovery(recovery)
+    /** The last two workouts an exercise was done in, newest first, each with all its planned sets. */
+    suspend fun getRecentSessions(exerciseId: Int): List<List<WorkoutSetEntity>> = withContext(Dispatchers.IO) {
+        workoutDao.getRecentSessionSets(exerciseId).groupBy { it.workoutId }.values.toList()
     }
+
+    /** What may be picked for the user, from their profile and exercise preferences. */
+    suspend fun getSelectionRules(): SelectionRules = withContext(Dispatchers.IO) {
+        val profile = workoutDao.getUserProfile()
+        SelectionRules(
+            equipment = Equipment.parseCsv(profile?.equipmentOwned ?: Equipment.allIdsCsv),
+            // Set at profile creation or by migration, so MEDIUM is only a defensive fallback.
+            difficulty = Difficulty.fromName(profile?.difficultyCeiling) ?: Difficulty.MEDIUM,
+            preferences = workoutDao.getAllPreferencesOnce()
+                .mapNotNull { pref -> Frequency.fromName(pref.frequency)?.let { pref.exerciseId to it } }
+                .toMap()
+        )
+    }
+
+    // --- Plans ---
+
+    suspend fun startPlan(plan: PlanEntity, kinds: List<String>, mainLifts: List<PlanMainLiftEntity>): Long =
+        withContext(Dispatchers.IO) { workoutDao.startPlan(plan, kinds, mainLifts) }
+
+    suspend fun updatePlan(plan: PlanEntity) = withContext(Dispatchers.IO) { workoutDao.updatePlan(plan) }
+
+    suspend fun getPlan(id: Long): PlanEntity? = withContext(Dispatchers.IO) { workoutDao.getPlan(id) }
+
+    suspend fun getActivePlan(): PlanEntity? = withContext(Dispatchers.IO) { workoutDao.getActivePlan() }
+
+    suspend fun getLatestPlan(): PlanEntity? = withContext(Dispatchers.IO) { workoutDao.getLatestPlan() }
+
+    suspend fun updatePlanWorkout(workout: PlanWorkoutEntity) = withContext(Dispatchers.IO) { workoutDao.updatePlanWorkout(workout) }
+
+    suspend fun getPlanWorkouts(planId: Long): List<PlanWorkoutEntity> = withContext(Dispatchers.IO) { workoutDao.getPlanWorkouts(planId) }
+
+    suspend fun getPlanWorkout(id: Long): PlanWorkoutEntity? = withContext(Dispatchers.IO) { workoutDao.getPlanWorkout(id) }
+
+    suspend fun getPlanWorkoutCompletedBy(workoutId: Long): PlanWorkoutEntity? =
+        withContext(Dispatchers.IO) { workoutDao.getPlanWorkoutCompletedBy(workoutId) }
+
+    suspend fun clearPlannedExercises() = withContext(Dispatchers.IO) { workoutDao.clearPlannedExercises() }
+
+    suspend fun getLastPlannedWorkoutDate(): Long? = withContext(Dispatchers.IO) { workoutDao.getLastPlannedWorkoutDate() }
+
+    suspend fun getWorkoutsInPlan(planId: Long): List<WorkoutEntity> = withContext(Dispatchers.IO) { workoutDao.getWorkoutsInPlan(planId) }
+
+    suspend fun getPlanMainLifts(planId: Long): List<PlanMainLiftEntity> = withContext(Dispatchers.IO) { workoutDao.getPlanMainLifts(planId) }
+
+    suspend fun savePlanMainLift(lift: PlanMainLiftEntity) = withContext(Dispatchers.IO) { workoutDao.upsertPlanMainLifts(listOf(lift)) }
 
     suspend fun getLoggedExerciseIds(): List<Int> = withContext(Dispatchers.IO) {
         workoutDao.getLoggedExerciseIds()

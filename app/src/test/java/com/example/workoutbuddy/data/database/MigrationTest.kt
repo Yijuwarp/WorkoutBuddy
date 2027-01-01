@@ -194,4 +194,38 @@ class MigrationTest {
             assertEquals(0, it.getInt(0))
         }
     }
+
+    @Test
+    fun migrate22To23_addsPlansAndKeepsHistoryAndDrafts() {
+        helper.createDatabase(TEST_DB, 22).apply {
+            // Finished, in progress and not started yet.
+            for ((id, completed, started) in listOf(Triple(1, 1, 1), Triple(2, 0, 1), Triple(3, 0, 0))) {
+                execSQL(
+                    "INSERT INTO workouts (id, date, category, isCompleted, totalCalories, totalSteps, prCount, durationInSeconds, totalVolumeKg, startingStrengthScore, startingStaminaScore, intensityScore, isStarted, strengthGain, staminaGain) " +
+                        "VALUES ($id, ${id * 1000}, 'PULL', $completed, 10, 0, 1, 600, 225, 100, 100, 5, $started, 1, 2)"
+                )
+                execSQL("INSERT INTO workout_sets (workoutId, exerciseId, setNumber, weight, reps, isCompleted, isPR) VALUES ($id, 1, 1, 22.5, 10, $completed, 0)")
+            }
+            execSQL("INSERT INTO muscle_group_recovery (muscleGroup, fatiguePct, lastUpdatedAt) VALUES ('Back', 100, 1000)")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 23, true, WorkoutDatabase.MIGRATION_22_23)
+        db.query("SELECT id, date, isCompleted, isStarted, totalVolumeKg, planId, planWorkoutId FROM workouts ORDER BY id").use {
+            assertEquals(3, it.count)
+            while (it.moveToNext()) {
+                assertEquals(it.getLong(0) * 1000, it.getLong(1))
+                assertEquals(225.0, it.getDouble(4), 0.001)
+                assertTrue(it.isNull(5) && it.isNull(6))
+            }
+        }
+        db.query("SELECT COUNT(*) FROM workout_sets WHERE weight = 22.5 AND reps = 10").use {
+            it.moveToFirst()
+            assertEquals(3, it.getInt(0))
+        }
+        db.query("SELECT COUNT(*) FROM plans").use {
+            it.moveToFirst()
+            assertEquals(0, it.getInt(0))
+        }
+    }
 }

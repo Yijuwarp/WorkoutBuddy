@@ -24,9 +24,6 @@ interface WorkoutDao {
     @Query("SELECT * FROM exercises")
     fun getAllExercises(): Flow<List<ExerciseEntity>>
 
-    @Query("SELECT * FROM exercises WHERE category = :category")
-    fun getExercisesByCategory(category: String): List<ExerciseEntity>
-
     @Query("SELECT * FROM exercises WHERE id = :id")
     fun getExerciseById(id: Int): ExerciseEntity?
 
@@ -161,15 +158,76 @@ interface WorkoutDao {
     @Query("DELETE FROM equipment_presets WHERE id = :id")
     fun deleteEquipmentPreset(id: Int)
 
-    // Muscle Group Recovery Queries
-    @Query("SELECT * FROM muscle_group_recovery")
-    fun getAllRecoveryFlow(): Flow<List<MuscleGroupRecoveryEntity>>
+    // Recovery: completed sets of recent workouts, including the one in progress
+    @Transaction
+    @Query("SELECT s.*, w.date AS workoutDate FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.date >= :since")
+    fun getLoggedSetsSince(since: Long): List<LoggedSet>
 
-    @Query("SELECT * FROM muscle_group_recovery WHERE muscleGroup = :muscleGroup")
-    fun getRecovery(muscleGroup: String): MuscleGroupRecoveryEntity?
+    @Transaction
+    @Query("SELECT s.*, w.date AS workoutDate FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.date >= :since")
+    fun getLoggedSetsSinceFlow(since: Long): Flow<List<LoggedSet>>
+
+    // Every planned set of the last two workouts the exercise was done in, newest workout first
+    @Query("SELECT s.* FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND w.isCompleted = 1 AND w.id IN (SELECT w2.id FROM workouts w2 INNER JOIN workout_sets s2 ON s2.workoutId = w2.id WHERE s2.exerciseId = :exerciseId AND s2.isCompleted = 1 AND w2.isCompleted = 1 GROUP BY w2.id ORDER BY w2.date DESC LIMIT 2) ORDER BY w.date DESC, w.id DESC, s.setNumber ASC")
+    fun getRecentSessionSets(exerciseId: Int): List<WorkoutSetEntity>
+
+    // Plan Queries
+    @Insert
+    fun insertPlan(plan: PlanEntity): Long
+
+    @Update
+    fun updatePlan(plan: PlanEntity)
+
+    @Query("SELECT * FROM plans WHERE id = :id")
+    fun getPlan(id: Long): PlanEntity?
+
+    @Query("SELECT * FROM plans WHERE status = 'ACTIVE' ORDER BY id DESC LIMIT 1")
+    fun getActivePlan(): PlanEntity?
+
+    @Query("SELECT * FROM plans ORDER BY id DESC LIMIT 1")
+    fun getLatestPlan(): PlanEntity?
+
+    @Query("UPDATE plans SET status = 'REPLACED', finishedAt = :now WHERE status = 'ACTIVE'")
+    fun replaceActivePlan(now: Long)
+
+    @Insert
+    fun insertPlanWorkouts(workouts: List<PlanWorkoutEntity>)
+
+    @Update
+    fun updatePlanWorkout(workout: PlanWorkoutEntity)
+
+    @Query("SELECT * FROM plan_workouts WHERE planId = :planId ORDER BY position ASC")
+    fun getPlanWorkouts(planId: Long): List<PlanWorkoutEntity>
+
+    @Query("SELECT * FROM plan_workouts WHERE id = :id")
+    fun getPlanWorkout(id: Long): PlanWorkoutEntity?
+
+    @Query("SELECT * FROM plan_workouts WHERE completedWorkoutId = :workoutId")
+    fun getPlanWorkoutCompletedBy(workoutId: Long): PlanWorkoutEntity?
+
+    @Query("UPDATE plan_workouts SET exerciseIds = NULL WHERE completedWorkoutId IS NULL")
+    fun clearPlannedExercises()
+
+    @Query("SELECT MAX(date) FROM workouts WHERE isCompleted = 1 AND planWorkoutId IS NOT NULL")
+    fun getLastPlannedWorkoutDate(): Long?
+
+    @Query("SELECT * FROM workouts WHERE isCompleted = 1 AND planId = :planId")
+    fun getWorkoutsInPlan(planId: Long): List<WorkoutEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsertRecovery(recovery: MuscleGroupRecoveryEntity)
+    fun upsertPlanMainLifts(lifts: List<PlanMainLiftEntity>)
+
+    @Query("SELECT * FROM plan_main_lifts WHERE planId = :planId")
+    fun getPlanMainLifts(planId: Long): List<PlanMainLiftEntity>
+
+    @Transaction
+    fun startPlan(plan: PlanEntity, kinds: List<String>, mainLifts: List<PlanMainLiftEntity>): Long {
+        replaceActivePlan(plan.startedAt)
+        val planId = insertPlan(plan)
+        insertPlanWorkouts(kinds.mapIndexed { index, kind -> PlanWorkoutEntity(planId = planId, position = index, kind = kind) })
+        upsertPlanMainLifts(mainLifts.map { it.copy(planId = planId) })
+        return planId
+    }
 
     // Distinct exercises the user has logged at least one completed set for, used by the Body
     // tab's Results list to only show exercises that "have been done."

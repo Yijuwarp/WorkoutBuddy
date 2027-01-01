@@ -1,7 +1,7 @@
 package com.example.workoutbuddy.viewmodel
 
 import com.example.workoutbuddy.data.database.ExerciseEntity
-import com.example.workoutbuddy.data.database.MuscleGroupRecoveryEntity
+import com.example.workoutbuddy.plan.MuscleFatigue
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
 import com.example.workoutbuddy.data.database.WorkoutEntity
 import com.example.workoutbuddy.data.database.UserProfileEntity
@@ -33,17 +33,6 @@ class WorkoutViewModelTest {
 
         val mediumCardio = WorkoutProgressionHelper.cardioWorkoutSizing(45)
         assertEquals(2 to 2, mediumCardio)
-    }
-
-    @Test
-    fun testProgressLift() {
-        val (w1, r1) = WorkoutProgressionHelper.progressLift(80.0, 8)
-        assertEquals(80.0, w1, 0.001)
-        assertEquals(9, r1)
-
-        val (w2, r2) = WorkoutProgressionHelper.progressLift(80.0, 12)
-        assertEquals(82.5, w2, 0.001)
-        assertEquals(8, r2)
     }
 
     @Test
@@ -196,8 +185,8 @@ class WorkoutViewModelTest {
         val now = 1000000000L
         val oneDayAgo = now - 86400000L  // exactly 1 day ago in ms
 
-        val recoveryEntity = MuscleGroupRecoveryEntity("Chest", 50.0, oneDayAgo)
-        val recPct = WorkoutProgressionHelper.currentRecoveryPct(recoveryEntity, now)
+        val fatigue = MuscleFatigue(50.0, oneDayAgo)
+        val recPct = WorkoutProgressionHelper.currentRecoveryPct(fatigue, now)
         assertEquals(70.0, recPct, 0.001)
     }
 

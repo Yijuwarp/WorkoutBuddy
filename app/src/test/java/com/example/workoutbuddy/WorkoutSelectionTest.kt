@@ -4,6 +4,7 @@ import com.example.workoutbuddy.data.Difficulty
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.database.ExerciseEntity
+import com.example.workoutbuddy.viewmodel.SelectionRules
 import com.example.workoutbuddy.viewmodel.selectWorkoutExercises
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,9 +49,7 @@ class WorkoutSelectionTest {
         val result = selectWorkoutExercises(
             categoryPool = pool,
             cardioPool = emptyList(),
-            ownedEquipment = allEquipment,
-            difficultyCeiling = Difficulty.HARD,
-            preferences = preferences,
+            rules = SelectionRules(allEquipment, Difficulty.HARD, preferences),
             count = 4,
             maxPerBodyPart = 2
         )
@@ -69,9 +68,7 @@ class WorkoutSelectionTest {
         val result = selectWorkoutExercises(
             categoryPool = pool,
             cardioPool = emptyList(),
-            ownedEquipment = emptySet(), // owns no equipment
-            difficultyCeiling = Difficulty.HARD,
-            preferences = preferences,
+            rules = SelectionRules(emptySet(), Difficulty.HARD, preferences), // owns no equipment
             count = 4,
             maxPerBodyPart = 2
         )
@@ -91,9 +88,7 @@ class WorkoutSelectionTest {
         val result = selectWorkoutExercises(
             categoryPool = pool,
             cardioPool = emptyList(),
-            ownedEquipment = allEquipment,
-            difficultyCeiling = Difficulty.EASY,
-            preferences = preferences,
+            rules = SelectionRules(allEquipment, Difficulty.EASY, preferences),
             count = 4,
             maxPerBodyPart = 2
         )
@@ -110,9 +105,7 @@ class WorkoutSelectionTest {
             val result = selectWorkoutExercises(
                 categoryPool = pool,
                 cardioPool = emptyList(),
-                ownedEquipment = allEquipment,
-                difficultyCeiling = Difficulty.HARD,
-                preferences = preferences,
+                rules = SelectionRules(allEquipment, Difficulty.HARD, preferences),
                 count = 4,
                 maxPerBodyPart = 2,
                 rng = Random(seed)
@@ -130,9 +123,7 @@ class WorkoutSelectionTest {
         val result = selectWorkoutExercises(
             categoryPool = pool,
             cardioPool = emptyList(),
-            ownedEquipment = allEquipment,
-            difficultyCeiling = Difficulty.HARD,
-            preferences = preferences,
+            rules = SelectionRules(allEquipment, Difficulty.HARD, preferences),
             count = 4,
             maxPerBodyPart = 2
         )
@@ -150,9 +141,7 @@ class WorkoutSelectionTest {
         val result = selectWorkoutExercises(
             categoryPool = emptyList(),
             cardioPool = cardioPool,
-            ownedEquipment = allEquipment,
-            difficultyCeiling = Difficulty.EASY, // excludes the HARD cardio
-            preferences = preferences,
+            rules = SelectionRules(allEquipment, Difficulty.EASY, preferences), // excludes the HARD cardio
             count = 4,
             maxPerBodyPart = 2
         )
@@ -177,9 +166,7 @@ class WorkoutSelectionTest {
             val result = selectWorkoutExercises(
                 categoryPool = pool,
                 cardioPool = emptyList(),
-                ownedEquipment = allEquipment,
-                difficultyCeiling = Difficulty.HARD,
-                preferences = preferences,
+                rules = SelectionRules(allEquipment, Difficulty.HARD, preferences),
                 count = 1, // force a choice between the three each iteration
                 maxPerBodyPart = 3,
                 rng = Random(seed)
@@ -203,13 +190,23 @@ class WorkoutSelectionTest {
         val result = selectWorkoutExercises(
             categoryPool = pool,
             cardioPool = emptyList(),
-            ownedEquipment = allEquipment,
-            difficultyCeiling = Difficulty.HARD,
-            preferences = emptyMap(),
+            rules = SelectionRules(allEquipment, Difficulty.HARD, emptyMap()),
             count = 4,
             maxPerBodyPart = 2
         )
 
         assertEquals(setOf(1, 2, 3, 4), result.toSet())
+    }
+
+    @Test
+    fun partsOfTheSameMuscleShareTheCap() {
+        val pool = listOf(
+            exercise(1, bodyPart = "Chest"), exercise(2, bodyPart = "Upper Chest"), exercise(3, bodyPart = "Lower Chest"),
+            exercise(4, bodyPart = "Triceps"), exercise(5, bodyPart = "Shoulders (Front)")
+        )
+        repeat(50) { seed ->
+            val result = selectWorkoutExercises(pool, emptyList(), SelectionRules(allEquipment, Difficulty.HARD, emptyMap()), 4, 2, rng = Random(seed))
+            assertTrue("$result", result.count { it <= 3 } <= 2)
+        }
     }
 }

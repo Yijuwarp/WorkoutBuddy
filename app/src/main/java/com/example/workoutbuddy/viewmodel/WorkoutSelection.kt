@@ -17,25 +17,46 @@ fun isExerciseAvailable(exercise: ExerciseEntity, ownedEquipment: Set<Equipment>
     return required.isEmpty() || required.all { it in ownedEquipment }
 }
 
-// Bucket key for the per-bodyPart cap. Any "Full Body" variant ("Full Body",
+/** What may be picked for the user: the equipment they have, their difficulty and their preferences. */
+data class SelectionRules(
+    val equipment: Set<Equipment>,
+    val difficulty: Difficulty,
+    val preferences: Map<Int, Frequency>
+)
+
+/** The exercises a workout of this category can draw from: main pool to cardio pool. */
+fun exercisePools(category: String, all: List<ExerciseEntity>): Pair<List<ExerciseEntity>, List<ExerciseEntity>> {
+    fun isFullBody(it: ExerciseEntity) = it.category == "FULL_BODY" || it.bodyPart.contains("Full Body", ignoreCase = true)
+    return if (category == "CARDIO") {
+        // Actual cardio exercises take the cardio slots; full-body moves (burpees, jumping jacks,
+        // mountain climbers, ...) fill the rest.
+        all.filter { isFullBody(it) && it.type != "CARDIO" } to all.filter { it.category == "CARDIO" && it.type == "CARDIO" }
+    } else {
+        // Full Body exercises are valid on any day (they also serve as the filler pool that lets
+        // longer workouts reach their exercise count).
+        all.filter { it.category == category || isFullBody(it) }.filter { it.type != "CARDIO" || category == "FULL_BODY" } to
+            all.filter { it.category == "CARDIO" || (it.type == "CARDIO" && it.category != "FULL_BODY") }
+    }
+}
+
+// Bucket key for the per-muscle cap. Goes by the main muscle, so "Chest" and "Upper Chest" share one. Any "Full Body" variant ("Full Body",
 // "Core & Full Body", ...) shares one bucket, so a workout can hold at most
 // maxPerBodyPart full-body exercises in total — they're valid on every day, but
 // shouldn't dominate one.
 private fun bodyPartBucket(exercise: ExerciseEntity): String =
-    if (exercise.bodyPart.contains("Full Body", ignoreCase = true)) "Full Body" else exercise.bodyPart
+    if (exercise.bodyPart.contains("Full Body", ignoreCase = true)) "Full Body"
+    else WorkoutPerformanceCalculator.muscleGroupsForBodyPart(exercise.bodyPart).firstOrNull() ?: exercise.bodyPart
 
 // Hard gates: equipment ownership and "Never" are never relaxed. The difficulty ceiling applies
 // to everything except "Always", since that is an explicit request for that one exercise.
 private fun eligibleForSelection(
     pool: List<ExerciseEntity>,
-    ownedEquipment: Set<Equipment>,
-    difficultyCeiling: Difficulty,
-    preferences: Map<Int, Frequency>
+    rules: SelectionRules
 ): List<ExerciseEntity> = pool.filter { exercise ->
-    isExerciseAvailable(exercise, ownedEquipment) &&
-        (preferences[exercise.id] == Frequency.ALWAYS ||
-            (Difficulty.fromName(exercise.difficulty) ?: Difficulty.MEDIUM).tier <= difficultyCeiling.tier) &&
-        preferences[exercise.id] != Frequency.NEVER
+    isExerciseAvailable(exercise, rules.equipment) &&
+        (rules.preferences[exercise.id] == Frequency.ALWAYS ||
+            (Difficulty.fromName(exercise.difficulty) ?: Difficulty.MEDIUM).tier <= rules.difficulty.tier) &&
+        rules.preferences[exercise.id] != Frequency.NEVER
 }
 
 /**
@@ -51,6 +72,7 @@ private fun selectFromPool(
     count: Int,
     maxPerBodyPart: Int,
     preferences: Map<Int, Frequency>,
+    alreadyPicked: List<ExerciseEntity>,
     rng: Random
 ): List<ExerciseEntity> {
     val always = eligiblePool.filter { preferences[it.id] == Frequency.ALWAYS }
@@ -58,7 +80,7 @@ private fun selectFromPool(
     val selected = always.toMutableList()
 
     val bodyPartCounts = mutableMapOf<String, Int>()
-    for (exercise in always) {
+    for (exercise in always + alreadyPicked) {
         val bucket = bodyPartBucket(exercise)
         bodyPartCounts[bucket] = bodyPartCounts.getOrDefault(bucket, 0) + 1
     }
@@ -117,24 +139,24 @@ private fun weightedFill(
  * Top-level entry point: selects the main-pool exercises and (if any are eligible) the cardio
  * pick(s) for a new workout, applying the difficulty ceiling, equipment availability, and
  * per-exercise frequency preferences uniformly to both pools. Returns exercise ids, main pool
- * first then cardio.
+ * first then cardio. [alreadyPicked] are exercises the workout has besides these; they only count
+ * towards the per-muscle cap.
  */
 fun selectWorkoutExercises(
     categoryPool: List<ExerciseEntity>,
     cardioPool: List<ExerciseEntity>,
-    ownedEquipment: Set<Equipment>,
-    difficultyCeiling: Difficulty,
-    preferences: Map<Int, Frequency>,
+    rules: SelectionRules,
     count: Int,
     maxPerBodyPart: Int,
     cardioCount: Int = 1,
+    alreadyPicked: List<ExerciseEntity> = emptyList(),
     rng: Random = Random.Default
 ): List<Int> {
-    val mainEligible = eligibleForSelection(categoryPool, ownedEquipment, difficultyCeiling, preferences)
-    val mainSelected = selectFromPool(mainEligible, count, maxPerBodyPart, preferences, rng)
+    val mainEligible = eligibleForSelection(categoryPool, rules)
+    val mainSelected = selectFromPool(mainEligible, count, maxPerBodyPart, rules.preferences, alreadyPicked, rng)
 
-    val cardioEligible = eligibleForSelection(cardioPool, ownedEquipment, difficultyCeiling, preferences)
-    val cardioSelected = selectFromPool(cardioEligible, cardioCount, Int.MAX_VALUE, preferences, rng)
+    val cardioEligible = eligibleForSelection(cardioPool, rules)
+    val cardioSelected = selectFromPool(cardioEligible, cardioCount, Int.MAX_VALUE, rules.preferences, emptyList(), rng)
 
     return (mainSelected + cardioSelected).map { it.id }
 }

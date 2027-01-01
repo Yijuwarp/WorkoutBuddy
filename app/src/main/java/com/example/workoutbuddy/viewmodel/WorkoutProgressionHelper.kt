@@ -2,9 +2,10 @@ package com.example.workoutbuddy.viewmodel
 
 import com.example.workoutbuddy.R
 import com.example.workoutbuddy.data.database.ExerciseEntity
-import com.example.workoutbuddy.data.database.MuscleGroupRecoveryEntity
 import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
+import com.example.workoutbuddy.plan.MuscleFatigue
+import com.example.workoutbuddy.plan.Recovery
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -17,17 +18,33 @@ data class SetRecommendation(
     val weight: Double? = null,
     val reps: Int? = null,
     val time: Int? = null,
-    val distance: Double? = null
+    val distance: Double? = null,
+    val reason: TargetReason = TargetReason.FIRST_TIME
 )
+
+/** Why a set's target is what it is. */
+enum class TargetReason {
+    FIRST_TIME,
+    /** Top of the range on every set, two workouts in a row. */
+    WEIGHT_UP,
+    REP_UP,
+    CARDIO_UP,
+    /** Top of the range on every set, once so far. */
+    ONE_MORE_TO_GO_UP,
+    /** Not there yet: same weight, same aim. */
+    KEEP_GOING,
+    /** Below the range, two workouts in a row. */
+    WEIGHT_DOWN,
+    TIME_OFF
+}
 
 object WorkoutProgressionHelper {
 
-    const val LIFT_REP_CAP = 12
-    const val LIFT_REPS_RESET = 8
+    val MAIN_LIFT_REPS = 6..8
+    val EXTRA_LIFT_REPS = 8..12
+    private const val WEIGHT_STEP = 2.5
+    private const val BIG_LEG_LIFT_STEP = 5.0
     const val CARDIO_PROGRESSION_FACTOR = 1.05
-    const val BASE_FATIGUE_BUMP = 25.0
-    const val FATIGUE_INTENSITY_MIN = 0.2
-    const val FATIGUE_INTENSITY_MAX = 2.0
     const val RECOVERY_PCT_PER_DAY = 20.0
     const val MS_PER_DAY = 86400000.0
     const val DECAY_GRACE_DAYS = 5
@@ -52,15 +69,11 @@ object WorkoutProgressionHelper {
         else -> 3 to 3
     }
 
-    fun progressLift(lastWeight: Double, lastReps: Int): Pair<Double, Int> {
-        if (lastWeight == 0.0) {
-            return 0.0 to (lastReps + 1)
-        }
-        return if (lastReps >= LIFT_REP_CAP) {
-            (lastWeight + 2.5) to LIFT_REPS_RESET
-        } else {
-            lastWeight to (lastReps + 1)
-        }
+    /** Keeps the pace but stops at [maxSeconds]. */
+    fun shortenCardio(target: SetRecommendation, maxSeconds: Int): SetRecommendation {
+        val time = target.time ?: return target
+        if (time <= maxSeconds) return target
+        return target.copy(time = maxSeconds, distance = target.distance?.let { Math.round(it * maxSeconds / time * 10) / 10.0 })
     }
 
     fun progressCardio(lastDistance: Double?, lastTime: Int): Pair<Double?, Int> {
@@ -159,22 +172,25 @@ object WorkoutProgressionHelper {
     }
 
     /**
-     * Recommends the next set of [exercise] from the sets completed last time it was trained.
-     * Normally that is a small step up. If the relevant score has dropped since that session
-     * started (time off, see [applyScoreDecay]), last time's numbers are scaled down instead.
+     * Recommends the next set of [exercise] from the last two workouts it was done in
+     * ([recentSessions], newest first, with every planned set). Targets go up once they have been
+     * met. If the relevant score has dropped since the last session started (time off, see
+     * [applyScoreDecay]), last time's numbers are scaled down instead.
      */
     fun recommendSet(
         exercise: ExerciseEntity,
-        lastCompletedSets: List<WorkoutSetEntity>,
+        recentSessions: List<List<WorkoutSetEntity>>,
         lastStrengthScore: Double?,
         lastStaminaScore: Double?,
         strengthScore: Double,
         staminaScore: Double,
-        bodyWeight: Double
+        bodyWeight: Double,
+        isMainLift: Boolean = false
     ): SetRecommendation = when (exercise.type) {
         "LIFT" -> {
             val ratio = detrainingRatio(strengthScore, lastStrengthScore)
-            val last = lastCompletedSets.filter { it.reps != null }.maxWithOrNull(
+            val lastSession = recentSessions.firstOrNull().orEmpty()
+            val last = lastSession.filter { it.isCompleted && it.reps != null }.maxWithOrNull(
                 if (exercise.usesWeight) compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
                 else compareBy<WorkoutSetEntity> { it.reps ?: 0 }
             )
@@ -184,47 +200,123 @@ object WorkoutProgressionHelper {
                 val isFullBody = exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)
                 SetRecommendation(
                     weight = if (exercise.usesWeight) getAdaptiveStartWeight(exercise.name, strengthScore, bodyWeight) else 0.0,
-                    reps = if (isFullBody) 20 else 10
+                    reps = if (isFullBody) 20 else if (isMainLift && exercise.usesWeight) MAIN_LIFT_REPS.last else 10
                 )
             } else if (ratio < DETRAINED_RATIO) {
                 // Weighted lifts take most of the cut on the weight; bodyweight lifts only have reps.
                 val repsRatio = if (lastWeight > 0.0) sqrt(ratio) else ratio
                 SetRecommendation(
                     weight = scaleDown(lastWeight, ratio, step = 2.5, min = 2.5),
-                    reps = scaleDown(lastReps.toDouble(), repsRatio, step = 1.0, min = 5.0).toInt()
+                    reps = scaleDown(lastReps.toDouble(), repsRatio, step = 1.0, min = 5.0).toInt(),
+                    reason = TargetReason.TIME_OFF
                 )
+            } else if (lastWeight == 0.0) {
+                nextReps(lastSession)
             } else {
-                val (weight, reps) = progressLift(lastWeight, lastReps)
-                SetRecommendation(weight = weight, reps = reps)
+                nextWeight(exercise, recentSessions, if (isMainLift) MAIN_LIFT_REPS else EXTRA_LIFT_REPS)
             }
         }
         "CARDIO" -> {
             val ratio = detrainingRatio(staminaScore, lastStaminaScore)
-            val last = lastCompletedSets.firstOrNull()
+            val last = recentSessions.firstOrNull()?.firstOrNull { it.isCompleted }
             val lastTime = last?.time
             val timeOnly = WorkoutPerformanceCalculator.isTimeOnlyCardio(exercise.name, exercise.category)
-            val (distance, time) = when {
-                lastTime == null ->
-                    getStandardStartDistance(exercise.name, staminaScore) to getStandardStartDuration(exercise.name, staminaScore)
-                ratio < DETRAINED_RATIO ->
-                    last.distance?.let { scaleDown(it, ratio, step = 0.5, min = 0.5) } to
-                        scaleDown(lastTime.toDouble(), ratio, step = 15.0, min = 60.0).toInt()
-                else -> progressCardio(last.distance, lastTime)
+            val target = when {
+                lastTime == null -> SetRecommendation(
+                    distance = getStandardStartDistance(exercise.name, staminaScore),
+                    time = getStandardStartDuration(exercise.name, staminaScore)
+                )
+                ratio < DETRAINED_RATIO -> SetRecommendation(
+                    distance = last.distance?.let { scaleDown(it, ratio, step = 0.5, min = 0.5) },
+                    time = scaleDown(lastTime.toDouble(), ratio, step = 15.0, min = 60.0).toInt(),
+                    reason = TargetReason.TIME_OFF
+                )
+                metCardioTarget(last, timeOnly) -> {
+                    val (distance, time) = progressCardio(last.distance, lastTime)
+                    SetRecommendation(distance = distance, time = time, reason = TargetReason.CARDIO_UP)
+                }
+                else -> SetRecommendation(
+                    distance = last.recommendedDistance ?: last.distance,
+                    time = last.recommendedTime ?: lastTime,
+                    reason = TargetReason.KEEP_GOING
+                )
             }
-            SetRecommendation(time = time, distance = if (timeOnly) null else distance)
+            if (timeOnly) target.copy(distance = null) else target
         }
         "HOLD" -> {
             val ratio = detrainingRatio(staminaScore, lastStaminaScore)
-            val lastTime = lastCompletedSets.firstOrNull()?.time
+            val lastTime = recentSessions.firstOrNull()?.firstOrNull { it.isCompleted }?.time
             SetRecommendation(
                 time = when {
                     lastTime == null -> 60
                     ratio < DETRAINED_RATIO -> scaleDown(lastTime.toDouble(), ratio, step = 15.0, min = 30.0).toInt()
                     else -> lastTime
+                },
+                reason = when {
+                    lastTime == null -> TargetReason.FIRST_TIME
+                    ratio < DETRAINED_RATIO -> TargetReason.TIME_OFF
+                    else -> TargetReason.KEEP_GOING
                 }
             )
         }
         else -> SetRecommendation()
+    }
+
+    // Distance decides when there is one, so covering it faster counts as well.
+    private fun metCardioTarget(set: WorkoutSetEntity, timeOnly: Boolean): Boolean {
+        val distance = set.distance
+        val targetDistance = set.recommendedDistance
+        return if (!timeOnly && distance != null && targetDistance != null) distance >= targetDistance * 0.99
+        else (set.time ?: 0) >= (set.recommendedTime ?: 0)
+    }
+
+    // Lifts without weight: one more rep once every set met the target, otherwise aim for the best
+    // set of last time on all of them.
+    private fun nextReps(session: List<WorkoutSetEntity>): SetRecommendation {
+        val reps = session.filter { it.isCompleted }.mapNotNull { it.reps }
+        // Later sets are raised when an earlier one beats its target, so the first holds the original.
+        val target = session.firstNotNullOfOrNull { it.recommendedReps } ?: reps.min()
+        return if (session.all { it.isCompleted } && reps.min() >= target) {
+            SetRecommendation(weight = 0.0, reps = reps.min() + 1, reason = TargetReason.REP_UP)
+        } else {
+            SetRecommendation(weight = 0.0, reps = minOf(target, reps.max()).coerceAtLeast(1), reason = TargetReason.KEEP_GOING)
+        }
+    }
+
+    private class LiftSession(val weight: Double, val toppedOut: Boolean, val fellShort: Boolean, val inRange: Boolean)
+
+    private fun summarise(session: List<WorkoutSetEntity>, range: IntRange): LiftSession? {
+        val done = session.filter { it.isCompleted && it.weight != null && it.reps != null }
+        // The weight most sets were done at, so one heavier or lighter set doesn't decide it.
+        val weight = done.groupingBy { it.weight!! }.eachCount().entries
+            .maxWithOrNull(compareBy({ it.value }, { it.key }))?.key ?: return null
+        fun everySetReached(reps: Int) = session.all { it.isCompleted && (it.weight ?: 0.0) >= weight && (it.reps ?: 0) >= reps }
+        return LiftSession(
+            weight = weight,
+            toppedOut = everySetReached(range.last),
+            fellShort = done.any { it.weight!! <= weight && it.reps!! < range.first },
+            inRange = everySetReached(range.first)
+        )
+    }
+
+    private fun nextWeight(exercise: ExerciseEntity, sessions: List<List<WorkoutSetEntity>>, range: IntRange): SetRecommendation {
+        val last = summarise(sessions.first(), range) ?: return SetRecommendation(reps = range.first)
+        val before = sessions.getOrNull(1)?.let { summarise(it, range) }?.takeIf { it.weight == last.weight }
+        return when {
+            last.toppedOut && before?.toppedOut == true ->
+                SetRecommendation(last.weight + weightStep(exercise), range.first, reason = TargetReason.WEIGHT_UP)
+            last.toppedOut -> SetRecommendation(last.weight, range.last, reason = TargetReason.ONE_MORE_TO_GO_UP)
+            last.fellShort && before?.fellShort == true && last.weight > WEIGHT_STEP ->
+                SetRecommendation(last.weight - WEIGHT_STEP, range.first, reason = TargetReason.WEIGHT_DOWN)
+            else -> SetRecommendation(last.weight, if (last.inRange) range.last else range.first, reason = TargetReason.KEEP_GOING)
+        }
+    }
+
+    private fun weightStep(exercise: ExerciseEntity): Double {
+        val name = exercise.name
+        val bigLegLift = listOf("Back Squat", "Front Squat", "Hack Squat", "Leg Press", "Deadlift", "Hip Thrust")
+            .any { name.contains(it, ignoreCase = true) } && !name.contains("Dumbbell", ignoreCase = true)
+        return if (bigLegLift) BIG_LEG_LIFT_STEP else WEIGHT_STEP
     }
 
     private fun detrainingRatio(current: Double, last: Double?): Double =
@@ -273,12 +365,8 @@ object WorkoutProgressionHelper {
         }
     }
 
-    fun currentRecoveryPct(entity: MuscleGroupRecoveryEntity?, now: Long = System.currentTimeMillis()): Double {
-        if (entity == null) return 100.0
-        val elapsedDays = (now - entity.lastUpdatedAt) / MS_PER_DAY
-        val decayedFatigue = (entity.fatiguePct - RECOVERY_PCT_PER_DAY * elapsedDays).coerceIn(0.0, 100.0)
-        return 100.0 - decayedFatigue
-    }
+    fun currentRecoveryPct(fatigue: MuscleFatigue?, now: Long = System.currentTimeMillis()): Double =
+        100.0 - (fatigue?.let { Recovery.remaining(it, now) } ?: 0.0)
 
     fun deriveRankTier(strengthScore: Double, staminaScore: Double): String {
         val avg = (strengthScore + staminaScore) / 2.0
