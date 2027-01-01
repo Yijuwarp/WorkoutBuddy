@@ -5,9 +5,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.*
@@ -15,17 +14,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.workoutbuddy.theme.*
+import com.example.workoutbuddy.theme.Warm
 
 // Exercises without a photo of their own borrow the closest match.
 private val EXERCISE_PHOTO_ALIASES = mapOf(
@@ -54,46 +53,34 @@ fun ExerciseThumbnail(
         context.resources.getIdentifier(resName, "drawable", context.packageName)
     }
 
+    val greyscale = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+
     Crossfade(targetState = resId, label = "exerciseThumbnailCrossfade") { animatedResId ->
         if (animatedResId != 0) {
             Image(
                 painter = painterResource(id = animatedResId),
                 contentDescription = "$exerciseName thumbnail",
                 modifier = modifier
-                    .clip(MaterialTheme.shapes.extraSmall),
-                contentScale = ContentScale.Crop
+                    .clip(CircleShape)
+                    .background(Warm.colors.track),
+                contentScale = ContentScale.Crop,
+                colorFilter = greyscale
             )
         } else {
             Box(
                 modifier = modifier
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .background(LightBlueContainer),
+                    .clip(CircleShape)
+                    .background(Warm.colors.tint),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.FitnessCenter,
                     contentDescription = "Placeholder",
-                    tint = BluePrimary,
+                    tint = Warm.colors.ink,
                     modifier = Modifier.fillMaxSize(0.5f)
                 )
             }
         }
-    }
-}
-
-
-@Composable
-fun ExerciseInfoChip(text: String) {
-    Box(
-        modifier = Modifier
-            .border(1.dp, BorderLight, RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = TextDark
-        )
     }
 }
 
@@ -131,7 +118,7 @@ fun FrequencySlider(
     val snappedIndex = sliderPosition.roundToInt().coerceIn(0, FREQUENCY_SLIDER_STEPS.lastIndex)
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Slider(
+        WarmSlider(
             value = sliderPosition,
             onValueChange = { sliderPosition = it },
             onValueChangeFinished = {
@@ -141,25 +128,98 @@ fun FrequencySlider(
                     onFrequencyChange(FREQUENCY_SLIDER_STEPS[finalIndex])
                 }
             },
-            valueRange = 0f..(FREQUENCY_SLIDER_STEPS.size - 1).toFloat(),
-            steps = FREQUENCY_SLIDER_STEPS.size - 2, // 3 intermediate stops between the 5 positions
-            colors = SliderDefaults.colors(
-                thumbColor = BluePrimary,
-                activeTrackColor = BluePrimary,
-                inactiveTrackColor = BluePrimary.copy(alpha = 0.2f)
-            )
+            positions = FREQUENCY_SLIDER_STEPS.size
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            listOf("Never", "Less", "", "Often", "Always").forEachIndexed { index, label ->
+        NotchLabels(listOf("Never", "Less", "", "Often", "Always"), snappedIndex)
+    }
+}
+
+private val ThumbSize = 26.dp
+
+/** A slider that snaps to [positions] stops, valued 0 to positions - 1. */
+@Composable
+private fun WarmSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    positions: Int,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    val last = (positions - 1).coerceAtLeast(1)
+    WarmSlider(value, onValueChange, 0f..last.toFloat(), modifier, steps = last - 1, onValueChangeFinished)
+}
+
+/** Thick rounded slider with a round thumb. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WarmSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    val ink = Warm.colors.ink
+    val trackColor = Warm.colors.track
+
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange,
+        steps = steps,
+        modifier = modifier,
+        thumb = { Box(Modifier.size(ThumbSize).clip(CircleShape).background(ink)) },
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                val radius = CornerRadius(size.height / 2)
+                drawRoundRect(trackColor, cornerRadius = radius)
+                val filled = size.width * ((state.value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+                if (filled > 0f) drawRoundRect(ink, size = Size(filled, size.height), cornerRadius = radius)
+            }
+        }
+    )
+}
+
+/**
+ * Labels centred under the stops of a [WarmSlider], pulled inwards at the ends so they are never
+ * cut off. With very large text a label that would overlap its neighbour drops to a second line.
+ */
+@Composable
+private fun NotchLabels(labels: List<String>, selectedIndex: Int) {
+    Layout(
+        content = {
+            labels.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
                 Text(
                     text = label,
-                    fontSize = 11.sp,
-                    fontWeight = if (index == snappedIndex) FontWeight.Bold else FontWeight.Normal,
-                    color = if (index == snappedIndex) BluePrimary else TextMuted
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) Warm.colors.ink else Warm.colors.muted
                 )
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val width = constraints.maxWidth
+        val inset = ThumbSize.toPx() / 2
+        val lineHeight = placeables.maxOfOrNull { it.height } ?: 0
+        var firstLineEnd = 0
+        val positions = placeables.mapIndexed { index, placeable ->
+            val fraction = if (labels.size == 1) 0.5f else index.toFloat() / (labels.size - 1)
+            val centre = inset + (width - 2 * inset) * fraction
+            val x = (centre - placeable.width / 2f).roundToInt().coerceIn(0, (width - placeable.width).coerceAtLeast(0))
+            val overlaps = placeable.width > 0 && x < firstLineEnd
+            if (!overlaps && placeable.width > 0) firstLineEnd = x + placeable.width + 4.dp.roundToPx()
+            x to if (overlaps) lineHeight else 0
+        }
+        val height = positions.maxOfOrNull { it.second }?.plus(lineHeight) ?: 0
+
+        layout(width, height) {
+            placeables.forEachIndexed { index, placeable ->
+                placeable.placeRelative(positions[index].first, positions[index].second)
             }
         }
     }
@@ -173,13 +233,7 @@ private val DIFFICULTY_SLIDER_STEPS = listOf(
     com.example.workoutbuddy.data.Difficulty.HARD
 )
 
-/**
- * A custom Canvas-drawn slider with N evenly-spaced snap notches and labels aligned exactly
- * under each notch, matching the gym-experience slider used in onboarding
- * (see OnboardingGymExperienceStep). Shared by [DifficultySlider] and any other discrete
- * snap-to-N-positions slider that wants the same look.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A slider with evenly spaced snap positions and a label under each one. */
 @Composable
 fun SnapNotchSlider(
     labels: List<String>,
@@ -187,92 +241,15 @@ fun SnapNotchSlider(
     onIndexChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val snapValues = if (labels.size == 1) listOf(0.5f) else
-        labels.indices.map { idx ->
-            0.02f + (0.96f) * (idx.toFloat() / (labels.size - 1))
-        }
-    val sliderValue = snapValues[selectedIndex.coerceIn(0, labels.lastIndex)]
+    val index = selectedIndex.coerceIn(0, labels.lastIndex)
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Slider(
-            value = sliderValue,
-            onValueChange = { newValue ->
-                val nearestIndex = snapValues.indices.minByOrNull { kotlin.math.abs(snapValues[it] - newValue) } ?: 0
-                onIndexChange(nearestIndex)
-            },
-            valueRange = 0f..1f,
-            colors = SliderDefaults.colors(
-                thumbColor = BlueSecondary
-            ),
-            modifier = Modifier
-                .fillMaxWidth(),
-            track = { _ ->
-                val activeColor = BluePrimary
-                val inactiveColor = Color.White.copy(alpha = 0.1f)
-                val notchColor = BlueSecondary.copy(alpha = 0.8f)
-
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(10.dp)
-                ) {
-                    val trackHeight = 6.dp.toPx()
-                    val centerY = size.height / 2f
-                    val trackWidth = size.width
-
-                    drawRoundRect(
-                        color = inactiveColor,
-                        topLeft = Offset(0f, centerY - trackHeight / 2f),
-                        size = Size(trackWidth, trackHeight),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f)
-                    )
-
-                    val activeWidth = trackWidth * sliderValue
-                    drawRoundRect(
-                        color = activeColor,
-                        topLeft = Offset(0f, centerY - trackHeight / 2f),
-                        size = Size(activeWidth, trackHeight),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f)
-                    )
-
-                    snapValues.forEach { fraction ->
-                        val notchX = trackWidth * fraction
-                        drawCircle(
-                            color = if (sliderValue >= fraction) Color.White else notchColor,
-                            radius = 3.dp.toPx(),
-                            center = Offset(notchX, centerY)
-                        )
-                    }
-                }
-            }
+        WarmSlider(
+            value = index.toFloat(),
+            onValueChange = { onIndexChange(it.roundToInt().coerceIn(0, labels.lastIndex)) },
+            positions = labels.size
         )
-
-        Layout(
-            content = {
-                labels.forEachIndexed { idx, label ->
-                    Text(
-                        text = label,
-                        color = if (idx == selectedIndex) BlueSecondary else Color.White.copy(alpha = 0.4f),
-                        fontWeight = if (idx == selectedIndex) FontWeight.Black else FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { measurables, constraints ->
-            val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-            val trackWidth = constraints.maxWidth
-
-            layout(trackWidth, placeables.maxOfOrNull { it.height } ?: 0) {
-                placeables.forEachIndexed { idx, placeable ->
-                    val fraction = snapValues[idx]
-                    val notchX = trackWidth * fraction
-                    val x = (notchX - placeable.width / 2f)
-                        .coerceIn(0f, trackWidth.toFloat() - placeable.width)
-                    placeable.placeRelative(x.toInt(), 0)
-                }
-            }
-        }
+        NotchLabels(labels, index)
     }
 }
 
@@ -281,8 +258,7 @@ fun SnapNotchSlider(
  * ceiling picker and the later settings control. Unlike [FrequencySlider] there's no neutral/
  * untagged state to preserve, so [onSelectedChange] fires on every settled position (including
  * landing back on the value it started at) and callers hold their own "pending selection" state
- * until an explicit Continue/Save action persists it. Visually matches the onboarding
- * gym-experience slider via the shared [SnapNotchSlider].
+ * until an explicit Continue/Save action persists it.
  */
 @Composable
 fun DifficultySlider(
@@ -299,4 +275,3 @@ fun DifficultySlider(
         modifier = modifier
     )
 }
-

@@ -1,97 +1,86 @@
 package com.example.workoutbuddy
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.example.workoutbuddy.theme.BluePrimary
-import com.example.workoutbuddy.theme.TextMuted
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.Alignment
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.theme.WorkoutBuddyTheme
+import com.example.workoutbuddy.theme.WorkoutType
+import com.example.workoutbuddy.ui.components.HillsHeader
+import com.example.workoutbuddy.ui.components.SystemBarIcons
 import com.example.workoutbuddy.ui.screens.BodyScreen
 import com.example.workoutbuddy.ui.screens.LogScreen
-import com.example.workoutbuddy.ui.screens.WorkoutScreen
 import com.example.workoutbuddy.ui.screens.OnboardingScreen
 import com.example.workoutbuddy.ui.screens.ProfileScreen
+import com.example.workoutbuddy.ui.screens.WorkoutScreen
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
 enum class WorkoutTab {
     WORKOUT, BODY, LOG, PROFILE
 }
 
+private data class NavItem(val tab: WorkoutTab, val label: String, val icon: ImageVector)
+
+private val NavItems = listOf(
+    NavItem(WorkoutTab.WORKOUT, "Workout", Icons.Default.FitnessCenter),
+    NavItem(WorkoutTab.BODY, "Body", Icons.Default.MonitorHeart),
+    NavItem(WorkoutTab.LOG, "Log", Icons.Default.DateRange),
+    NavItem(WorkoutTab.PROFILE, "Profile", Icons.Default.Person)
+)
+
 @Composable
-private fun PillNavItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String
-) {
+private fun NavButton(item: NavItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val color = if (selected) Warm.colors.ink else Warm.colors.muted
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (selected) BluePrimary else TextMuted,
-            modifier = Modifier.size(26.dp)
-        )
-        Spacer(modifier = Modifier.height(5.dp))
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .clip(CircleShape)
-                .background(if (selected) BluePrimary else androidx.compose.ui.graphics.Color.Transparent)
+        Icon(item.icon, contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = color,
+            maxLines = 1
         )
     }
 }
 
 @Composable
-private fun NavItems(currentTab: WorkoutTab, onSelect: (WorkoutTab) -> Unit) {
-    PillNavItem(
-        selected = currentTab == WorkoutTab.WORKOUT,
-        onClick = { onSelect(WorkoutTab.WORKOUT) },
-        icon = Icons.Default.FitnessCenter,
-        contentDescription = "Active Workout"
-    )
-    PillNavItem(
-        selected = currentTab == WorkoutTab.BODY,
-        onClick = { onSelect(WorkoutTab.BODY) },
-        icon = Icons.Default.MonitorHeart,
-        contentDescription = "Body"
-    )
-    PillNavItem(
-        selected = currentTab == WorkoutTab.LOG,
-        onClick = { onSelect(WorkoutTab.LOG) },
-        icon = Icons.Default.DateRange,
-        contentDescription = "Workout Log"
-    )
-    PillNavItem(
-        selected = currentTab == WorkoutTab.PROFILE,
-        onClick = { onSelect(WorkoutTab.PROFILE) },
-        icon = Icons.Default.Person,
-        contentDescription = "My Profile"
-    )
+private fun LoadingScreen() {
+    SystemBarIcons(onHeader = true)
+    Column(Modifier.fillMaxSize().background(Warm.colors.page)) {
+        HillsHeader(Modifier.fillMaxHeight(0.62f)) {
+            Spacer(Modifier.weight(1f))
+            Text("WorkoutBuddy", style = MaterialTheme.typography.displaySmall)
+            Spacer(Modifier.weight(1f))
+        }
+    }
 }
 
 @Composable
@@ -100,26 +89,9 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
     val isProfileLoaded by viewModel.isProfileLoaded.collectAsState()
 
     if (!isProfileLoaded) {
-        Box(
-            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FitnessCenter,
-                    contentDescription = "Loading...",
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(44.dp)
-                )
-            }
-        }
+        LoadingScreen()
     } else if (profileState == null) {
+        SystemBarIcons(onHeader = true)
         OnboardingScreen(viewModel = viewModel)
     } else {
         var currentTab by rememberSaveable { mutableStateOf(WorkoutTab.WORKOUT) }
@@ -138,10 +110,21 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
         val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
+        // Workout screens take on the colour of the current workout, the others stay neutral.
+        val activeWorkout by viewModel.activeWorkout.collectAsState()
+        val onWorkoutTab = currentTab == WorkoutTab.WORKOUT
+        val type = if (onWorkoutTab) WorkoutType.from(activeWorkout?.category) else null
+
         // Both orientations share one layout, with the screen in the same place. Separate layouts would
         // each keep their own saved state, so rotating would close the open exercise or dialog.
+        WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = type) {
+        SystemBarIcons(onHeader = onWorkoutTab)
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = Warm.colors.page,
+            contentColor = Warm.colors.ink,
+            // Headers run up behind the status bar, so the screens take care of that side.
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
             bottomBar = {
                 if (!isLandscape) {
                     AnimatedVisibility(
@@ -149,23 +132,12 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
                         enter = expandVertically(expandFrom = Alignment.Top),
                         exit = shrinkVertically(shrinkTowards = Alignment.Top)
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(36.dp)),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 8.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                NavItems(currentTab) { currentTab = it }
+                        Column(Modifier.background(Warm.colors.page).navigationBarsPadding()) {
+                            HorizontalDivider(color = Warm.colors.line)
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                NavItems.forEach { item ->
+                                    NavButton(item, currentTab == item.tab, { currentTab = item.tab }, Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -183,23 +155,20 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
                         enter = expandHorizontally(),
                         exit = shrinkHorizontally()
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)
-                                .clip(RoundedCornerShape(28.dp)),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 8.dp
-                        ) {
+                        Row {
                             Column(
                                 modifier = Modifier
+                                    .width(80.dp)
                                     .fillMaxHeight()
-                                    .padding(horizontal = 10.dp, vertical = 16.dp),
-                                verticalArrangement = Arrangement.SpaceEvenly,
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .verticalScroll(rememberScrollState())
+                                    .statusBarsPadding(),
+                                verticalArrangement = Arrangement.SpaceEvenly
                             ) {
-                                NavItems(currentTab) { currentTab = it }
+                                NavItems.forEach { item ->
+                                    NavButton(item, currentTab == item.tab, { currentTab = item.tab }, Modifier.fillMaxWidth())
+                                }
                             }
+                            VerticalDivider(color = Warm.colors.line)
                         }
                     }
                 }
@@ -208,6 +177,7 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .then(if (onWorkoutTab) Modifier else Modifier.statusBarsPadding())
                 ) {
                     when (currentTab) {
                         WorkoutTab.WORKOUT -> WorkoutScreen(viewModel = viewModel)
@@ -217,6 +187,7 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
                     }
                 }
             }
+        }
         }
     }
 }

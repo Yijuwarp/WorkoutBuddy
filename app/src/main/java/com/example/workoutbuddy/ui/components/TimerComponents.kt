@@ -1,664 +1,314 @@
 package com.example.workoutbuddy.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
+import android.content.res.Configuration
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.data.MAX_REST_SECONDS
 import com.example.workoutbuddy.data.MIN_REST_SECONDS
 import com.example.workoutbuddy.data.REST_STEP_SECONDS
-import com.example.workoutbuddy.theme.*
+import com.example.workoutbuddy.data.formatTime
+import com.example.workoutbuddy.theme.PillShape
+import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 
+/** The exercise that comes after a timer, with [detail] such as "Set 2 · 80 kg × 8 reps". */
+data class NextUp(val name: String, val detail: String)
+
+/** Timer for an exercise done for a time, such as a plank or a run. Tapping the ring pauses it. */
 @Composable
-fun TimeCalculatorTextField(
-    initialSeconds: Int?,
-    onSecondsChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "0:00"
-) {
-    var rawDigits by remember {
-        val initialText = if (initialSeconds != null && initialSeconds > 0) {
-            val h = initialSeconds / 3600
-            val m = (initialSeconds % 3600) / 60
-            val s = initialSeconds % 60
-            val totalStr = String.format("%d%02d%02d", h, m, s)
-            totalStr.trimStart('0').take(5)
-        } else {
-            ""
-        }
-        mutableStateOf(initialText)
-    }
-
-    var isFocused by remember { mutableStateOf(false) }
-    var lastFocusState by remember { mutableStateOf(false) }
-
-    var textFieldValue by remember {
-        val initialText = formatSecondsToDisplayString(initialSeconds ?: 0)
-        mutableStateOf(TextFieldValue(text = initialText))
-    }
-
-    // Sync state when focus changes
-    val focusModifier = modifier.onFocusChanged { focusState ->
-        if (focusState.isFocused != lastFocusState) {
-            lastFocusState = focusState.isFocused
-            isFocused = focusState.isFocused
-            if (!focusState.isFocused) {
-                val finalSeconds = convertDigitsToSeconds(rawDigits)
-                onSecondsChanged(finalSeconds)
-                val dispStr = formatSecondsToDisplayString(finalSeconds)
-                textFieldValue = TextFieldValue(text = dispStr)
-            }
-        }
-    }
-
-    LaunchedEffect(initialSeconds) {
-        if (!isFocused) {
-            val finalSeconds = initialSeconds ?: 0
-            val dispStr = formatSecondsToDisplayString(finalSeconds)
-            textFieldValue = TextFieldValue(text = dispStr)
-            val h = finalSeconds / 3600
-            val m = (finalSeconds % 3600) / 60
-            val s = finalSeconds % 60
-            val totalStr = String.format("%d%02d%02d", h, m, s)
-            rawDigits = totalStr.trimStart('0').take(5)
-        }
-    }
-
-    LaunchedEffect(isFocused) {
-        if (isFocused) {
-            kotlinx.coroutines.delay(50)
-            val editStr = formatSecondsToEditingString(convertDigitsToSeconds(rawDigits))
-            textFieldValue = TextFieldValue(
-                text = editStr,
-                selection = TextRange(0, editStr.length)
-            )
-        }
-    }
-
-    OutlinedTextField(
-        value = textFieldValue,
-        onValueChange = { newValue ->
-            if (!isFocused) {
-                textFieldValue = newValue
-                return@OutlinedTextField
-            }
-
-            val oldText = textFieldValue.text
-            val newText = newValue.text
-
-            if (newText == oldText) {
-                // Only selection/cursor position changed (user clicked)
-                textFieldValue = newValue
-                return@OutlinedTextField
-            }
-
-            val oldDigits = oldText.filter { it.isDigit() }
-            val newDigits = newText.filter { it.isDigit() }
-
-            val isSelectAll = textFieldValue.selection.start == 0 && textFieldValue.selection.end == oldText.length && oldText.isNotEmpty()
-            if (isSelectAll) {
-                val wasDeletion = newText.length < oldText.length && newDigits.isEmpty()
-                if (wasDeletion) {
-                    rawDigits = ""
-                } else {
-                    rawDigits = newDigits.take(5)
-                }
-                val formatted = formatRawDigitsToEditingString(rawDigits)
-                textFieldValue = TextFieldValue(
-                    text = formatted,
-                    selection = TextRange(formatted.length)
-                )
-                onSecondsChanged(convertDigitsToSeconds(rawDigits))
-                return@OutlinedTextField
-            }
-
-            if (newDigits.length < oldDigits.length) {
-                // Backspace / Deletion
-                if (rawDigits.isNotEmpty()) {
-                    rawDigits = rawDigits.dropLast(1)
-                }
-                val formatted = formatRawDigitsToEditingString(rawDigits)
-                textFieldValue = TextFieldValue(
-                    text = formatted,
-                    selection = TextRange(formatted.length)
-                )
-                onSecondsChanged(convertDigitsToSeconds(rawDigits))
-            } else {
-                // Insertion / Typing
-                val parsedDigits = newDigits.trimStart('0')
-                if (parsedDigits.length <= 5) {
-                    rawDigits = parsedDigits
-                    val formatted = formatRawDigitsToEditingString(rawDigits)
-                    textFieldValue = TextFieldValue(
-                        text = formatted,
-                        selection = TextRange(formatted.length)
-                    )
-                    onSecondsChanged(convertDigitsToSeconds(rawDigits))
-                }
-            }
-        },
-        modifier = focusModifier,
-        textStyle = TextStyle(fontSize = 14.sp, color = TextDark, textAlign = TextAlign.Center),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BluePrimary,
-            unfocusedBorderColor = BorderLight
-        ),
-        placeholder = { Text(placeholder, fontSize = 12.sp) }
-    )
-}
-
-private fun formatSecondsToDisplayString(seconds: Int): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m, s)
-    } else {
-        String.format("%d:%02d", m, s)
-    }
-}
-
-private fun formatSecondsToEditingString(seconds: Int): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return String.format("%02d:%02d:%02d", h, m, s)
-}
-
-private fun formatRawDigitsToEditingString(digits: String): String {
-    val padded = digits.padStart(5, '0')
-    val h = padded.substring(0, 1).toInt()
-    val m = padded.substring(1, 3).toInt()
-    val s = padded.substring(3, 5).toInt()
-    return String.format("%02d:%02d:%02d", h, m, s)
-}
-
-private fun convertDigitsToSeconds(digits: String): Int {
-    if (digits.isEmpty()) return 0
-    val padded = digits.padStart(5, '0')
-    val h = padded.substring(0, 1).toInt()
-    val m = padded.substring(1, 3).toInt()
-    val s = padded.substring(3, 5).toInt()
-    return h * 3600 + m * 60 + s
-}
-
-@Composable
-fun CountdownTimerDialog(
+fun CountdownTimerScreen(
     exerciseName: String,
     remainingSeconds: Int,
     totalDuration: Int,
     isPaused: Boolean,
+    next: NextUp?,
     onTapTimer: () -> Unit,
     onDone: () -> Unit,
     onCancel: () -> Unit,
     onMinimize: () -> Unit
 ) {
     val soundPlayer = LocalSoundPlayer.current
-    val entrance = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        entrance.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
-    }
-    Dialog(onDismissRequest = onCancel) {
-        Card(
-            modifier = Modifier
-                .width(320.dp)
-                .scale(0.85f + 0.15f * entrance.value)
-                .alpha(entrance.value),
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = exerciseName,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                    color = TextDark,
-                    textAlign = TextAlign.Center
-                )
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                // Circular Timer Representation - Center aligned & clickable to pause/resume
-                val urgent = !isPaused && remainingSeconds in 1..3
-                val urgencyScale by animateFloatAsState(
-                    targetValue = if (urgent) 1.08f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-                    label = "urgencyPulse"
-                )
-                val urgencyTextColor by animateColorAsState(
-                    targetValue = if (urgent) GoldPR else TextDark,
-                    label = "urgencyTextColor"
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(160.dp)
-                        .scale(urgencyScale)
-                        .clip(CircleShape)
-                        .clickable { onTapTimer() }
-                ) {
-                    val progress = if (totalDuration > 0) remainingSeconds.toFloat() / totalDuration else 0f
-                    CircularProgressIndicator(
-                        progress = progress,
-                        modifier = Modifier.fillMaxSize(),
-                        color = if (isPaused) GoldPR else BluePrimary,
-                        trackColor = BorderLight,
-                        strokeWidth = 8.dp
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = formatTime(remainingSeconds),
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                            color = urgencyTextColor
-                        )
-                        if (isPaused) {
-                            Text(
-                                text = "PAUSED",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = GoldPR,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-                }
-                
-                Spacer(modifier = Modifier.height(28.dp))
-                
-                // Buttons at bottom: Cancel, Minimize, and Done side by side
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onCancel() },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text("Cancel", color = RedDanger, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-
-                    OutlinedButton(
-                        onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onMinimize() },
-                        modifier = Modifier.weight(1.2f),
-                        shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text("Minimize", fontSize = 13.sp)
-                    }
-
-                    Button(
-                        onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onDone() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
-                        shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
+    TimerScreen(
+        title = exerciseName,
+        remainingSeconds = remainingSeconds,
+        totalDuration = totalDuration,
+        ringNote = if (isPaused) "Paused, tap to resume" else "Tap to pause",
+        isPaused = isPaused,
+        onTapRing = onTapTimer,
+        onMinimize = onMinimize
+    ) {
+        NextUpText("After this", next)
+        Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
+        TimerButtons(
+            onMinimize = { soundPlayer.play(AppSound.BUTTON_TAP); onMinimize() },
+            action = "Done",
+            onAction = { soundPlayer.play(AppSound.BUTTON_TAP); onDone() }
+        )
+        TextButton(
+            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onCancel() },
+            modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)
+        ) { Text("Cancel timer", style = MaterialTheme.typography.labelLarge, color = Warm.colors.bad) }
     }
 }
 
-
+/** Rest between sets. Changing the rest time here also remembers it for the exercise. */
 @Composable
-fun RestTimerModal(
+fun RestTimerScreen(
     exerciseName: String,
     remainingSeconds: Int,
     totalDuration: Int,
+    next: NextUp?,
     onAdjust: (Int) -> Unit,
     onSkip: () -> Unit,
-    onDismissRequest: () -> Unit
+    onMinimize: () -> Unit
 ) {
     val soundPlayer = LocalSoundPlayer.current
-    val entrance = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        entrance.animateTo(1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
-    }
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false
-        )
+    TimerScreen(
+        title = "Rest",
+        remainingSeconds = remainingSeconds,
+        totalDuration = totalDuration,
+        onMinimize = onMinimize
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.4f * entrance.value))
-                .clickable { onDismissRequest() },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(16.dp)
-                    .alpha(entrance.value)
-                    .scale(0.9f + 0.1f * entrance.value)
-                    .clickable(enabled = false) { /* stop propagation */ },
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Rest Timer",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextBlue
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    val restUrgent = remainingSeconds in 1..3
-                    val urgencyScale by animateFloatAsState(
-                        targetValue = if (restUrgent) 1.08f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-                        label = "restTimerUrgencyPulse"
-                    )
-                    val restUrgencyTextColor by animateColorAsState(
-                        targetValue = if (restUrgent) GoldPR else TextDark,
-                        label = "restTimerUrgencyTextColor"
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(100.dp).scale(urgencyScale)
-                    ) {
-                        val progress = if (totalDuration > 0) remainingSeconds.toFloat() / totalDuration else 0f
-                        CircularProgressIndicator(
-                            progress = progress,
-                            modifier = Modifier.fillMaxSize(),
-                            color = if (restUrgent) GoldPR else BluePrimary,
-                            trackColor = BorderLight,
-                            strokeWidth = 6.dp
-                        )
-                        Text(
-                            text = formatTime(remainingSeconds),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                            color = restUrgencyTextColor
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    RestTimeStepper(seconds = totalDuration, onAdjust = onAdjust)
-                    Text(
-                        text = "Remembered for $exerciseName",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onDismissRequest() },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text("Minimize")
-                        }
-                        Button(
-                            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onSkip() },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text("Skip", color = Color.White)
-                        }
-                    }
-                }
+        NextUpText("Next up", next)
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RestStepButton(-REST_STEP_SECONDS, totalDuration, onAdjust)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Rest time", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+                Text(formatTime(totalDuration), style = MaterialTheme.typography.titleLarge)
             }
-        }
-    }
-}
-
-/** Shows a rest time with buttons to shorten or lengthen it. */
-@Composable
-fun RestTimeStepper(
-    seconds: Int,
-    onAdjust: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val soundPlayer = LocalSoundPlayer.current
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(
-            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onAdjust(-REST_STEP_SECONDS) },
-            enabled = seconds > MIN_REST_SECONDS,
-            modifier = Modifier.semantics { contentDescription = "Shorten rest by $REST_STEP_SECONDS seconds" }
-        ) {
-            Text("−${REST_STEP_SECONDS}s", fontWeight = FontWeight.Bold)
+            RestStepButton(REST_STEP_SECONDS, totalDuration, onAdjust)
         }
         Text(
-            text = formatTime(seconds),
-            modifier = Modifier.widthIn(min = 48.dp),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = TextDark,
+            text = "Remembered for $exerciseName",
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = Warm.colors.muted,
             textAlign = TextAlign.Center
         )
-        TextButton(
-            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onAdjust(REST_STEP_SECONDS) },
-            enabled = seconds < MAX_REST_SECONDS,
-            modifier = Modifier.semantics { contentDescription = "Lengthen rest by $REST_STEP_SECONDS seconds" }
-        ) {
-            Text("+${REST_STEP_SECONDS}s", fontWeight = FontWeight.Bold)
-        }
+        Spacer(Modifier.weight(1f).heightIn(min = 16.dp))
+        TimerButtons(
+            onMinimize = { soundPlayer.play(AppSound.BUTTON_TAP); onMinimize() },
+            action = "Skip rest",
+            onAction = { soundPlayer.play(AppSound.BUTTON_TAP); onSkip() }
+        )
     }
 }
 
-// --- Cooldown Banner ---
-
+/** Big ring on a coloured header with [controls] under it, or beside it in landscape. */
 @Composable
-fun CooldownBanner(
-    exerciseName: String,
+private fun TimerScreen(
+    title: String,
     remainingSeconds: Int,
     totalDuration: Int,
-    onSkip: () -> Unit,
-    modifier: Modifier = Modifier
+    onMinimize: () -> Unit,
+    ringNote: String? = null,
+    isPaused: Boolean = false,
+    onTapRing: (() -> Unit)? = null,
+    controls: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                // Mini timer
-                val cooldownUrgent = remainingSeconds in 1..3
-                val cooldownPulse by animateFloatAsState(
-                    targetValue = if (cooldownUrgent) 1.12f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-                    label = "cooldownBannerPulse"
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(36.dp).scale(cooldownPulse)
-                ) {
-                    val progress = if (totalDuration > 0) remainingSeconds.toFloat() / totalDuration else 0f
-                    CircularProgressIndicator(
-                        progress = progress,
-                        modifier = Modifier.fillMaxSize(),
-                        color = if (cooldownUrgent) GoldPR else BluePrimary,
-                        trackColor = Color.White.copy(alpha = 0.5f),
-                        strokeWidth = 3.dp
-                    )
-                    Text(
-                        text = remainingSeconds.toString(),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (cooldownUrgent) GoldPR else TextBlue
+    FullScreenDialog(onDismissRequest = onMinimize, onHeader = true) {
+        val ring: @Composable (Dp) -> Unit = { size ->
+            TimerRing(remainingSeconds, totalDuration, ringNote, isPaused, onTapRing, Modifier.size(size))
+        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val height = maxHeight
+            val width = maxWidth
+            if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                Row {
+                    CompositionLocalProvider(LocalContentColor provides Warm.colors.onHeader) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.44f)
+                                .fillMaxHeight()
+                                .background(Warm.colors.header)
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                ring((height - 120.dp).coerceAtMost(width * 0.36f))
+                            }
+                        }
+                    }
+                    Column(
+                        Modifier
+                            .weight(0.56f)
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = height)
+                            .height(IntrinsicSize.Min)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
+                            .padding(20.dp),
+                        content = controls
                     )
                 }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column {
-                    Text(
-                        text = "Rest",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextDark
+            } else {
+                Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = height).height(IntrinsicSize.Min)) {
+                    HillsHeader {
+                        Text(title, style = MaterialTheme.typography.headlineLarge)
+                        Spacer(Modifier.height(20.dp))
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            // Leaves room for the controls on short screens and with large text.
+                            ring((height - 430.dp * LocalDensity.current.fontScale).coerceIn(190.dp, width * 0.72f))
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Column(
+                        Modifier.weight(1f).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+                        content = controls
                     )
                 }
-            }
-            
-            val soundPlayer = LocalSoundPlayer.current
-            TextButton(
-                onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onSkip() },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                Text("Skip", color = BluePrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }
 }
-
-// --- Countdown Banner ---
 
 @Composable
-fun CountdownBanner(
-    exerciseName: String,
+private fun TimerRing(
     remainingSeconds: Int,
     totalDuration: Int,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    note: String?,
+    isPaused: Boolean,
+    onTap: (() -> Unit)?,
+    modifier: Modifier
 ) {
-    Card(
+    // A small pulse in the last three seconds.
+    val scale by animateFloatAsState(
+        targetValue = if (!isPaused && remainingSeconds in 1..3) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "timerPulse"
+    )
+    ProgressRing(
+        fraction = if (totalDuration > 0) remainingSeconds.toFloat() / totalDuration else 0f,
+        color = Warm.colors.onHeader,
+        track = Warm.colors.headerTrack,
+        stroke = 18.dp,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .then(if (onTap != null) Modifier.clickable(onClickLabel = if (isPaused) "Resume" else "Pause", onClick = onTap) else Modifier)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                // Mini timer
-                val countdownUrgent = remainingSeconds in 1..3
-                val countdownPulse by animateFloatAsState(
-                    targetValue = if (countdownUrgent) 1.12f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
-                    label = "countdownBannerPulse"
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(36.dp).scale(countdownPulse)
-                ) {
-                    val progress = if (totalDuration > 0) remainingSeconds.toFloat() / totalDuration else 0f
-                    CircularProgressIndicator(
-                        progress = progress,
-                        modifier = Modifier.fillMaxSize(),
-                        color = if (countdownUrgent) GoldPR else BluePrimary,
-                        trackColor = Color.White.copy(alpha = 0.5f),
-                        strokeWidth = 3.dp
-                    )
-                    Text(
-                        text = remainingSeconds.toString(),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (countdownUrgent) GoldPR else TextBlue
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Text(
-                    text = exerciseName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextDark
-                )
-            }
-            
-            val soundPlayer = LocalSoundPlayer.current
-            Button(
-                onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onDone() },
-                colors = ButtonDefaults.buttonColors(containerColor = GreenSuccess),
-                shape = MaterialTheme.shapes.extraSmall,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text("Done", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-        }
+        val time = formatTime(remainingSeconds)
+        Text(
+            time,
+            style = if (time.length > 5) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayLarge,
+            maxLines = 1
+        )
+        Text("left of ${formatTime(totalDuration)}", style = MaterialTheme.typography.bodyMedium)
+        if (note != null) Text(note, style = MaterialTheme.typography.labelSmall)
     }
 }
 
+@Composable
+private fun NextUpText(label: String, next: NextUp?) {
+    if (next == null) return
+    Text(label, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+    Text(next.name, style = MaterialTheme.typography.titleLarge)
+    Text(next.detail, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+}
 
-fun formatTime(seconds: Int): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m, s)
+@Composable
+private fun TimerButtons(onMinimize: () -> Unit, action: String, onAction: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SecondaryButton("Minimise", onMinimize, Modifier.weight(1f))
+        PrimaryButton(action, onAction, Modifier.weight(1.2f))
+    }
+}
+
+@Composable
+private fun RestStepButton(change: Int, current: Int, onAdjust: (Int) -> Unit, compact: Boolean = false) {
+    val soundPlayer = LocalSoundPlayer.current
+    val enabled = if (change < 0) current > MIN_REST_SECONDS else current < MAX_REST_SECONDS
+    val label = "${if (change < 0) "−" else "+"}${REST_STEP_SECONDS}s"
+    val modifier = Modifier.semantics {
+        contentDescription = "${if (change < 0) "Shorten" else "Lengthen"} rest by $REST_STEP_SECONDS seconds"
+    }
+    val onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onAdjust(change) }
+    val content = if (enabled) Warm.colors.ink else Warm.colors.muted
+    if (compact) {
+        TextButton(onClick, modifier, enabled, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = content)
+        }
     } else {
-        String.format("%d:%02d", m, s)
+        Box(
+            modifier = modifier
+                .cardShadow(Warm.colors, PillShape)
+                .clip(PillShape)
+                .background(Warm.colors.surface)
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 24.dp, vertical = 15.dp)
+        ) { Text(label, style = MaterialTheme.typography.labelLarge, color = content) }
     }
 }
 
+/** Compact rest time with buttons to change it, for the exercise screen. */
+@Composable
+fun RestTimeStepper(seconds: Int, onAdjust: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text("Rest", style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+        RestStepButton(-REST_STEP_SECONDS, seconds, onAdjust, compact = true)
+        Text(
+            text = formatTime(seconds),
+            modifier = Modifier.widthIn(min = 40.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = Warm.colors.ink,
+            textAlign = TextAlign.Center
+        )
+        RestStepButton(REST_STEP_SECONDS, seconds, onAdjust, compact = true)
+    }
+}
+
+/** A minimised timer. Tapping it opens the full timer again. */
+@Composable
+fun TimerBanner(
+    label: String,
+    remainingSeconds: Int,
+    action: String,
+    onAction: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val soundPlayer = LocalSoundPlayer.current
+    Surface(
+        onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onOpen() },
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = Warm.colors.ink,
+        contentColor = Warm.colors.onInk
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(formatTime(remainingSeconds), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onAction() }, modifier = Modifier.heightIn(min = 52.dp)) {
+                Text(action, style = MaterialTheme.typography.labelLarge, color = Warm.colors.onInk)
+            }
+        }
+    }
+}

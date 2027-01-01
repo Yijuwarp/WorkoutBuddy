@@ -1,45 +1,50 @@
 package com.example.workoutbuddy.ui.screens
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.workoutbuddy.data.Appearance
 import com.example.workoutbuddy.data.Equipment
+import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.theme.*
-import com.example.workoutbuddy.ui.components.EquipmentPickerList
+import com.example.workoutbuddy.ui.components.ChoiceChip
+import com.example.workoutbuddy.ui.components.DialogPanel
+import com.example.workoutbuddy.ui.components.DifficultySlider
+import com.example.workoutbuddy.ui.components.MenuSheet
+import com.example.workoutbuddy.ui.components.PrimaryButton
+import com.example.workoutbuddy.ui.components.RankBadge
+import com.example.workoutbuddy.ui.components.ScreenTitle
+import com.example.workoutbuddy.ui.components.SegmentedPills
+import com.example.workoutbuddy.ui.components.WarmCard
+import com.example.workoutbuddy.ui.components.WarmProgressBar
+import com.example.workoutbuddy.ui.components.warmTextFieldColors
+import com.example.workoutbuddy.viewmodel.WorkoutProgressionHelper
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     viewModel: WorkoutViewModel,
@@ -47,6 +52,7 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val profileState by viewModel.userProfile.collectAsState()
+    val appearance by viewModel.settings.appearance.collectAsState()
 
     // Form inputs state
     var nickname by rememberSaveable { mutableStateOf("") }
@@ -59,6 +65,7 @@ fun ProfileScreen(
     var showWorkoutLengthDialog by rememberSaveable { mutableStateOf(false) }
     var showManageExercises by rememberSaveable { mutableStateOf(false) }
     var showPermissionsScreen by rememberSaveable { mutableStateOf(false) }
+    var showPersonalDetails by rememberSaveable { mutableStateOf(false) }
 
     // Which profile version the inputs were last filled from. Saved with the inputs, so that
     // rotating the screen doesn't overwrite edits the user hasn't saved yet.
@@ -72,8 +79,8 @@ fun ProfileScreen(
             nickname = p.nickname
             gender = p.gender
             ageText = p.age.toString()
-            heightText = p.height.toInt().toString()
-            weightText = String.format("%.1f", p.weight)
+            heightText = formatNumber(p.height)
+            weightText = formatNumber(p.weight)
         }
     }
 
@@ -103,402 +110,163 @@ fun ProfileScreen(
         return
     }
 
-    val scrollState = rememberScrollState()
+    if (showPersonalDetails) {
+        BackHandler { showPersonalDetails = false }
+        Column(modifier = modifier.fillMaxSize().background(Warm.colors.page)) {
+            ScreenTitle("Personal details", onBack = { showPersonalDetails = false })
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                FormField("Nickname", nickname, { nickname = it })
+
+                Column {
+                    FieldLabel("Gender")
+                    val genders = listOf("Male", "Female", "Other")
+                    SegmentedPills(
+                        options = genders,
+                        selectedIndex = genders.indexOf(gender),
+                        onSelect = { gender = genders[it] }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    FormField("Age", ageText, { ageText = it }, Modifier.weight(1f), KeyboardType.Number)
+                    FormField("Height (cm)", heightText, { heightText = it }, Modifier.weight(1f), KeyboardType.Decimal)
+                    FormField("Weight (kg)", weightText, { weightText = it }, Modifier.weight(1f), KeyboardType.Decimal)
+                }
+
+                PrimaryButton(
+                    text = "Save changes",
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    onClick = {
+                        val ageVal = ageText.toIntOrNull()
+                        val heightVal = heightText.replace(",", ".").toDoubleOrNull()
+                        val weightVal = weightText.replace(",", ".").toDoubleOrNull()
+
+                        if (nickname.isBlank()) {
+                            Toast.makeText(context, "Nickname cannot be empty", Toast.LENGTH_SHORT).show()
+                        } else if (ageVal == null || ageVal <= 0 || ageVal > 120) {
+                            Toast.makeText(context, "Please enter a valid age", Toast.LENGTH_SHORT).show()
+                        } else if (heightVal == null || heightVal <= 0.0 || heightVal > 300.0) {
+                            Toast.makeText(context, "Please enter a valid height", Toast.LENGTH_SHORT).show()
+                        } else if (weightVal == null || weightVal <= 0.0 || weightVal > 500.0) {
+                            Toast.makeText(context, "Please enter a valid weight", Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.updateUserProfile(nickname, ageVal, heightVal, weightVal, gender)
+                            Toast.makeText(context, "Profile updated successfully!", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+            }
+        }
+        return
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(LightBackground)
-            .verticalScroll(scrollState)
-            .padding(16.dp)
+            .background(Warm.colors.page)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 16.dp)
     ) {
         profileState?.let { p ->
-            // --- Premium Scores Card ---
-            ProfileScoresCard(
-                nickname = p.nickname,
-                strengthScore = p.strengthScore,
-                staminaScore = p.staminaScore,
-                modifier = Modifier.padding(bottom = 24.dp)
-            )
+            val rank = WorkoutViewModel.deriveRankTier(p.strengthScore, p.staminaScore)
 
-            // --- Profile Form Details (collapsible, starts collapsed) ---
-            var personalDetailsExpanded by rememberSaveable { mutableStateOf(false) }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { personalDetailsExpanded = !personalDetailsExpanded }
-                    .padding(top = 4.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            ScreenTitle(p.nickname) {
                 Text(
-                    text = "Personal Details",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextDark
+                    rank,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Warm.colors.ink
                 )
-                Icon(
-                    imageVector = if (personalDetailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (personalDetailsExpanded) "Collapse personal details" else "Expand personal details",
-                    tint = TextMuted
+                RankBadge(rank, size = 48.dp)
+            }
+
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ScoreCard("Strength", p.strengthScore, rank, Warm.colors.type(WorkoutType.PUSH).mark, Modifier.weight(1f))
+                    ScoreCard("Stamina", p.staminaScore, rank, Warm.colors.type(WorkoutType.PULL).mark, Modifier.weight(1f))
+                }
+
+                Text(
+                    "Appearance",
+                    modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Warm.colors.ink
                 )
-            }
+                SegmentedPills(
+                    options = Appearance.entries.map { it.label },
+                    selectedIndex = appearance.ordinal,
+                    onSelect = { viewModel.settings.setAppearance(Appearance.entries[it]) }
+                )
 
-            androidx.compose.animation.AnimatedVisibility(
-                visible = personalDetailsExpanded,
-                enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
-            ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    // Nickname Input
-                    Text("Nickname", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                    OutlinedTextField(
-                        value = nickname,
-                        onValueChange = { nickname = it },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BluePrimary,
-                            unfocusedBorderColor = BorderLight
-                        )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                SettingRow("Personal details", onClick = { showPersonalDetails = true })
+                SettingRow(
+                    "Rest timers",
+                    value = if (p.restTimerEnabled) "On" else "Off",
+                    modifier = Modifier.toggleable(
+                        value = p.restTimerEnabled,
+                        role = Role.Switch,
+                        onValueChange = { viewModel.setRestTimerEnabled(it) }
                     )
-
-                    // Gender Row Selectors
-                    Text("Gender", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf("Male", "Female", "Other").forEach { option ->
-                            val isSelected = gender == option
-                            val border = BorderStroke(1.5.dp, if (isSelected) BluePrimary else BorderLight)
-                            val bg = if (isSelected) LightBlueContainer else Color.Transparent
-
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp)
-                                    .clickable { gender = option },
-                                shape = MaterialTheme.shapes.medium,
-                                border = border,
-                                colors = CardDefaults.cardColors(containerColor = bg)
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = option,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) BluePrimary else TextMuted,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Numeric stats: Age, Height, Weight
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Age field
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Age", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                            OutlinedTextField(
-                                value = ageText,
-                                onValueChange = { ageText = it },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
-                                )
-                            )
-                        }
-
-                        // Height field
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Height (cm)", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                            OutlinedTextField(
-                                value = heightText,
-                                onValueChange = { heightText = it },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
-                                )
-                            )
-                        }
-
-                        // Weight field
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Weight (kg)", fontWeight = FontWeight.Bold, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
-                            OutlinedTextField(
-                                value = weightText,
-                                onValueChange = { weightText = it },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BluePrimary,
-                                    unfocusedBorderColor = BorderLight
-                                )
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // Save Details Button
-                    Button(
-                        onClick = {
-                            val ageVal = ageText.toIntOrNull()
-                            val heightVal = heightText.toDoubleOrNull()
-                            val weightVal = weightText.replace(",", ".").toDoubleOrNull()
-
-                            if (nickname.isBlank()) {
-                                Toast.makeText(context, "Nickname cannot be empty", Toast.LENGTH_SHORT).show()
-                            } else if (ageVal == null || ageVal <= 0 || ageVal > 120) {
-                                Toast.makeText(context, "Please enter a valid age", Toast.LENGTH_SHORT).show()
-                            } else if (heightVal == null || heightVal <= 0.0 || heightVal > 300.0) {
-                                Toast.makeText(context, "Please enter a valid height", Toast.LENGTH_SHORT).show()
-                            } else if (weightVal == null || weightVal <= 0.0 || weightVal > 500.0) {
-                                Toast.makeText(context, "Please enter a valid weight", Toast.LENGTH_SHORT).show()
-                            } else {
-                                viewModel.updateUserProfile(nickname, ageVal, heightVal, weightVal, gender)
-                                Toast.makeText(context, "Profile updated successfully!", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save Changes", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                    }
-                }
-            }
-            }
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            // --- Settings ---
-            Text(
-                text = "Settings",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextDark,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Rest Timers", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                        Text(
-                            "Auto-start a rest timer after each set",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Switch(
-                        checked = p.restTimerEnabled,
-                        onCheckedChange = { viewModel.setRestTimerEnabled(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = BluePrimary,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = TextMuted.copy(alpha = 0.5f),
-                            uncheckedBorderColor = SlateBorder
-                        )
-                    )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showEquipmentScreen = true }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Equipment", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                        Text(
-                            "Only show workouts using gear you own",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showDifficultyDialog = true }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Difficulty", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                        Text(
-                            "Currently: ${p.difficultyCeiling?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Easy"}",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showWorkoutLengthDialog = true }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Workout Length", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                        Text(
-                            "Currently: ${WORKOUT_LENGTH_OPTIONS.firstOrNull { it.first == p.workoutLengthMinutes }?.second ?: "45 min"}",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showManageExercises = true }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Manage Exercises", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                        Text(
-                            "Show more or less of specific exercises",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showPermissionsScreen = true }
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("App Permissions", fontWeight = FontWeight.Bold, color = TextDark, fontSize = 14.sp)
-                        Text(
-                            "Manage background battery, notifications & exact timers",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = TextMuted)
-                }
+                )
+                SettingRow(
+                    "Equipment",
+                    value = "${Equipment.parseCsv(p.equipmentOwned).size} of ${Equipment.entries.size}",
+                    onClick = { showEquipmentScreen = true }
+                )
+                SettingRow(
+                    "Difficulty",
+                    value = p.difficultyCeiling?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Easy",
+                    onClick = { showDifficultyDialog = true }
+                )
+                SettingRow(
+                    "Workout length",
+                    value = WORKOUT_LENGTH_OPTIONS.firstOrNull { it.first == p.workoutLengthMinutes }?.second ?: "45 min",
+                    onClick = { showWorkoutLengthDialog = true }
+                )
+                SettingRow("Manage exercises", onClick = { showManageExercises = true })
+                SettingRow("App permissions", onClick = { showPermissionsScreen = true })
             }
         } ?: Box(
             modifier = Modifier.fillMaxWidth().height(200.dp),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = BluePrimary)
+            CircularProgressIndicator(color = Warm.colors.ink)
         }
-        
-        Spacer(modifier = Modifier.height(80.dp)) // Extra padding at bottom
     }
 
     if (showWorkoutLengthDialog) {
-        Dialog(onDismissRequest = { showWorkoutLengthDialog = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        MenuSheet("Workout length", onDismiss = { showWorkoutLengthDialog = false }) {
+            Text(
+                "Short workouts skip the cardio finisher.",
+                modifier = Modifier.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = Warm.colors.muted
+            )
+            FlowRow(
+                modifier = Modifier.padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        "Workout Length",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                        color = TextDark
-                    )
-                    Text(
-                        "Auto-generated workouts are sized to fit. Short workouts skip the cardio finisher.",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-                    )
-                    WORKOUT_LENGTH_OPTIONS.forEach { (minutes, label) ->
-                        val isSelected = profileState?.workoutLengthMinutes == minutes
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 8.dp)
-                                .clickable {
-                                    viewModel.setWorkoutLength(minutes)
-                                    showWorkoutLengthDialog = false
-                                },
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.5.dp, if (isSelected) BluePrimary else BorderLight),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) LightBlueContainer else Color.Transparent
-                            )
-                        ) {
-                            Text(
-                                text = label,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) BluePrimary else TextDark,
-                                fontSize = 14.sp,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                            )
+                WORKOUT_LENGTH_OPTIONS.forEach { (minutes, label) ->
+                    ChoiceChip(
+                        text = label,
+                        selected = profileState?.workoutLengthMinutes == minutes,
+                        onClick = {
+                            viewModel.setWorkoutLength(minutes)
+                            showWorkoutLengthDialog = false
                         }
-                    }
+                    )
                 }
             }
         }
@@ -516,61 +284,126 @@ fun ProfileScreen(
         }
 
         Dialog(onDismissRequest = { showDifficultyDialog = false }) {
-            Card(
+            DialogPanel(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .scale(0.92f + 0.08f * entrance.value)
-                    .alpha(entrance.value),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    .alpha(entrance.value)
+                    .verticalScroll(rememberScrollState())
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Difficulty",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
-                            color = TextDark
-                        )
-                        IconButton(onClick = { showDifficultyDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
-                        }
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        "Picking a higher tier also unlocks exercises at every tier below it.",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
+                        "Difficulty",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Warm.colors.ink
                     )
-
-                    com.example.workoutbuddy.ui.components.DifficultySlider(
-                        selected = selected,
-                        onSelectedChange = { selected = it },
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-                    Button(
-                        onClick = {
-                            viewModel.setDifficultyCeiling(selected)
-                            showDifficultyDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { showDifficultyDialog = false }) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Warm.colors.muted)
                     }
                 }
+                Text(
+                    "A higher level also includes everything below it.",
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Warm.colors.muted
+                )
+                DifficultySlider(
+                    selected = selected,
+                    onSelectedChange = { selected = it },
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                PrimaryButton(
+                    text = "Save",
+                    onClick = {
+                        viewModel.setDifficultyCeiling(selected)
+                        showDifficultyDialog = false
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
+
+@Composable
+private fun FieldLabel(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(bottom = 4.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = Warm.colors.muted
+    )
+}
+
+@Composable
+private fun FormField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    Column(modifier = modifier) {
+        FieldLabel(label)
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            colors = warmTextFieldColors()
+        )
+    }
+}
+
+@Composable
+private fun ScoreCard(label: String, score: Double, rank: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    WarmCard(modifier = modifier) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
+            Text("${score.toInt()}", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        WarmProgressBar(WorkoutProgressionHelper.progressThroughRank(rank, score), color = color)
+    }
+}
+
+/** A setting with its current [value], or an arrow if it has none. Pass [onClick], or make [modifier] clickable. */
+@Composable
+private fun SettingRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+        if (value != null) {
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+        } else {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
+        }
+    }
+    HorizontalDivider(color = Warm.colors.line)
+}
+
 /**
- * Rank badge, nickname, and strength/stamina score circles. Shared between [ProfileScreen]
- * and the Body tab's Results view so both render the same "who am I" header.
+ * Rank badge, nickname, and strength/stamina scores. Shared by the Body tab's Results view and
+ * onboarding so both show the same "who am I" header.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScoresCard(
     nickname: String,
@@ -578,246 +411,40 @@ fun ProfileScoresCard(
     staminaScore: Double,
     modifier: Modifier = Modifier
 ) {
-    val rankTier = remember(strengthScore, staminaScore) {
-        WorkoutViewModel.deriveRankTier(strengthScore, staminaScore)
-    }
+    val rank = WorkoutViewModel.deriveRankTier(strengthScore, staminaScore)
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = BorderStroke(
-            1.dp,
-            Brush.horizontalGradient(
-                colors = listOf(
-                    StrengthRoseBorder.copy(alpha = 0.4f),
-                    BorderLight,
-                    StaminaCyanBorder.copy(alpha = 0.4f)
-                )
-            )
-        )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFF181C28),
-                            Color(0xFF141822)
-                        )
-                    )
-                )
-                .padding(18.dp)
+    WarmCard(modifier = modifier) {
+        // The scores drop to a second line when large text leaves no room beside the name.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Rank badge + name on the left
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        BluePrimary.copy(alpha = 0.25f),
-                                        Color(0xFF1E2533)
-                                    )
-                                )
-                            )
-                            .border(
-                                BorderStroke(
-                                    1.5.dp,
-                                    Brush.sweepGradient(
-                                        listOf(
-                                            StrengthRoseBorder,
-                                            BluePrimary,
-                                            StaminaCyanBorder,
-                                            StrengthRoseBorder
-                                        )
-                                    )
-                                ),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = WorkoutViewModel.rankBadgeRes(rankTier)),
-                            contentDescription = "$rankTier rank badge",
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = nickname,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = (-0.5).sp
-                            ),
-                            color = TextDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = BluePrimary.copy(alpha = 0.15f),
-                            border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.3f))
-                        ) {
-                            Text(
-                                text = "LEVEL: ${rankTier.uppercase()}",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Black,
-                                color = TextBlue,
-                                letterSpacing = 0.2.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
+                RankBadge(rank, size = 48.dp)
+                Column(modifier = Modifier.widthIn(max = 160.dp)) {
+                    Text(
+                        nickname,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Warm.colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(rank, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
                 }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // 2 Scores on the right
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Strength Score Group
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0xFF4C1D24),
-                                            StrengthRoseBg
-                                        )
-                                    )
-                                )
-                                .border(
-                                    BorderStroke(1.5.dp, StrengthRoseBorder.copy(alpha = 0.85f)),
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FitnessCenter,
-                                    contentDescription = null,
-                                    tint = StrengthRoseLight,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "${strengthScore.toInt()}",
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
-                                    lineHeight = 20.sp
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(StrengthRoseLight)
-                            )
-                            Text(
-                                text = "STRENGTH",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = StrengthRoseLight,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    }
-
-                    // Stamina Score Group
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0xFF143B45),
-                                            StaminaCyanBg
-                                        )
-                                    )
-                                )
-                                .border(
-                                    BorderStroke(1.5.dp, StaminaCyanBorder.copy(alpha = 0.85f)),
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    tint = StaminaCyanLight,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "${staminaScore.toInt()}",
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = Color.White,
-                                    lineHeight = 20.sp
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(StaminaCyanLight)
-                            )
-                            Text(
-                                text = "STAMINA",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = StaminaCyanLight,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
+            }
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                listOf("Strength" to strengthScore, "Stamina" to staminaScore).forEach { (label, score) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${score.toInt()}", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
                     }
                 }
             }

@@ -1,6 +1,5 @@
 package com.example.workoutbuddy.viewmodel
 
-import com.example.workoutbuddy.R
 import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.MuscleGroupRecoveryEntity
 import com.example.workoutbuddy.data.database.UserProfileEntity
@@ -280,29 +279,28 @@ object WorkoutProgressionHelper {
         return 100.0 - decayedFatigue
     }
 
+    /** Every rank with the average score it ends at. */
+    private val RANK_LIMITS = listOf(
+        "Bronze" to 60.0,
+        "Silver" to 80.0,
+        "Gold" to 100.0,
+        "Platinum" to 125.0,
+        "Diamond" to 160.0,
+        "Master" to 200.0,
+        "Grandmaster" to 260.0
+    )
+
     fun deriveRankTier(strengthScore: Double, staminaScore: Double): String {
-        val avg = (strengthScore + staminaScore) / 2.0
-        return when {
-            avg < 60.0 -> "Bronze"
-            avg < 80.0 -> "Silver"
-            avg < 100.0 -> "Gold"
-            avg < 125.0 -> "Platinum"
-            avg < 160.0 -> "Diamond"
-            avg < 200.0 -> "Master"
-            avg < 260.0 -> "Grandmaster"
-            else -> "Legend"
-        }
+        val average = (strengthScore + staminaScore) / 2.0
+        return RANK_LIMITS.find { (_, limit) -> average < limit }?.first ?: "Legend"
     }
 
-    fun rankBadgeRes(tier: String): Int = when (tier) {
-        "Bronze" -> R.drawable.badge_bronze
-        "Silver" -> R.drawable.badge_silver
-        "Gold" -> R.drawable.badge_gold
-        "Platinum" -> R.drawable.badge_platinum
-        "Diamond" -> R.drawable.badge_diamond
-        "Master" -> R.drawable.badge_master
-        "Grandmaster" -> R.drawable.badge_grandmaster
-        else -> R.drawable.badge_legend
+    /** How far [score] is through the scores of [rank], from 0 to 1. */
+    fun progressThroughRank(rank: String, score: Double): Float {
+        val index = RANK_LIMITS.indexOfFirst { it.first == rank }
+        if (index < 0) return 1f
+        val start = if (index == 0) 0.0 else RANK_LIMITS[index - 1].second
+        return ((score - start) / (RANK_LIMITS[index].second - start)).toFloat().coerceIn(0f, 1f)
     }
 
     private fun ageMultStrengthFor(age: Int): Double = when {

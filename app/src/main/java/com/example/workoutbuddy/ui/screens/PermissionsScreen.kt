@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.activity.compose.BackHandler
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,38 +9,34 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.workoutbuddy.audio.AppSound
-import com.example.workoutbuddy.theme.*
+import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.ui.components.ScreenTitle
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PermissionsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val soundPlayer = LocalSoundPlayer.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -71,249 +68,109 @@ fun PermissionsScreen(
         isNotificationGranted = granted || checkNotificationPermission(context)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "App Permissions",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
-                        )
-                        Text(
-                            text = "Manage background timers, alerts & battery settings",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        soundPlayer.play(AppSound.POP)
-                        onBack()
-                    }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = BluePrimary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-            )
-        },
+    Column(
         modifier = modifier
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(LightBackground)
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Header Info Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = LightBlueContainer),
-                border = BorderStroke(1.dp, BluePrimary.copy(alpha = 0.3f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = BluePrimary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Permissions ensure rest timers keep running in the background and workout reminders arrive on schedule.",
-                        style = MaterialTheme.typography.bodyMedium.copy(color = TextDark, fontWeight = FontWeight.Medium),
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                }
+            .fillMaxSize()
+            .background(Warm.colors.page)
+            .verticalScroll(rememberScrollState())
+    ) {
+        ScreenTitle(
+            text = "App permissions",
+            onBack = {
+                soundPlayer.play(AppSound.POP)
+                onBack()
             }
-
+        )
+        Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
             Text(
-                text = "Permission List & Status",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextMuted,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                text = "These keep rest timers and reminders reliable.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Warm.colors.muted,
+                modifier = Modifier.padding(bottom = 4.dp)
             )
-
-            // 1. Notifications Permission Card
-            PermissionStatusCard(
-                icon = Icons.Default.Notifications,
-                title = "Notifications",
-                subtitle = "Daily workout reminders and rest-timer alerts",
-                isGranted = isNotificationGranted,
-                onGrantClick = {
+            PermissionList(
+                isNotificationGranted = isNotificationGranted,
+                isBatteryUnrestricted = isBatteryUnrestricted,
+                isExactAlarmGranted = isExactAlarmGranted,
+                onNotificationClick = {
                     soundPlayer.play(AppSound.BUTTON_TAP)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                     } else {
                         openAppSettings(context)
                     }
-                }
-            )
-
-            // 2. Unrestricted Battery Permission Card
-            PermissionStatusCard(
-                icon = Icons.Default.BatteryChargingFull,
-                title = "Unrestricted Battery",
-                subtitle = "Prevents system background killer from stopping active rest timers",
-                isGranted = isBatteryUnrestricted,
-                onGrantClick = {
+                },
+                onBatteryClick = {
                     soundPlayer.play(AppSound.BUTTON_TAP)
                     openBatterySettings(context)
-                }
-            )
-
-            // 3. Alarms & Reminders Permission Card
-            PermissionStatusCard(
-                icon = Icons.Default.Alarm,
-                title = "Alarms & Exact Timers",
-                subtitle = "Guarantees rest timers fire precisely to the exact second",
-                isGranted = isExactAlarmGranted,
-                onGrantClick = {
+                },
+                onAlarmClick = {
                     soundPlayer.play(AppSound.BUTTON_TAP)
                     openAlarmSettings(context)
-                }
+                },
+                grantedClickable = true
             )
-
-            Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+}
+
+/**
+ * The three permissions the app asks for, shared by this screen and onboarding.
+ * With [grantedClickable] a granted row can still be tapped, to get to its system setting.
+ */
+@Composable
+internal fun PermissionList(
+    isNotificationGranted: Boolean,
+    isBatteryUnrestricted: Boolean,
+    isExactAlarmGranted: Boolean,
+    onNotificationClick: () -> Unit,
+    onBatteryClick: () -> Unit,
+    onAlarmClick: () -> Unit,
+    grantedClickable: Boolean = false
+) {
+    Column {
+        PermissionRow("Notifications", "Reminders and rest alerts", isNotificationGranted, grantedClickable, onNotificationClick)
+        PermissionRow("Unrestricted battery", "Keeps timers running", isBatteryUnrestricted, grantedClickable, onBatteryClick)
+        PermissionRow("Alarms & reminders", "Exact rest timers", isExactAlarmGranted, grantedClickable, onAlarmClick)
     }
 }
 
 @Composable
-private fun PermissionStatusCard(
-    icon: ImageVector,
+private fun PermissionRow(
     title: String,
-    subtitle: String,
+    description: String,
     isGranted: Boolean,
-    onGrantClick: () -> Unit
+    grantedClickable: Boolean,
+    onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                enabled = !isGranted || grantedClickable,
+                onClickLabel = if (isGranted) "Open settings" else "Grant",
+                role = Role.Button,
+                onClick = onClick
+            )
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 2.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(if (isGranted) GreenSuccess.copy(alpha = 0.15f) else LightBlueContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (isGranted) GreenSuccess else BluePrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextDark
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Status Badge
-                Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
-                    color = if (isGranted) GreenSuccess.copy(alpha = 0.15f) else AmberWarning.copy(alpha = 0.15f),
-                    border = BorderStroke(1.dp, if (isGranted) GreenSuccess.copy(alpha = 0.4f) else AmberWarning.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isGranted) Icons.Default.CheckCircle else Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = if (isGranted) GreenSuccess else AmberWarning,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isGranted) "Granted" else "Not Granted",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isGranted) GreenSuccess else AmberWarning
-                        )
-                    }
-                }
-
-                if (!isGranted) {
-                    Button(
-                        onClick = onGrantClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = BluePrimary),
-                        shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text("Grant Permission", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onGrantClick,
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, BorderLight),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text("Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextMuted)
-                    }
-                }
-            }
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
         }
+        Text(
+            text = if (isGranted) "Granted" else "Grant",
+            style = MaterialTheme.typography.titleSmall,
+            color = if (isGranted) Warm.colors.good else Warm.colors.ink
+        )
     }
+    HorizontalDivider(color = Warm.colors.line)
 }
 
 // Helper Functions to check Android permissions
-private fun checkNotificationPermission(context: Context): Boolean {
+internal fun checkNotificationPermission(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -322,12 +179,12 @@ private fun checkNotificationPermission(context: Context): Boolean {
     }
 }
 
-private fun checkBatteryOptimization(context: Context): Boolean {
+internal fun checkBatteryOptimization(context: Context): Boolean {
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     return powerManager?.isIgnoringBatteryOptimizations(context.packageName) ?: true
 }
 
-private fun checkExactAlarmPermission(context: Context): Boolean {
+internal fun checkExactAlarmPermission(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
         alarmManager?.canScheduleExactAlarms() ?: true

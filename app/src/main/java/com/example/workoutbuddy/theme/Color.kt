@@ -1,51 +1,141 @@
 package com.example.workoutbuddy.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
-val BluePrimary = Color(0xFF3B82F6)
-val BlueSecondary = Color(0xFF60A5FA)
-val BlueAccent = Color(0xFF60A5FA)
+/** The five kinds of workout, each with its own colour. [id] is the category stored in the database. */
+enum class WorkoutType(val id: String, val label: String) {
+    PUSH("PUSH", "Push"),
+    PULL("PULL", "Pull"),
+    LOWER_BODY("LOWER_BODY", "Lower body"),
+    CARDIO("CARDIO", "Cardio"),
+    FULL_BODY("FULL_BODY", "Full body");
 
-val LightBackground = Color(0xFF0B0E14)
-val LightSurface = Color(0xFF161B26)
-val TextDark = Color(0xFFF1F5F9)
-val TextMuted = Color(0xFF8A94A6)
-val TextBlue = Color(0xFF60A5FA)
+    companion object {
+        fun from(category: String?): WorkoutType? = entries.find { it.id == category }
+    }
+}
 
-val LightBlueContainer = Color(0xFF1E2533)
-val BorderLight = Color(0xFF2A3142)
+private val Aubergine = Color(0xFF2D1A3A)
 
-val GoldPR = Color(0xFFFBBF24)
-val GreenSuccess = Color(0xFF22C55E)
-val RedDanger = Color(0xFFEF4444)
-val RedDangerLight = Color(0xFFF87171)
-val RedDangerBg = Color(0xFF2A1418)
+/** The colour that stands for a workout type: [fill] for headers and tags, [mark] for bars and dots. */
+data class TypeColor(val fill: Color, val onFill: Color, val mark: Color)
 
-val RoseAccent = Color(0xFFE11D48)
-val SlateButton = Color(0xFF475569)
-val SlateDarker = Color(0xFF1E293B)
-val SlateBorder = Color(0xFF64748B)
+private val LightTypes = mapOf(
+    WorkoutType.PUSH to TypeColor(Color(0xFFFF9580), Aubergine, Color(0xFFCB766F)),
+    WorkoutType.PULL to TypeColor(Color(0xFF8FCDF2), Aubergine, Color(0xFF7297BB)),
+    WorkoutType.LOWER_BODY to TypeColor(Color(0xFFFFD264), Aubergine, Color(0xFFAB8853)),
+    WorkoutType.CARDIO to TypeColor(Color(0xFF8EDCB5), Aubergine, Color(0xFF6C988A)),
+    WorkoutType.FULL_BODY to TypeColor(Color(0xFFCDB2F5), Aubergine, Color(0xFF9D84BD))
+)
 
-val AmberWarning = Color(0xFFF59E0B)
-val AmberWarningBgLight = Color(0xFF1F170A)
-val AmberWarningBgStrong = Color(0xFF2A1F0A)
+private val DarkTypes = mapOf(
+    WorkoutType.PUSH to TypeColor(Color(0xFFB3533E), Color.White, Color(0xFFB3533E)),
+    WorkoutType.PULL to TypeColor(Color(0xFF40789A), Color.White, Color(0xFF40789A)),
+    // Yellow turns muddy when darkened like the others, so it stays golden with dark text.
+    WorkoutType.LOWER_BODY to TypeColor(Color(0xFFDDAA3C), Aubergine, Color(0xFFDDAA3C)),
+    WorkoutType.CARDIO to TypeColor(Color(0xFF3D7D5D), Color.White, Color(0xFF3D7D5D)),
+    WorkoutType.FULL_BODY to TypeColor(Color(0xFF8064A8), Color.White, Color(0xFF8064A8))
+)
 
-val YoutubeRed = Color(0xFFFF0000)
+// The page takes on a wash of the workout's colour in light mode.
+private val LightWash = mapOf(
+    WorkoutType.PUSH to Color(0xFFFFEEEB),
+    WorkoutType.PULL to Color(0xFFEDF7FD),
+    WorkoutType.LOWER_BODY to Color(0xFFFFF8E6),
+    WorkoutType.CARDIO to Color(0xFFEDF9F3),
+    WorkoutType.FULL_BODY to Color(0xFFF7F3FD)
+)
 
-// Performance (intensity) and Burn (calorie) dials, plus the floating numbers that mirror them
-val PerformanceRed = Color(0xFFFF4D5E)
-val BurnAmber = Color(0xFFFFB020)
-val PurpleAccent = Color(0xFFA855F7)
+/**
+ * Every colour the app uses. Text and main buttons are [ink], with [onInk] on top.
+ * Read it with [Warm.colors]; it already accounts for light/dark and the current workout.
+ */
+data class WarmColors(
+    val isDark: Boolean,
+    val page: Color,
+    val surface: Color,
+    /** Quiet fill on top of a surface: number keys, info boxes, selected rows. */
+    val tint: Color,
+    val ink: Color,
+    val onInk: Color,
+    val muted: Color,
+    val line: Color,
+    /** Unfilled part of bars, rings and sliders. */
+    val track: Color,
+    /** Borders of controls such as text fields, empty check marks and outlined buttons. */
+    val outline: Color,
+    val good: Color,
+    val warning: Color,
+    val bad: Color,
+    val record: Color,
+    val sun: Color,
+    val onSun: Color,
+    /** Header colour of the current workout. */
+    val header: Color,
+    val onHeader: Color,
+    /** The current workout's colour, strong enough for thin bars and dots. */
+    val mark: Color,
+    private val types: Map<WorkoutType, TypeColor>
+) {
+    fun type(type: WorkoutType): TypeColor = types.getValue(type)
 
-// Strength & Stamina Option 1 Design Tokens
-val StrengthRose = Color(0xFFF43F5E)
-val StrengthRoseLight = Color(0xFFFB7185)
-val StrengthRoseBg = Color(0xFF2B1219)
-val StrengthRoseBorder = Color(0xFFE11D48)
+    /** Pill on the header, such as the workout clock. Moves away from the text so it stays readable. */
+    val headerChip: Color get() = lerp(header, if (onHeader == Color.White) Color.Black else Color.White, 0.2f)
+    val headerTrack: Color get() = lerp(header, onHeader, 0.2f)
+    val hillBack: Color get() = lerp(header, Aubergine, 0.13f)
+    val hillFront: Color get() = lerp(header, Aubergine, 0.24f)
+}
 
-val StaminaCyan = Color(0xFF06B6D4)
-val StaminaCyanLight = Color(0xFF22D3EE)
-val StaminaCyanBg = Color(0xFF0A2128)
-val StaminaCyanBorder = Color(0xFF0891B2)
-val StaminaEmerald = Color(0xFF10B981)
+/** Colours for the given workout, or the neutral set when [type] is null (Body, Log, Profile, setup). */
+fun warmColors(isDark: Boolean, type: WorkoutType?): WarmColors {
+    val types = if (isDark) DarkTypes else LightTypes
+    val current = types.getValue(type ?: WorkoutType.PUSH)
+    return if (isDark) WarmColors(
+        isDark = true,
+        page = Color(0xFF0D0710),
+        surface = Color(0xFF271E2C),
+        tint = Color(0xFF3D3541),
+        ink = Color(0xFFF2F1F3),
+        onInk = Color(0xFF0D0710),
+        muted = Color(0xFFADABAF),
+        line = Color(0xFF2B252E),
+        track = Color(0xFF3A333D),
+        outline = Color(0xFF747076),
+        good = Color(0xFF4DB57F),
+        warning = Color(0xFFD99A20),
+        bad = Color(0xFFE27A70),
+        record = Color(0xFFD0A652),
+        sun = Color(0xFFFFD577),
+        onSun = Aubergine,
+        header = current.fill, onHeader = current.onFill, mark = current.mark, types = types
+    ) else WarmColors(
+        isDark = false,
+        page = LightWash[type] ?: Color(0xFFF4F1F6),
+        surface = Color.White,
+        tint = Color(0xFFEAE6ED),
+        ink = Aubergine,
+        onInk = Color.White,
+        muted = Color(0xFF65576E),
+        line = Color(0xFFDFD6E2),
+        track = Color(0xFFDDD3DE),
+        outline = Color(0xFF8C8093),
+        good = Color(0xFF217549),
+        warning = Color(0xFF9A6500),
+        bad = Color(0xFFB53A2F),
+        record = Color(0xFF8A5C00),
+        sun = if (type == WorkoutType.LOWER_BODY) Color(0xFFFFAB48) else Color(0xFFFFE08A),
+        onSun = Aubergine,
+        header = current.fill, onHeader = current.onFill, mark = current.mark, types = types
+    )
+}
 
+val LocalWarmColors = staticCompositionLocalOf { warmColors(isDark = false, type = null) }
+
+object Warm {
+    val colors: WarmColors
+        @Composable @ReadOnlyComposable get() = LocalWarmColors.current
+}
