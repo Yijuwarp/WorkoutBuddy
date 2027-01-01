@@ -41,6 +41,7 @@ class StepFlowTest {
     private val repository = WorkoutRepository(db.workoutDao())
     private val source = FakeSource()
     private val live = FakeLiveSteps()
+    private val todayLive = FakeLiveSteps()
     private val now = System.currentTimeMillis()
     private val today = StepCalendar.dayOf(now)
     private lateinit var vm: WorkoutViewModel
@@ -56,7 +57,7 @@ class StepFlowTest {
                 )
             )
         }
-        vm = WorkoutViewModel(app, repository, fakeSources(source), live)
+        vm = WorkoutViewModel(app, repository, fakeSources(source), live, todayLive)
         waitUntil("steps load") { vm.steps.state.value != null && vm.userProfile.value != null }
     }
 
@@ -142,6 +143,27 @@ class StepFlowTest {
         refreshed()
         assertNull(source.lastRead)
         assertEquals(150.0, stamina(), 1e-9)
+    }
+
+    @Test
+    fun todayMovesWithTheSensorBetweenReads() {
+        source.counts[today] = 4000
+        turnOn()
+        fun shown() = vm.steps.state.value!!.today!!.total
+        vm.steps.watchToday()
+        assertEquals(4000, shown())
+        Thread.sleep(5)
+        todayLive.walk(30)
+        assertEquals(4030, shown())
+        refreshed() // the source is still behind
+        assertEquals(4030, shown())
+        source.counts[today] = 4050 // and now has steps from before the sensor was heard too
+        refreshed()
+        assertEquals(4050, shown())
+        assertEquals("only what the source has is saved", 4050, runBlocking { repository.getStepDaysSince(today) }.single().counted)
+
+        vm.steps.stopWatchingToday()
+        assertEquals(false, todayLive.isListening)
     }
 
     // --- Timed walks ---

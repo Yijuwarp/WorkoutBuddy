@@ -92,7 +92,9 @@ class WorkoutViewModel(
     application: Application,
     private val repository: WorkoutRepository,
     stepSources: StepSources = stepSources(application),
-    private val liveSteps: LiveSteps = SensorLiveSteps(application)
+    private val liveSteps: LiveSteps = SensorLiveSteps(application),
+    // Its own, because a walk can be timed meanwhile.
+    todaySteps: LiveSteps = SensorLiveSteps(application)
 ) : AndroidViewModel(application) {
 
     val soundPlayer = SoundPlayer(application)
@@ -115,7 +117,7 @@ class WorkoutViewModel(
     val settings = (application as? WorkoutApplication)?.settings ?: AppSettings(application)
 
     /** The user's daily steps. They raise stamina, and nothing else. */
-    val steps = StepManager(repository, settings, stepSources)
+    val steps = StepManager(repository, settings, stepSources, todaySteps)
 
     /** The walk or run being timed, when its steps are counted. */
     val walks = WalkTracker(viewModelScope, settings, steps, liveSteps)
