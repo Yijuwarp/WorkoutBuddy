@@ -46,6 +46,8 @@ fun ExerciseDetailBottomSheet(
     cooldownRemaining: Int,
     cooldownDuration: Int,
     isRestTimerExpanded: Boolean,
+    restSeconds: Int?, // null when rest timers are turned off
+    onAdjustRest: (Int) -> Unit,
     onSkipCooldown: () -> Unit,
     onShowRestTimer: () -> Unit,
     countdownExerciseName: String? = null,
@@ -375,6 +377,23 @@ fun ExerciseDetailBottomSheet(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Add Set", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BluePrimary)
                             }
+                        }
+                    }
+                }
+
+                if (restSeconds != null) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Rest between sets",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = TextMuted
+                            )
+                            RestTimeStepper(seconds = restSeconds, onAdjust = onAdjustRest)
                         }
                     }
                 }

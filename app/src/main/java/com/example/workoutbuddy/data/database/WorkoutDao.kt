@@ -141,6 +141,16 @@ interface WorkoutDao {
     @Query("DELETE FROM exercise_preferences WHERE exerciseId = :exerciseId")
     fun deletePreference(exerciseId: Int)
 
+    // Rest Time Queries
+    @Query("SELECT * FROM exercise_rest_times")
+    fun getRestTimes(): List<ExerciseRestTimeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun upsertRestTime(restTime: ExerciseRestTimeEntity)
+
+    @Query("DELETE FROM exercise_rest_times WHERE exerciseId = :exerciseId")
+    fun deleteRestTime(exerciseId: Int)
+
     // Equipment Preset Queries
     @Query("SELECT * FROM equipment_presets ORDER BY id ASC")
     fun getAllEquipmentPresets(): Flow<List<EquipmentPresetEntity>>

@@ -11,7 +11,7 @@ A smart, adaptive Android workout tracker built with **Jetpack Compose**, **Room
 | **Smart Workout Planning** | Automatically rotates Push → Pull → Lower Body splits based on your history |
 | **Progressive Overload** | Recommends weight/reps each session based on what you last lifted |
 | **Personal Records (PRs)** | Detects and flags new PRs in real time as you log sets |
-| **Rest Timer** | Auto-starts a cooldown timer after each completed set (based on exercise intensity) |
+| **Rest Timer** | Auto-starts a cooldown timer after each completed set (based on exercise intensity). Adjust it in 15-second steps and the app remembers it for that exercise |
 | **Cardio & Hold Timers** | Countdown timer for timed exercises (running, planks, etc.) with pause/resume |
 | **Workout Timer** | Full-session stopwatch with pause/resume support |
 | **Workout Summary** | Post-workout overlay showing calories burned, steps, PRs, and duration |
@@ -121,7 +121,7 @@ app/src/main/java/com/example/workoutbuddy/
 | `type` | String | `LIFT`, `CARDIO`, or `HOLD` |
 | `category` | String | `PUSH`, `PULL`, or `LOWER_BODY` |
 | `bodyPart` | String | Primary muscle group |
-| `impactLevel` | String | `LOW`, `MEDIUM`, or `HIGH` (drives rest timer) |
+| `impactLevel` | String | `LOW`, `MEDIUM`, or `HIGH` (drives the default rest timer) |
 | `calorieBurnRate` | Double | kcal/min for cardio exercises |
 | `description` | String | Short exercise description |
 | `howToSteps` | String | Newline-separated instructional steps |

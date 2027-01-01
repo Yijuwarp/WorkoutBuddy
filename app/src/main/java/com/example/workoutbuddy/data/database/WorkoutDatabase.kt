@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UserProfileEntity::class,
         ExercisePreferenceEntity::class,
         EquipmentPresetEntity::class,
-        MuscleGroupRecoveryEntity::class
+        MuscleGroupRecoveryEntity::class,
+        ExerciseRestTimeEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = true
 )
 abstract class WorkoutDatabase : RoomDatabase() {
@@ -134,6 +135,16 @@ abstract class WorkoutDatabase : RoomDatabase() {
             }
         }
 
+        // Adds the rest times users choose per exercise. Starts empty, so everyone keeps the defaults.
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exercise_rest_times` " +
+                        "(`exerciseId` INTEGER NOT NULL, `seconds` INTEGER NOT NULL, PRIMARY KEY(`exerciseId`))"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): WorkoutDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -141,7 +152,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
                     WorkoutDatabase::class.java,
                     "workout_database"
                 )
-                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22)
                 .build()
                 INSTANCE = instance
                 instance

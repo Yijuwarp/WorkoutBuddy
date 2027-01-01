@@ -73,6 +73,8 @@ fun WorkoutScreen(
     val cooldownRemaining by viewModel.cooldownRemaining.collectAsState()
     val cooldownTotal by viewModel.cooldownDuration.collectAsState()
 
+    val restTimes by viewModel.restTimes.collectAsState()
+
     val countdownExercise by viewModel.countdownExerciseName.collectAsState()
     val countdownRemaining by viewModel.countdownRemaining.collectAsState()
     val countdownTotal by viewModel.countdownDuration.collectAsState()
@@ -374,6 +376,9 @@ fun WorkoutScreen(
                 cooldownRemaining = cooldownRemaining,
                 cooldownDuration = cooldownTotal,
                 isRestTimerExpanded = showRestModal,
+                restSeconds = remember(restTimes, exerciseState.exercise) { viewModel.restSecondsFor(exerciseState.exercise) }
+                    .takeIf { userProfileForEquipment?.restTimerEnabled != false },
+                onAdjustRest = { viewModel.adjustRestTime(exerciseState.exercise, it) },
                 onSkipCooldown = { viewModel.skipCooldown() },
                 onShowRestTimer = { showRestModal = true },
                 countdownExerciseName = countdownExercise,
@@ -421,6 +426,7 @@ fun WorkoutScreen(
                 exerciseName = cooldownExercise ?: "",
                 remainingSeconds = cooldownRemaining,
                 totalDuration = cooldownTotal,
+                onAdjust = { viewModel.adjustRunningRest(it) },
                 onSkip = { viewModel.skipCooldown() },
                 onDismissRequest = { showRestModal = false }
             )

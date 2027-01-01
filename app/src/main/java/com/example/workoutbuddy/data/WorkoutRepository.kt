@@ -192,6 +192,17 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         workoutDao.deletePreference(exerciseId)
     }
 
+    /** Rest times the user chose, by exercise id. */
+    suspend fun getRestTimes(): Map<Int, Int> = withContext(Dispatchers.IO) {
+        workoutDao.getRestTimes().associate { it.exerciseId to it.seconds }
+    }
+
+    /** Saves the user's rest time for an exercise; null goes back to the default. */
+    suspend fun setRestTime(exerciseId: Int, seconds: Int?) = withContext(Dispatchers.IO) {
+        if (seconds == null) workoutDao.deleteRestTime(exerciseId)
+        else workoutDao.upsertRestTime(ExerciseRestTimeEntity(exerciseId, seconds))
+    }
+
     fun getAllEquipmentPresets(): Flow<List<EquipmentPresetEntity>> = workoutDao.getAllEquipmentPresets()
 
     suspend fun insertEquipmentPreset(preset: EquipmentPresetEntity): Long = withContext(Dispatchers.IO) {

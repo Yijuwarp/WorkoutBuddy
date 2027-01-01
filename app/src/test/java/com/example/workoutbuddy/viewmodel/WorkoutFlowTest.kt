@@ -203,6 +203,57 @@ class WorkoutFlowTest {
         waitUntil("every set counted") { vm.userProfile.value!!.staminaScore >= 150.3 }
     }
 
+    @Test
+    fun restTimeIsAdjustedMidRestAndRememberedPerExercise() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val stepUps = vm.addAndGet("Step-ups")
+        val pullUps = vm.addAndGet("Pull-ups")
+        val default = vm.restSecondsFor(stepUps.exercise)
+        val pullUpsDefault = vm.restSecondsFor(pullUps.exercise)
+        vm.startWorkout()
+        vm.toggleSetCompletion(stepUps.sets.first().id, true)
+        waitUntil("rest starts") { vm.cooldownExerciseName.value != null }
+        assertEquals(default, vm.cooldownDuration.value)
+
+        val before = vm.cooldownRemaining.value
+        vm.adjustRunningRest(15)
+        vm.adjustRunningRest(15)
+        assertEquals(default + 30, vm.cooldownDuration.value)
+        assertEquals(before + 30, vm.cooldownRemaining.value)
+        waitUntil("it is saved") { runBlocking { repository.getRestTimes() } == mapOf(stepUps.exercise.id to default + 30) }
+
+        // Another exercise keeps its own time and doesn't touch the running timer.
+        vm.adjustRestTime(pullUps.exercise, 15)
+        assertEquals(default + 30, vm.cooldownDuration.value)
+        assertEquals(pullUpsDefault + 15, vm.restSecondsFor(pullUps.exercise))
+
+        // Reopening the app, including its refresh of built-in exercises, keeps both.
+        waitUntil("both are saved") { runBlocking { repository.getRestTimes() }.size == 2 }
+        val reopened = startViewModel()
+        waitUntil("rest times load") { reopened.restTimes.value.size == 2 }
+        assertEquals(default + 30, reopened.restSecondsFor(stepUps.exercise))
+    }
+
+    @Test
+    fun restTimeStaysInRangeAndShorteningPastTheEndStopsTheTimer() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val stepUps = vm.addAndGet("Step-ups")
+        vm.startWorkout()
+        vm.toggleSetCompletion(stepUps.sets.first().id, true)
+        waitUntil("rest starts") { vm.cooldownExerciseName.value != null }
+        vm.cooldownRemaining.value = 10
+        vm.adjustRunningRest(-15)
+        assertNull(vm.cooldownExerciseName.value)
+        assertEquals(0, vm.cooldownRemaining.value)
+
+        repeat(50) { vm.adjustRestTime(stepUps.exercise, -15) }
+        assertEquals(15, vm.restSecondsFor(stepUps.exercise))
+        repeat(50) { vm.adjustRestTime(stepUps.exercise, 15) }
+        assertEquals(600, vm.restSecondsFor(stepUps.exercise))
+    }
+
     private fun logPastWorkout(exercise: ExerciseEntity, weight: Double, reps: Int, daysAgo: Int) = runBlocking {
         val workout: WorkoutEntity = repository.createActiveWorkoutDraft(exercise.category, 150.0, 150.0)
         repository.insertWorkoutSets(

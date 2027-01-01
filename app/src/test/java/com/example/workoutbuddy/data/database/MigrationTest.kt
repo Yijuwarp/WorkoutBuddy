@@ -184,4 +184,14 @@ class MigrationTest {
             assertEquals("DUMBBELL", it.getString(5))
         }
     }
+
+    @Test
+    fun migrate21To22_addsEmptyRestTimes() {
+        helper.createDatabase(TEST_DB, 21).close()
+        val db = helper.runMigrationsAndValidate(TEST_DB, 22, true, WorkoutDatabase.MIGRATION_21_22)
+        db.query("SELECT COUNT(*) FROM exercise_rest_times").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(0, it.getInt(0))
+        }
+    }
 }

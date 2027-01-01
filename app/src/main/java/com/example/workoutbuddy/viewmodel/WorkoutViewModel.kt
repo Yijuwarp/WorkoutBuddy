@@ -12,8 +12,11 @@ import com.example.workoutbuddy.R
 import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.audio.Haptics
 import com.example.workoutbuddy.audio.SoundPlayer
+import com.example.workoutbuddy.data.MAX_REST_SECONDS
+import com.example.workoutbuddy.data.MIN_REST_SECONDS
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.*
+import com.example.workoutbuddy.data.defaultRestSeconds
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -126,6 +129,10 @@ class WorkoutViewModel(
     val cooldownRemaining = MutableStateFlow(0) // seconds remaining
     val cooldownDuration = MutableStateFlow(0) // total cooldown time
     val cooldownExerciseName = MutableStateFlow<String?>(null)
+    private var cooldownExercise: ExerciseEntity? = null
+
+    // Rest times the user chose (exerciseId -> seconds). Absent entry = the exercise's default.
+    val restTimes = MutableStateFlow<Map<Int, Int>>(emptyMap())
 
     // Cardio/Hold Countdown Timer State
     val countdownRemaining = MutableStateFlow(0)
@@ -246,6 +253,8 @@ class WorkoutViewModel(
             evaluateScoreDecay()
             loadOrGenerateActiveWorkout()
         }
+        // Anything changed before this finishes loading is newer, so it wins.
+        viewModelScope.launch { restTimes.value = repository.getRestTimes() + restTimes.value }
         refreshExerciseUsageStats()
         
         // Listen for selected date changes to update history list
@@ -979,18 +988,35 @@ class WorkoutViewModel(
 
     private fun triggerCooldown(exercise: ExerciseEntity) {
         if (_userProfile.value?.restTimerEnabled == false) return
-        val duration = when (exercise.impactLevel) {
-            "HEAVY" -> 180 // 3 min
-            "HIGH" -> 120 // 2 min
-            "MEDIUM" -> 60 // 1 min
-            "LOW" -> 30  // 30 sec
-            else -> 60
-        }
-        
+        val duration = restSecondsFor(exercise)
+        cooldownExercise = exercise
         cooldownExerciseName.value = exercise.name
         cooldownDuration.value = duration
         cooldownRemaining.value = duration
         startCooldownJob()
+    }
+
+    fun restSecondsFor(exercise: ExerciseEntity): Int =
+        restTimes.value[exercise.id] ?: defaultRestSeconds(exercise.impactLevel)
+
+    /** Changes and remembers an exercise's rest time, adjusting its rest timer if one is running. */
+    fun adjustRestTime(exercise: ExerciseEntity, deltaSeconds: Int) {
+        val old = restSecondsFor(exercise)
+        val new = (old + deltaSeconds).coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS)
+        if (new == old) return
+        restTimes.value = restTimes.value + (exercise.id to new)
+        launchSetEdit { repository.setRestTime(exercise.id, new.takeIf { it != defaultRestSeconds(exercise.impactLevel) }) }
+
+        if (cooldownExerciseName.value != null && cooldownExercise?.id == exercise.id) {
+            val remaining = cooldownRemaining.value + (new - old)
+            cooldownDuration.value = new
+            if (remaining > 0) cooldownRemaining.value = remaining else skipCooldown()
+        }
+    }
+
+    /** Same, for whichever exercise the running rest timer belongs to. */
+    fun adjustRunningRest(deltaSeconds: Int) {
+        cooldownExercise?.let { adjustRestTime(it, deltaSeconds) }
     }
 
     fun skipCooldown() {

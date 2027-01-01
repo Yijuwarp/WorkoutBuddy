@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.workoutbuddy.audio.AppSound
+import com.example.workoutbuddy.data.MAX_REST_SECONDS
+import com.example.workoutbuddy.data.MIN_REST_SECONDS
+import com.example.workoutbuddy.data.REST_STEP_SECONDS
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 
@@ -344,6 +349,7 @@ fun RestTimerModal(
     exerciseName: String,
     remainingSeconds: Int,
     totalDuration: Int,
+    onAdjust: (Int) -> Unit,
     onSkip: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -419,6 +425,16 @@ fun RestTimerModal(
                         )
                     }
                     
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    RestTimeStepper(seconds = totalDuration, onAdjust = onAdjust)
+                    Text(
+                        text = "Remembered for $exerciseName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        textAlign = TextAlign.Center
+                    )
+
                     Spacer(modifier = Modifier.height(20.dp))
                     
                     Row(
@@ -443,6 +459,42 @@ fun RestTimerModal(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Shows a rest time with buttons to shorten or lengthen it. */
+@Composable
+fun RestTimeStepper(
+    seconds: Int,
+    onAdjust: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val soundPlayer = LocalSoundPlayer.current
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(
+            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onAdjust(-REST_STEP_SECONDS) },
+            enabled = seconds > MIN_REST_SECONDS,
+            modifier = Modifier.semantics { contentDescription = "Shorten rest by $REST_STEP_SECONDS seconds" }
+        ) {
+            Text("−${REST_STEP_SECONDS}s", fontWeight = FontWeight.Bold)
+        }
+        Text(
+            text = formatTime(seconds),
+            modifier = Modifier.widthIn(min = 48.dp),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = TextDark,
+            textAlign = TextAlign.Center
+        )
+        TextButton(
+            onClick = { soundPlayer.play(AppSound.BUTTON_TAP); onAdjust(REST_STEP_SECONDS) },
+            enabled = seconds < MAX_REST_SECONDS,
+            modifier = Modifier.semantics { contentDescription = "Lengthen rest by $REST_STEP_SECONDS seconds" }
+        ) {
+            Text("+${REST_STEP_SECONDS}s", fontWeight = FontWeight.Bold)
         }
     }
 }
