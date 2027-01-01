@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:rotation="-20"
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:translateX="54"
+        android:translateY="54">
+        <!-- Handle -->
+        <path
+            android:pathData="M-13,0H13"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="7" />
+        <!-- Inner plates -->
+        <path
+            android:pathData="M-16,-12V12M16,-12V12"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="9" />
+        <!-- Outer plates -->
+        <path
+            android:pathData="M-25.5,-7V7M25.5,-7V7"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="7" />
+    </group>
+</vector>

@@ -4,39 +4,29 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    
-    <!-- Central Handle Bar -->
-    <path
-        android:pathData="M36,54 L72,54"
-        android:strokeColor="#2563EB"
-        android:strokeWidth="6"
-        android:strokeLineCap="round" />
-        
-    <!-- Left Outer Plate -->
-    <path
-        android:pathData="M25,44 L25,64"
-        android:strokeColor="#2563EB"
-        android:strokeWidth="6"
-        android:strokeLineCap="round" />
-        
-    <!-- Left Inner Plate -->
-    <path
-        android:pathData="M33,38 L33,70"
-        android:strokeColor="#2563EB"
-        android:strokeWidth="6"
-        android:strokeLineCap="round" />
-        
-    <!-- Right Inner Plate -->
-    <path
-        android:pathData="M75,38 L75,70"
-        android:strokeColor="#2563EB"
-        android:strokeWidth="6"
-        android:strokeLineCap="round" />
-        
-    <!-- Right Outer Plate -->
-    <path
-        android:pathData="M83,44 L83,64"
-        android:strokeColor="#2563EB"
-        android:strokeWidth="6"
-        android:strokeLineCap="round" />
+    <group
+        android:rotation="-20"
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:translateX="54"
+        android:translateY="49">
+        <!-- Handle -->
+        <path
+            android:pathData="M-13,0H13"
+            android:strokeColor="#2D1A3A"
+            android:strokeLineCap="round"
+            android:strokeWidth="7" />
+        <!-- Inner plates -->
+        <path
+            android:pathData="M-16,-12V12M16,-12V12"
+            android:strokeColor="#2D1A3A"
+            android:strokeLineCap="round"
+            android:strokeWidth="9" />
+        <!-- Outer plates -->
+        <path
+            android:pathData="M-25.5,-7V7M25.5,-7V7"
+            android:strokeColor="#2D1A3A"
+            android:strokeLineCap="round"
+            android:strokeWidth="7" />
+    </group>
 </vector>
