@@ -68,7 +68,7 @@ import java.util.Locale
 private fun clock(time: Long) = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(time))
 
 /** A walk being timed. [first] and [last] are the phone's running step total since it was started. */
-private data class Walk(
+private data class TestWalk(
     val startedAt: Long,
     val endedAt: Long? = null,
     val first: Long? = null,
@@ -82,11 +82,11 @@ private data class Walk(
 
 /** Outlives the screen, as a timer in the app would. Saved, so a restart of the app shows up too. */
 private object LiveCounter : SensorEventListener {
-    val walk = MutableStateFlow<Walk?>(null)
+    val walk = MutableStateFlow<TestWalk?>(null)
     var isOnScreen = false
 
     fun start(context: Context) {
-        walk.value = Walk(System.currentTimeMillis())
+        walk.value = TestWalk(System.currentTimeMillis())
         register(context)
         save(context)
     }
@@ -114,7 +114,7 @@ private object LiveCounter : SensorEventListener {
         if (walk.value != null) return false
         val saved = context.getSharedPreferences("step_test", Context.MODE_PRIVATE)
         val start = saved.getLong("start", 0).takeIf { it > 0 } ?: return false
-        walk.value = Walk(
+        walk.value = TestWalk(
             start, saved.getLong("end", 0).takeIf { it > 0 }, saved.getLong("first", -1).takeIf { it >= 0 }, saved.getLong("last", -1).takeIf { it >= 0 }
         )
         if (walk.value?.endedAt == null) register(context)
@@ -172,7 +172,7 @@ private class Probe(private val context: Context) {
         )
     }
 
-    suspend fun walk(walk: Walk, now: Long): String = line("Health Connect for the same time") { "${total(walk.startedAt, walk.endedAt ?: now)}" }
+    suspend fun walk(walk: TestWalk, now: Long): String = line("Health Connect for the same time") { "${total(walk.startedAt, walk.endedAt ?: now)}" }
 }
 
 class StepTestActivity : ComponentActivity() {

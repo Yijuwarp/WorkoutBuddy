@@ -277,6 +277,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
 
     suspend fun deleteStepDays() = withContext(Dispatchers.IO) { workoutDao.deleteStepDays() }
 
+    suspend fun getTimedWalks(since: Long): List<WorkoutSetEntity> = withContext(Dispatchers.IO) { workoutDao.getTimedWalks(since) }
+
     /** When workouts with cardio or a hold were finished. */
     suspend fun getEnduranceWorkoutDates(since: Long): List<Long> = withContext(Dispatchers.IO) { workoutDao.getEnduranceWorkoutDates(since) }
 

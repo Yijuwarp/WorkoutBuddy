@@ -1,6 +1,6 @@
 # Issue #10: step tracking – build plan
 
-Status: steps 2 to 5 and the phone test screen are built on branch `step-tracking` (2027-01-01). Not merged. Left: timed walks (step 6) and the release work (step 7). Written against master `2b17ff2` (app database version 23).
+Status: steps 2 to 6 and the phone test screen are built on branch `step-tracking` (2027-01-01). Not merged. Left: a real timed walk on a phone, and the release work (step 7). Written against master `2b17ff2` (app database version 23).
 Mock: https://claude.ai/artifact/19mQa6DWzcvD6b5ynvxJF1
 
 ## What we're building
@@ -191,7 +191,9 @@ On a Galaxy A37 with Android 17, using the debug-only Step test screen. One shor
 - **Screen off.** The live counter got updates with the screen off but lagged: 80 when the screen came back on, 189 about 13 seconds later. Step 6 should let the count settle before saving a walk, not trust the number shown the moment the screen turns on.
 - **Not tested:** a walk of 10 minutes or more, Android closing the app during a walk, a watch.
 
-Database 24 only has `step_days`. The `workout_sets` columns for timed walks come with step 6, as version 25, because version 24 is already on the test phone.
+Database 24 only has `step_days`. Timed walks came as version 25, because version 24 was already on the test phone: `workout_sets` has steps, start and end, and `step_days` has the steps the source missed (`fromWalks`).
+
+A finished walk isn't lost by going back: it stays as "Walking not logged" until it's logged or dropped, and the workout can't be completed before that. A walk being timed is saved, so it continues if Android closes the app; its steps are then looked up from the source.
 
 ## Risks
 

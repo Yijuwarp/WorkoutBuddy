@@ -5,6 +5,8 @@ import com.example.workoutbuddy.data.StepsChoice
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.StepDayEntity
 import com.example.workoutbuddy.data.database.UserProfileEntity
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -49,17 +51,35 @@ class StepManager(private val repository: WorkoutRepository, private val setting
             val recent = today - RECENT_DAYS + 1
             // The day of the last read may have gone on after it, however long ago that was.
             val from = minOf(recent, settings.stepsReadDay).coerceAtLeast(today - HISTORY_DAYS + 1)
-            val counts = sources.read(from..today)
+            val (counts, fromWalks) = coroutineScope {
+                val walks = async { stepsOnlyFromWalks(recent..today) }
+                sources.read(from..today) to walks.await()
+            }
             val saved = repository.getStepDaysSince(today - HISTORY_DAYS - StepGoal.WINDOW_DAYS)
             // Without any steps the first goal would be a guess, so wait for a read that works.
             if (counts != null || saved.any { it.day >= settings.stepsSince }) {
-                val days = StepRules.updateDays(saved, counts.orEmpty(), settings.stepsSince, today)
+                val days = StepRules.updateDays(saved, counts.orEmpty(), settings.stepsSince, today, fromWalks)
                 repository.saveStepDays(days - saved.toSet())
             }
             if (counts != null) settings.stepsReadDay = today
         }
         updateState(now)
     }
+
+    /**
+     * Steps of timed walks that the source doesn't have, by day, such as on a treadmill with the
+     * phone put away. Empty when that can't be told now.
+     */
+    private suspend fun stepsOnlyFromWalks(days: LongRange): Map<Long, Int> {
+        val walks = repository.getTimedWalks(StepCalendar.startOf(days.first))
+        val counted = sources.readDuring(walks.map { it.walkStartedAt!!..it.walkEndedAt!! }) ?: return emptyMap()
+        val missed = walks.zip(counted) { walk, count -> StepCalendar.dayOf(walk.walkStartedAt!!) to (walk.steps!! - count).coerceAtLeast(0) }
+            .groupBy({ it.first }, { it.second })
+        return days.associateWith { missed[it]?.sum() ?: 0 }
+    }
+
+    /** What the sources counted during these times, or null when they can't be read. */
+    suspend fun stepsDuring(times: List<LongRange>): Int? = sources.readDuring(times)?.sum()
 
     /** What reaching goals adds to [profile]. Nothing is saved: see [markAwarded]. */
     suspend fun awards(profile: UserProfileEntity, now: Long): StepAwards {
@@ -100,7 +120,7 @@ class StepManager(private val repository: WorkoutRepository, private val setting
         if (!isOn || day !in today - RECENT_DAYS + 1..today) return
         val saved = repository.getStepDaysSince(day).firstOrNull { it.day == day } ?: StepDayEntity(day)
         val total = ((saved.total ?: 0) + change).coerceIn(0, MAX_DAY_STEPS)
-        repository.saveStepDays(listOf(saved.copy(correction = total - (saved.counted ?: 0))))
+        repository.saveStepDays(listOf(saved.copy(correction = total - (saved.counted ?: 0) - saved.fromWalks)))
         updateState(now)
     }
 

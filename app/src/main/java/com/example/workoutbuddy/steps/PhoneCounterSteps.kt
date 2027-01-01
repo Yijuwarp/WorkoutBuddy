@@ -43,16 +43,27 @@ class PhoneCounterSteps(private val context: Context) : StepSource {
         val first = maxOf(days.first, StepCalendar.dayOf(now) - DAYS_KEPT)
         val end = minOf(StepCalendar.startOf(days.last + 1), now)
         // By the hour from midnight, then added up, because a day can be 23 or 25 hours long.
+        return readBuckets(StepCalendar.startOf(first), end, 1, TimeUnit.HOURS)
+            .groupBy({ StepCalendar.dayOf(it.first) }, { it.second }).mapValues { it.value.sum() }
+    }
+
+    override suspend fun readDuring(times: List<LongRange>): List<Int> = times.map { time ->
+        val length = (time.last - time.first).coerceAtLeast(1)
+        readBuckets(time.first, time.first + length, length.toInt(), TimeUnit.MILLISECONDS).sumOf { it.second }
+    }
+
+    /** When each part with steps started, and how many it had. */
+    private suspend fun readBuckets(from: Long, to: Long, length: Int, unit: TimeUnit): List<Pair<Long, Int>> {
         val request = LocalDataReadRequest.Builder()
             .aggregate(LocalDataType.TYPE_STEP_COUNT_DELTA)
-            .bucketByTime(1, TimeUnit.HOURS)
-            .setTimeRange(StepCalendar.startOf(first), end, TimeUnit.MILLISECONDS)
+            .bucketByTime(length, unit)
+            .setTimeRange(from, to, TimeUnit.MILLISECONDS)
             .build()
         return client.readData(request).result().buckets.mapNotNull { bucket ->
             val points = bucket.dataSets.flatMap { it.dataPoints }
             if (points.isEmpty()) null
-            else StepCalendar.dayOf(bucket.getStartTime(TimeUnit.MILLISECONDS)) to points.sumOf { it.getValue(LocalField.FIELD_STEPS).asInt() }
-        }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+            else bucket.getStartTime(TimeUnit.MILLISECONDS) to points.sumOf { it.getValue(LocalField.FIELD_STEPS).asInt() }
+        }
     }
 
     private suspend fun <T> Task<T>.result(): T = runInterruptible(Dispatchers.IO) { Tasks.await(this) }

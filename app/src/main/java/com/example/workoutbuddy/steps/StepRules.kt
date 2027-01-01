@@ -51,10 +51,18 @@ object StepRules {
     /**
      * Brings the saved days up to date with newly read [counts], and gives every day since counting
      * was turned on ([since]) a goal. Goals change on Mondays, worked out in order for missed weeks.
+     * [fromWalks] are the steps of timed walks the source missed, for every day it is known for.
      */
-    fun updateDays(saved: List<StepDayEntity>, counts: Map<Long, Int>, since: Long, today: Long): List<StepDayEntity> {
+    fun updateDays(
+        saved: List<StepDayEntity>,
+        counts: Map<Long, Int>,
+        since: Long,
+        today: Long,
+        fromWalks: Map<Long, Int> = emptyMap()
+    ): List<StepDayEntity> {
         val days = saved.associateBy { it.day }.toSortedMap()
         counts.forEach { (day, count) -> days[day] = (days[day] ?: StepDayEntity(day)).copy(counted = count) }
+        fromWalks.forEach { (day, count) -> if (count > 0 || day in days) days[day] = (days[day] ?: StepDayEntity(day)).copy(fromWalks = count) }
 
         for (day in since..today) {
             val current = days[day] ?: StepDayEntity(day)

@@ -13,6 +13,9 @@ interface StepSource {
     /** Steps by day. Days nothing is known about are left out. */
     suspend fun read(days: LongRange): Map<Long, Int>
 
+    /** Steps in each of these times, in epoch ms. */
+    suspend fun readDuring(times: List<LongRange>): List<Int>
+
     /** Called once steps are turned on, and again on each read, so it must be cheap to repeat. */
     suspend fun start() {}
     suspend fun stop() {}
@@ -64,13 +67,20 @@ class StepSources(private val findDevice: () -> StepDevice, private val sources:
      * Steps by day, or null when nothing could be read. Both sources can hold the same steps, so a
      * day takes the higher of the two and never their sum.
      */
-    suspend fun read(days: LongRange): Map<Long, Int>? = coroutineScope {
-        val results = allowed().map { id ->
+    suspend fun read(days: LongRange): Map<Long, Int>? = fromEach { it.read(days) }
+        ?.flatMap { it.entries }?.groupBy({ it.key }, { it.value })?.mapValues { it.value.max() }
+
+    /** Steps in each of these times, or null when nothing could be read. */
+    suspend fun readDuring(times: List<LongRange>): List<Int>? {
+        if (times.isEmpty()) return emptyList()
+        return fromEach { it.readDuring(times) }?.reduce { a, b -> a.zip(b, ::maxOf) }
+    }
+
+    private suspend fun <T> fromEach(read: suspend (StepSource) -> T): List<T>? = coroutineScope {
+        allowed().map { id ->
             val source = sources.getValue(id)
-            async { orNull { source.start(); source.read(days) } }
-        }.awaitAll().filterNotNull()
-        if (results.isEmpty()) null
-        else results.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }
+            async { orNull { source.start(); read(source) } }
+        }.awaitAll().filterNotNull().ifEmpty { null }
     }
 
     suspend fun stop() = sources.values.forEach { orNull { it.stop() } }

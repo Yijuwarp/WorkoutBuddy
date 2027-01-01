@@ -21,6 +21,11 @@ import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.*
 import com.example.workoutbuddy.data.defaultRestSeconds
 import com.example.workoutbuddy.data.StepsChoice
+import com.example.workoutbuddy.steps.LiveSteps
+import com.example.workoutbuddy.steps.SensorLiveSteps
+import com.example.workoutbuddy.steps.Walk
+import com.example.workoutbuddy.steps.WalkTracker
+import com.example.workoutbuddy.steps.strideMeters
 import com.example.workoutbuddy.steps.StepAwards
 import com.example.workoutbuddy.steps.StepManager
 import com.example.workoutbuddy.steps.StepSources
@@ -86,7 +91,8 @@ fun isTimeOnlyCardio(name: String, category: String? = null): Boolean = WorkoutP
 class WorkoutViewModel(
     application: Application,
     private val repository: WorkoutRepository,
-    stepSources: StepSources = stepSources(application)
+    stepSources: StepSources = stepSources(application),
+    private val liveSteps: LiveSteps = SensorLiveSteps(application)
 ) : AndroidViewModel(application) {
 
     val soundPlayer = SoundPlayer(application)
@@ -110,6 +116,9 @@ class WorkoutViewModel(
 
     /** The user's daily steps. They raise stamina, and nothing else. */
     val steps = StepManager(repository, settings, stepSources)
+
+    /** The walk or run being timed, when its steps are counted. */
+    val walks = WalkTracker(viewModelScope, settings, steps, liveSteps)
 
     val isExerciseScreenOpen = MutableStateFlow(false)
 
@@ -340,6 +349,7 @@ class WorkoutViewModel(
                 startWorkoutTimer()
             }
             loadExerciseStatesForWorkout(draft.id)
+            if (draft.isStarted) resumeWalk()
         } else {
             plans.next()?.let { createDraft(it.planKind.category, it.id) }
         }
@@ -736,8 +746,11 @@ class WorkoutViewModel(
         reps: Int? = null,
         time: Int? = null,
         distance: Double? = null,
-        inclinePct: Double? = null
+        inclinePct: Double? = null,
+        walk: Walk? = null
     ) {
+        // Logged by hand, so the timer must not log it again.
+        if (isCompleted && walk == null && walks.walk.value?.setId == setId) cancelCountdown()
         launchSetEdit {
             val activeId = activeWorkout.value?.id ?: return@launchSetEdit
             val states = activeExerciseStates.value
@@ -772,9 +785,14 @@ class WorkoutViewModel(
                         reps = finalReps,
                         time = finalTime,
                         distance = finalDistance,
-                        inclinePct = finalIncline
+                        inclinePct = finalIncline,
+                        // Nothing counted is the same as not known, and the steps are estimated.
+                        steps = if (walk != null) walk.steps?.takeIf { it > 0 } else match.steps,
+                        walkStartedAt = if (walk != null) walk.startedAt else match.walkStartedAt,
+                        walkEndedAt = if (walk != null) walk.endedAt else match.walkEndedAt
                     )
                     repository.updateWorkoutSet(updatedSet)
+                    if (walk != null) refreshSteps()
 
                     if (isCompleted) {
                         val subsequentSets = repository.getSetsForWorkout(activeId)
@@ -1109,6 +1127,14 @@ class WorkoutViewModel(
     }
 
     fun startCountdown(setId: Long, exerciseName: String, durationSeconds: Int) {
+        if (reopenWalkCheck()) return
+        walks.clear()
+        val state = activeExerciseStates.value.find { state -> state.sets.any { it.id == setId } }
+        val stride = state?.let { strideFor(it.exercise) }
+        if (stride != null && durationSeconds > 0) {
+            val set = state.sets.first { it.id == setId }
+            walks.start(setId, state.exercise, stride, durationSeconds, set.distance?.takeIf { it != set.recommendedDistance })
+        }
         countdownSetId.value = setId
         countdownExerciseName.value = exerciseName
         countdownDuration.value = durationSeconds
@@ -1118,7 +1144,56 @@ class WorkoutViewModel(
         startCountdownJob()
     }
 
-    private fun onCountdownComplete() {
+    private fun strideFor(exercise: ExerciseEntity): Double? =
+        if (steps.state.value?.status == StepsStatus.ON) exercise.strideMeters(userProfile.value?.height ?: 178.0) else null
+
+    /** Whether to explain and ask for live counting before this timer starts. */
+    fun shouldAskForLiveSteps(exercise: ExerciseEntity): Boolean = strideFor(exercise) != null && walks.shouldAskForLiveSteps
+
+    /** A finished walk has to be logged or dropped before going on. True when there is one. */
+    private fun reopenWalkCheck(): Boolean {
+        if (walks.walk.value?.isDone != true) return false
+        walks.openCheck(true)
+        return true
+    }
+
+    fun logWalk() {
+        val walk = walks.walk.value ?: return
+        walks.clear()
+        toggleSetCompletion(walk.setId, true, time = walk.seconds, distance = walk.distance, walk = walk)
+    }
+
+    /** Goes on with a walk that was being timed when Android closed the app. */
+    private suspend fun resumeWalk() {
+        if (walks.walk.value != null) return
+        val exercises = activeExerciseStates.value.flatMap { state -> state.sets.filterNot { it.isCompleted }.map { it.id to state.exercise } }.toMap()
+        val walk = walks.restore(exercises::get, repository.getUserProfile()?.height ?: 178.0) ?: return
+        val seconds = walk.seconds
+        val now = System.currentTimeMillis()
+        val left = walk.plannedSeconds - (walk.walkedMillis(now) / 1000).toInt()
+        when {
+            seconds != null -> walks.finish(seconds, walk.plainDistance, walk.endedAt ?: now)
+            left <= 0 -> walks.finish(walk.plannedSeconds, plannedDistance(walk.setId, 1.0), walk.plannedEnd() ?: now)
+            else -> {
+                cancelNotification(isRest = false)
+                countdownSetId.value = walk.setId
+                countdownExerciseName.value = walk.exerciseName
+                countdownDuration.value = walk.plannedSeconds
+                countdownRemaining.value = left
+                isCountdownPaused.value = walk.isPaused
+                isCountdownActive.value = true
+                startCountdownJob()
+            }
+        }
+    }
+
+    /** The distance to log for [share] of the planned time. One the user typed in themselves is kept as is. */
+    private fun plannedDistance(setId: Long?, share: Double): Double? {
+        val set = activeExerciseStates.value.flatMap { it.sets }.find { it.id == setId }
+        return set?.distance?.takeIf { it != set.recommendedDistance } ?: set?.recommendedDistance?.let { Math.round(it * share * 100) / 100.0 }
+    }
+
+    private fun onCountdownComplete(endedAt: Long = System.currentTimeMillis()) {
         playBeep(isRestTimer = false)
         isCountdownActive.value = false
         countdownExerciseName.value = null
@@ -1126,13 +1201,16 @@ class WorkoutViewModel(
         countdownSetId.value = null
         isCountdownPaused.value = false
         
-        if (setId != null) {
+        if (walks.walk.value != null) {
+            walks.finish(countdownDuration.value, plannedDistance(setId, 1.0), endedAt)
+        } else if (setId != null) {
             toggleSetCompletion(setId, true)
         }
     }
 
     fun toggleCountdownPause() {
         isCountdownPaused.value = !isCountdownPaused.value
+        walks.setPaused(isCountdownPaused.value)
     }
 
     fun completeCountdownEarly() {
@@ -1146,20 +1224,20 @@ class WorkoutViewModel(
         countdownSetId.value = null
         isCountdownPaused.value = false
         
-        if (setId != null && elapsed > 0) {
-            val set = activeExerciseStates.value.flatMap { it.sets }.find { it.id == setId }
-            // Only part of the planned time was done, so credit the same share of the suggested
-            // distance. A distance the user typed in themselves is kept as is.
-            val distance = set?.distance?.takeIf { it != set.recommendedDistance } ?: set?.recommendedDistance?.let {
-                Math.round(it * elapsed / planned * 100) / 100.0
-            }
-            toggleSetCompletion(setId, true, time = elapsed, distance = distance)
+        if (setId == null || elapsed <= 0) {
+            walks.clear()
+            return
         }
+        // Only part of the planned time was done, so credit the same share of the suggested distance.
+        val distance = plannedDistance(setId, elapsed.toDouble() / planned)
+        if (walks.walk.value != null) walks.finish(elapsed, distance)
+        else toggleSetCompletion(setId, true, time = elapsed, distance = distance)
     }
 
     // Stops every workout-related timer (rest/cooldown, exercise countdown, and the overall
     // workout duration ticker) so nothing keeps running in the background once a workout ends.
     private fun stopAllWorkoutTimers() {
+        walks.clear()
         cooldownJob?.cancel()
         cooldownRemaining.value = 0
         cooldownExerciseName.value = null
@@ -1174,6 +1252,7 @@ class WorkoutViewModel(
     }
 
     fun cancelCountdown() {
+        walks.clear()
         countdownJob?.cancel()
         isCountdownActive.value = false
         countdownExerciseName.value = null
@@ -1190,12 +1269,14 @@ class WorkoutViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        liveSteps.stop()
         soundPlayer.release()
     }
 
     // --- Completing Workout ---
 
     fun completeWorkout() {
+        if (reopenWalkCheck()) return
         stopAllWorkoutTimers()
         launchSetEdit {
             val workout = activeWorkout.value ?: return@launchSetEdit
@@ -1255,7 +1336,7 @@ class WorkoutViewModel(
                             }
 
                             // Steps calculations
-                            totalSteps += when {
+                            totalSteps += set.steps ?: when {
                                 exercise.name.contains("Running", ignoreCase = true) -> (distance * 1250).toInt()
                                 exercise.name.contains("Walking", ignoreCase = true) -> (distance * 1300).toInt()
                                 exercise.name.contains("Elliptical", ignoreCase = true) -> ((set.time ?: 0) * 2.0).toInt()
@@ -2214,6 +2295,7 @@ class WorkoutViewModel(
         }
 
         // Catch up countdown timer
+        walks.refresh()
         if (isCountdownActive.value && countdownRemaining.value > 0) {
             if (!isCountdownPaused.value) {
                 val remaining = (countdownRemaining.value - elapsedSeconds).toInt()
@@ -2222,7 +2304,7 @@ class WorkoutViewModel(
                     startCountdownJob()
                 } else {
                     countdownRemaining.value = 0
-                    onCountdownComplete()
+                    onCountdownComplete(endedAt = System.currentTimeMillis() + remaining * 1000L)
                 }
             }
         }

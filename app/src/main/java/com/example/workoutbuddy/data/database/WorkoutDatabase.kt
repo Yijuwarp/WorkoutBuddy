@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanMainLiftEntity::class,
         StepDayEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class WorkoutDatabase : RoomDatabase() {
@@ -185,6 +185,16 @@ abstract class WorkoutDatabase : RoomDatabase() {
             }
         }
 
+        // Adds the steps and times of timed walks. Earlier sets have none.
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN steps INTEGER")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN walkStartedAt INTEGER")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN walkEndedAt INTEGER")
+                db.execSQL("ALTER TABLE step_days ADD COLUMN fromWalks INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getDatabase(context: Context): WorkoutDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -192,7 +202,7 @@ abstract class WorkoutDatabase : RoomDatabase() {
                     WorkoutDatabase::class.java,
                     "workout_database"
                 )
-                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
                 .build()
                 INSTANCE = instance
                 instance

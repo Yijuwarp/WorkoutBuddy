@@ -19,7 +19,9 @@ import com.example.workoutbuddy.data.StepsChoice
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutDatabase
+import com.example.workoutbuddy.data.database.WorkoutSetEntity
 import com.example.workoutbuddy.plan.PlanGoal
+import com.example.workoutbuddy.steps.FakeLiveSteps
 import com.example.workoutbuddy.steps.FakeSource
 import com.example.workoutbuddy.steps.HealthConnectStatus
 import com.example.workoutbuddy.steps.StepCalendar
@@ -31,6 +33,7 @@ import com.example.workoutbuddy.steps.stepSources
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -155,6 +158,41 @@ class StepsScreenTest {
         waitUntil("steps load") { viewModel.steps.state.value != null }
         assertEquals(StepsStatus.UNSUPPORTED, viewModel.steps.state.value!!.status)
         assertTrue(!isShown("Count your steps"))
+    }
+
+    /** A walk timer asks for live counting once, shows steps, and logs only after the check. */
+    @Test
+    fun timedWalkAsksOnceAndIsCheckedBeforeLogging() {
+        app.settings.stepsChoice = StepsChoice.ON
+        app.settings.stepsSince = today
+        app.settings.wasAskedForLiveSteps = false
+        runBlocking {
+            val walking = repository.getAllExercises().first().first { it.name == "Walking" }
+            val workout = repository.createActiveWorkoutDraft("CARDIO", 100.0, 100.0)
+            repository.insertWorkoutSet(WorkoutSetEntity(workoutId = workout.id, exerciseId = walking.id, setNumber = 1, recommendedTime = 600, recommendedDistance = 0.8))
+            repository.updateWorkout(workout.copy(isStarted = true))
+        }
+        val live = FakeLiveSteps(isAllowed = false)
+        val viewModel = WorkoutViewModel(app, repository, fakeSources(source), live).also { viewModel = it }
+        composeRule.setContent { CompositionLocalProvider(LocalSoundPlayer provides viewModel.soundPlayer) { MainNavigation(viewModel) } }
+        tap("Walking")
+        tap("Start timer")
+        waitForText("Count steps while you move?")
+        live.isAllowed = true
+        tap("Not now")
+        waitUntil("the timer runs") { live.isListening }
+        Thread.sleep(5)
+        live.walk(1000)
+        waitForText("1,000")
+        waitForText("estimated")
+        viewModel.countdownRemaining.value -= 300
+        tap("Done")
+        waitForText("Check the numbers")
+        composeRule.onNodeWithContentDescription("100 more steps").performSemanticsAction(SemanticsActions.OnClick)
+        waitForText("1,100")
+        tap("Log it")
+        waitUntil("it is logged") { viewModel.activeExerciseStates.value.single().sets.single().let { it.isCompleted && it.steps == 1100 } }
+        assertTrue(app.settings.wasAskedForLiveSteps)
     }
 
     /** The Health Connect library needs a newer Android than the app does. */

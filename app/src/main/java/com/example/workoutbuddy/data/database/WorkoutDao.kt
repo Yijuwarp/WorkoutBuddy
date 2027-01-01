@@ -243,6 +243,10 @@ interface WorkoutDao {
     @Query("DELETE FROM step_days")
     fun deleteStepDays()
 
+    // Logged walks and runs that were done with the timer
+    @Query("SELECT * FROM workout_sets WHERE isCompleted = 1 AND steps IS NOT NULL AND walkStartedAt >= :since AND walkEndedAt IS NOT NULL")
+    fun getTimedWalks(since: Long): List<WorkoutSetEntity>
+
     // Finished workouts with cardio or a hold
     @Query("SELECT DISTINCT w.date FROM workouts w INNER JOIN workout_sets s ON s.workoutId = w.id INNER JOIN exercises e ON e.id = s.exerciseId WHERE w.isCompleted = 1 AND s.isCompleted = 1 AND e.type IN ('CARDIO', 'HOLD') AND w.date >= :since")
     fun getEnduranceWorkoutDates(since: Long): List<Long>

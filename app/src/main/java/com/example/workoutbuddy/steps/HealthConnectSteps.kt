@@ -12,7 +12,9 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 
@@ -37,6 +39,11 @@ class HealthConnectSteps(private val context: Context) : StepSource {
         ).mapNotNull { bucket ->
             bucket.result[StepsRecord.COUNT_TOTAL]?.let { bucket.startTime.toLocalDate().toEpochDay() to it.toInt() }
         }.toMap()
+    }
+
+    override suspend fun readDuring(times: List<LongRange>): List<Int> = times.map { time ->
+        val range = TimeRangeFilter.between(Instant.ofEpochMilli(time.first), Instant.ofEpochMilli(maxOf(time.last, time.first + 1)))
+        client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), range))[StepsRecord.COUNT_TOTAL]?.toInt() ?: 0
     }
 
     companion object {

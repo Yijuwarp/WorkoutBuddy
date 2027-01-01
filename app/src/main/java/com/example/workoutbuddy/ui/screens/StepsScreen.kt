@@ -76,7 +76,7 @@ import kotlin.math.abs
 
 private const val CORRECTION_STEP = 500
 
-private fun count(steps: Int) = String.format(Locale.getDefault(), "%,d", steps)
+internal fun count(steps: Int) = String.format(Locale.getDefault(), "%,d", steps)
 
 private fun dayName(day: Long, pattern: String) = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(StepCalendar.startOf(day)))
 

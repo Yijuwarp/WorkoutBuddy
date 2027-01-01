@@ -62,6 +62,16 @@ class AppSettings(context: Context) {
         get() = prefs.getLong(KEY_STEPS_READ, 0L)
         set(value) = prefs.edit { putLong(KEY_STEPS_READ, value) }
 
+    /** Live step counting needs a permission of its own. It is asked for once, at the first timed walk. */
+    var wasAskedForLiveSteps: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_STEPS_ASKED, false)
+        set(value) = prefs.edit { putBoolean(KEY_LIVE_STEPS_ASKED, value) }
+
+    /** The walk being timed, written and read by WalkTracker. */
+    var savedWalk: String?
+        get() = prefs.getString(KEY_WALK, null)
+        set(value) = prefs.edit { putString(KEY_WALK, value) }
+
     /** How often in a row a step permission was refused. Android stops asking after two. */
     fun stepRefusals(permission: String): Int = prefs.getInt("steps_refused_$permission", 0)
 
@@ -74,5 +84,7 @@ class AppSettings(context: Context) {
         const val KEY_STEPS = "steps"
         const val KEY_STEPS_SINCE = "steps_since"
         const val KEY_STEPS_READ = "steps_read"
+        const val KEY_LIVE_STEPS_ASKED = "live_steps_asked"
+        const val KEY_WALK = "walk"
     }
 }
