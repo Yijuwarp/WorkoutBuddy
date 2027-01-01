@@ -67,6 +67,34 @@ private fun PillNavItem(
 }
 
 @Composable
+private fun NavItems(currentTab: WorkoutTab, onSelect: (WorkoutTab) -> Unit) {
+    PillNavItem(
+        selected = currentTab == WorkoutTab.WORKOUT,
+        onClick = { onSelect(WorkoutTab.WORKOUT) },
+        icon = Icons.Default.FitnessCenter,
+        contentDescription = "Active Workout"
+    )
+    PillNavItem(
+        selected = currentTab == WorkoutTab.BODY,
+        onClick = { onSelect(WorkoutTab.BODY) },
+        icon = Icons.Default.MonitorHeart,
+        contentDescription = "Body"
+    )
+    PillNavItem(
+        selected = currentTab == WorkoutTab.LOG,
+        onClick = { onSelect(WorkoutTab.LOG) },
+        icon = Icons.Default.DateRange,
+        contentDescription = "Workout Log"
+    )
+    PillNavItem(
+        selected = currentTab == WorkoutTab.PROFILE,
+        onClick = { onSelect(WorkoutTab.PROFILE) },
+        icon = Icons.Default.Person,
+        contentDescription = "My Profile"
+    )
+}
+
+@Composable
 fun MainNavigation(viewModel: WorkoutViewModel) {
     val profileState by viewModel.userProfile.collectAsState()
     val isProfileLoaded by viewModel.isProfileLoaded.collectAsState()
@@ -110,73 +138,12 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
         val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
-        if (isLandscape) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                AnimatedVisibility(
-                    visible = showBottomBar,
-                    enter = expandHorizontally(),
-                    exit = shrinkHorizontally()
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)
-                            .clip(RoundedCornerShape(28.dp)),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 8.dp
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(horizontal = 10.dp, vertical = 16.dp),
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            PillNavItem(
-                                selected = currentTab == WorkoutTab.WORKOUT,
-                                onClick = { currentTab = WorkoutTab.WORKOUT },
-                                icon = Icons.Default.FitnessCenter,
-                                contentDescription = "Active Workout"
-                            )
-                            PillNavItem(
-                                selected = currentTab == WorkoutTab.BODY,
-                                onClick = { currentTab = WorkoutTab.BODY },
-                                icon = Icons.Default.MonitorHeart,
-                                contentDescription = "Body"
-                            )
-                            PillNavItem(
-                                selected = currentTab == WorkoutTab.LOG,
-                                onClick = { currentTab = WorkoutTab.LOG },
-                                icon = Icons.Default.DateRange,
-                                contentDescription = "Workout Log"
-                            )
-                            PillNavItem(
-                                selected = currentTab == WorkoutTab.PROFILE,
-                                onClick = { currentTab = WorkoutTab.PROFILE },
-                                icon = Icons.Default.Person,
-                                contentDescription = "My Profile"
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    when (currentTab) {
-                        WorkoutTab.WORKOUT -> WorkoutScreen(viewModel = viewModel)
-                        WorkoutTab.BODY -> BodyScreen(viewModel = viewModel)
-                        WorkoutTab.LOG -> LogScreen(viewModel = viewModel)
-                        WorkoutTab.PROFILE -> ProfileScreen(viewModel = viewModel)
-                    }
-                }
-            }
-        } else {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                bottomBar = {
+        // Both orientations share one layout, with the screen in the same place. Separate layouts would
+        // each keep their own saved state, so rotating would close the open exercise or dialog.
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                if (!isLandscape) {
                     AnimatedVisibility(
                         visible = showBottomBar,
                         enter = expandVertically(expandFrom = Alignment.Top),
@@ -198,39 +165,49 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                PillNavItem(
-                                    selected = currentTab == WorkoutTab.WORKOUT,
-                                    onClick = { currentTab = WorkoutTab.WORKOUT },
-                                    icon = Icons.Default.FitnessCenter,
-                                    contentDescription = "Active Workout"
-                                )
-                                PillNavItem(
-                                    selected = currentTab == WorkoutTab.BODY,
-                                    onClick = { currentTab = WorkoutTab.BODY },
-                                    icon = Icons.Default.MonitorHeart,
-                                    contentDescription = "Body"
-                                )
-                                PillNavItem(
-                                    selected = currentTab == WorkoutTab.LOG,
-                                    onClick = { currentTab = WorkoutTab.LOG },
-                                    icon = Icons.Default.DateRange,
-                                    contentDescription = "Workout Log"
-                                )
-                                PillNavItem(
-                                    selected = currentTab == WorkoutTab.PROFILE,
-                                    onClick = { currentTab = WorkoutTab.PROFILE },
-                                    icon = Icons.Default.Person,
-                                    contentDescription = "My Profile"
-                                )
+                                NavItems(currentTab) { currentTab = it }
                             }
                         }
                     }
                 }
-            ) { innerPadding ->
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (isLandscape) {
+                    AnimatedVisibility(
+                        visible = showBottomBar,
+                        enter = expandHorizontally(),
+                        exit = shrinkHorizontally()
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)
+                                .clip(RoundedCornerShape(28.dp)),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 8.dp
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 10.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                NavItems(currentTab) { currentTab = it }
+                            }
+                        }
+                    }
+                }
+
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
+                        .weight(1f)
+                        .fillMaxHeight()
                 ) {
                     when (currentTab) {
                         WorkoutTab.WORKOUT -> WorkoutScreen(viewModel = viewModel)
