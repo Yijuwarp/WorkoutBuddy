@@ -43,7 +43,8 @@ fun inferEquipmentForExercise(name: String): String {
     val needsBench = n.contains("bench press") || n.contains("dumbbell fly") ||
         n.contains("pullover") || n.contains("skull crusher") || n.contains("dumbbell row") ||
         n.contains("preacher curl") || n.contains("chest-supported row") ||
-        n.contains("bulgarian split squat") || n.contains("hip thrust")
+        n.contains("bulgarian split squat") || n.contains("hip thrust") ||
+        n.contains("incline dumbbell press") || n.contains("decline dumbbell press")
 
     when {
         n.contains("barbell") -> tags.add(Equipment.BARBELL)
@@ -63,20 +64,24 @@ fun inferEquipmentForExercise(name: String): String {
         tags.add(Equipment.CABLE_MACHINE)
     }
     if (n.contains("lat pulldown")) tags.add(Equipment.LAT_PULLDOWN_MACHINE)
-    if (n.contains("machine") || n.contains("leg press") || n.contains("leg curl") ||
+    // Stands in for the other weight machines, which have no equipment entry of their own.
+    if (n.contains("machine") && !n.contains("rowing machine") || n.contains("leg press") || n.contains("leg curl") ||
         n.contains("leg extension") || n.contains("hack squat") || n.contains("pec deck")
     ) {
         tags.add(Equipment.LEG_PRESS_MACHINE)
     }
     if (n.contains("pull-up") || n.contains("pull up") || n.contains("chin-up") || n.contains("chin up") ||
-        n.contains("inverted row") || n.contains("dip")
+        n.contains("dip")
     ) {
         tags.add(Equipment.PULL_UP_BAR)
     }
-    if (n.contains("t-bar row") || n.contains("good morning") || n.contains("shrug") ||
+    // Done with a barbell unless the name says dumbbell. An inverted row needs a bar at hip
+    // height, so a barbell in a rack rather than a pull-up bar.
+    val impliesBarbell = n.contains("t-bar row") || n.contains("good morning") || n.contains("shrug") ||
         n.contains("upright row") || n.contains("sumo deadlift") || n.contains("back squat") ||
-        n.contains("front squat") || n.contains("lunge") && n.contains("barbell")
-    ) {
+        n.contains("front squat") || n.contains("close-grip bench press") || n.contains("skull crusher") ||
+        n.contains("inverted row")
+    if (impliesBarbell && !n.contains("dumbbell")) {
         tags.add(Equipment.BARBELL)
     }
     if (n.contains("goblet squat")) tags.add(Equipment.DUMBBELL)
