@@ -27,6 +27,7 @@ import com.example.workoutbuddy.data.describeSet
 import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.data.valuesFor
 import com.example.workoutbuddy.plan.*
+import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.theme.WorkoutBuddyTheme
 import com.example.workoutbuddy.theme.WorkoutType
@@ -64,6 +65,8 @@ private fun plural(count: Int, one: String) = if (count == 1) "1 $one" else "$co
 
 private fun extrasText(extras: Int) = if (extras > 0) " + ${plural(extras, "extra")}" else ""
 
+private const val STEPS_EVERY_MS = 15_000L
+
 private enum class PlanOverlay { PROGRESS, CHANGE, NEW_GOAL }
 
 /** The Workout tab whenever no workout is open. */
@@ -77,8 +80,21 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 viewModel.refreshPlanState()
-                viewModel.refreshSteps()
                 delay(60_000)
+            }
+        }
+    }
+    val areStepsOn = viewModel.steps.state.collectAsState().value?.status == StepsStatus.ON
+    LaunchedEffect(lifecycle, areStepsOn) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                if (areStepsOn) viewModel.steps.watchToday()
+                while (true) {
+                    viewModel.refreshSteps()
+                    delay(STEPS_EVERY_MS)
+                }
+            } finally {
+                viewModel.steps.stopWatchingToday()
             }
         }
     }

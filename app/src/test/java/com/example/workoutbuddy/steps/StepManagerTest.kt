@@ -33,7 +33,7 @@ class StepManagerTest {
     private val both = StepDevice(HealthConnectStatus.READY, healthConnectCounts = false, phoneCounter = true)
 
     private fun at(day: Long, hour: Int = 12) = StepCalendar.startOf(day) + hour * 3_600_000L
-    private fun manager(device: StepDevice = both) = StepManager(repository, settings, fakeSources(healthConnect, phone, device))
+    private fun manager(device: StepDevice = both) = StepManager(repository, settings, fakeSources(healthConnect, phone, device), FakeLiveSteps())
 
     @After
     fun tearDown() = db.close()

@@ -1,6 +1,6 @@
 # Issue #10: step tracking – build plan
 
-Status: steps 2 to 6 and the phone test screen are built on branch `step-tracking` (2027-01-01). Not merged. Left: a real timed walk on a phone, and the release work (step 7). Written against master `2b17ff2` (app database version 23).
+Status: steps 2 to 6 are merged to master (2027-01-01). The release work (step 7) is prepared as version 3.0, and the phone test screen is removed. Left: a real timed walk on a phone, and the steps in Play Console (`play_store_assets/PLAY_STORE_CHECKLIST.md`). Written against master `2b17ff2` (app database version 23).
 Mock: https://claude.ai/artifact/19mQa6DWzcvD6b5ynvxJF1
 
 ## What we're building

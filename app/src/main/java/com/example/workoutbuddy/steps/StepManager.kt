@@ -36,11 +36,38 @@ data class StepsState(
 val StepDayEntity.isReached: Boolean get() = reachedAt != null || (goal > 0 && (total ?: 0) >= goal)
 
 /** Keeps the user's steps: turning them on, reading them, and what reaching the goal earns. */
-class StepManager(private val repository: WorkoutRepository, private val settings: AppSettings, val sources: StepSources) {
+class StepManager(
+    private val repository: WorkoutRepository,
+    private val settings: AppSettings,
+    val sources: StepSources,
+    private val live: LiveSteps
+) {
 
     private val _state = MutableStateFlow<StepsState?>(null)
     /** Null until first loaded. */
     val state: StateFlow<StepsState?> = _state
+
+    private val lead = TodayLead()
+    private var saved: StepsState? = null
+
+    /** Counts today's steps as they happen, where the phone allows it. Only while they are on screen. */
+    fun watchToday() {
+        if (!isOn || !live.isAvailable || !live.isAllowed) return
+        live.listen { time, total ->
+            lead.onTotal(time, total, System.currentTimeMillis())
+            publish()
+        }
+    }
+
+    fun stopWatchingToday() = live.stop()
+
+    private fun publish() {
+        val state = saved ?: return
+        val today = state.today
+        val ahead = today?.let { lead.on(it.day) } ?: 0
+        _state.value = if (today == null || ahead == 0) state
+            else state.copy(days = state.days.dropLast(1) + today.copy(counted = (today.counted ?: 0) + ahead))
+    }
 
     private val isOn: Boolean get() = settings.stepsChoice == StepsChoice.ON
 
@@ -134,7 +161,8 @@ class StepManager(private val repository: WorkoutRepository, private val setting
             else -> StepsStatus.ON
         }
         if (status != StepsStatus.ON && status != StepsStatus.PAUSED) {
-            _state.value = StepsState(status, healthConnect = device.healthConnect)
+            saved = StepsState(status, healthConnect = device.healthConnect)
+            publish()
             return
         }
         val today = StepCalendar.dayOf(now)
@@ -142,13 +170,16 @@ class StepManager(private val repository: WorkoutRepository, private val setting
         val saved = repository.getStepDaysSince(first).associateBy { it.day }
         val goal = saved.values.maxByOrNull { it.day }?.goal?.takeIf { it > 0 } ?: StepGoal.STARTING
         val days = (first..today).map { day -> (saved[day] ?: StepDayEntity(day)).let { if (it.goal > 0) it else it.copy(goal = goal) } }
-        _state.value = StepsState(
+        val counted = days.last().let { (it.counted ?: 0) + it.fromWalks }
+        lead.onRead(today, counted, System.currentTimeMillis())
+        this.saved = StepsState(
             status = status,
             days = days,
             healthConnect = device.healthConnect,
             isQuiet = status == StepsStatus.ON && settings.stepsSince <= today - QUIET_DAYS &&
                 days.takeLast(QUIET_DAYS + 1).all { (it.total ?: 0) == 0 }
         )
+        publish()
     }
 
     private companion object {

@@ -1,46 +1,45 @@
 # Play Store Listing — Workout Buddy
 
-## Short description (max 80 characters)
-Smart workout tracker with adaptive recommendations, PRs, and progress scores.
+## App name
+Workout Buddy
 
-(79 characters — paste exactly, or tweak to taste)
+## Short description (max 80 characters)
+Workout plans that adapt to you, with progress scores, records and steps.
 
 ## Full description (max 4000 characters)
 
-Workout Buddy is a smart, no-nonsense workout tracker that adapts to you — recommending weights, reps, and rest based on your actual progress, not generic templates.
+Workout Buddy is a workout tracker that plans with you. Choose a goal and how many days a week you train, and it suggests workouts, weights and reps from what you actually lifted.
 
-**Adaptive workout generation**
-Every workout is generated from your strength, stamina, and available equipment — so you're never stuck doing a barbell exercise when you only have dumbbells at home. Tell Workout Buddy what equipment you own and it builds your sessions around it.
+**A plan that fits your week**
+Pick from three workouts each time, chosen for your goal and for which muscles have recovered. Add an extra workout whenever you like, and see your results when the plan is finished.
 
-**Smart recommendations that grow with you**
-Starting weights, reps, and durations are calculated from your strength/stamina scores and physical stats, then refined automatically as you log real sets. No spreadsheets, no guesswork.
+**Targets that grow with you**
+Starting weights, reps and times come from your strength and stamina scores. They are then adjusted as you log real sets, with a short note when a target changes.
 
-**Rest timers and exercise timers that don't get in your way**
-Automatic rest timers after each set (toggle on/off anytime), countdown timers for timed holds and cardio, with minimized banners so you can keep browsing your workout while they run.
+**Your equipment**
+Tell the app what you own, and it only suggests exercises you can do. Choose how often you want to see each exercise, or create your own.
 
-**Track real progress**
-- Personal records (PRs) tracked per exercise, with a celebration when you break one
-- Strength and stamina scores that move based on real performance, not just time spent
-- 8-tier rank progression (Bronze through Legend) so you can see how far you've come
-- Full workout history with calendar view, calories, volume, and per-exercise breakdowns
+**Timers that stay out of the way**
+Rest timers start after each set and remember the time you set for each exercise. Cardio and timed holds have their own timers.
 
-**Built for how you actually train**
-- Sort and filter the exercise library by muscle group, equipment availability, how often you've logged it, or how recently you've done it
-- Create your own custom exercises
-- Cardio, lifting, and timed-hold exercises all supported with type-appropriate tracking (distance/pace, weight/reps, duration)
+**Steps, if you want them**
+Turn on step counting to see your daily steps and a goal based on your own average. Timed walks and runs count real steps. Steps come from Health Connect or your phone's own step counter, and it is off until you turn it on.
 
-**No accounts, no ads, no data collection**
-Workout Buddy works entirely offline. Your data stays on your device — nothing is uploaded, tracked, or sold. No sign-up required, ever.
+**See your progress**
+- Personal records for each exercise
+- Strength and stamina scores, and eight ranks from Bronze to Legend
+- Full history with a calendar, calories and volume
+- How-to drawings and steps for the built-in exercises
 
-Whether you're just starting out or you've been lifting for years, Workout Buddy adapts to your equipment, your body, and your progress — not the other way around.
+**Private by design**
+No account, no ads and no internet access. Your data stays in the app on your phone, and is only copied if you use Android's own backup.
+
+Workout Buddy gives general fitness guidance and is not medical advice. Calories, distance and targets are estimates.
 
 ---
 
-## Suggested category
+## Category
 Health & Fitness
 
-## Suggested tags / keywords
-workout tracker, gym log, strength training, fitness app, exercise tracker, rep tracker, personal records, home workout
-
-## App name
-Workout Buddy
+## Keywords
+workout tracker, gym log, strength training, workout plan, exercise tracker, step counter, personal records, home workout

@@ -7,7 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
 
-/** The phone's own sensor, for counting while a walk is going on. */
+/** The phone's own sensor, for counting as the user moves. */
 interface LiveSteps {
     /** Whether the phone has one. */
     val isAvailable: Boolean
@@ -66,6 +66,11 @@ class StepTrack(private val startedAt: Long) {
         if (last != null && (total < last.second || at < last.first)) return
         if (last != null && at == last.first) samples.removeAt(samples.lastIndex)
         samples += at to total
+    }
+
+    /** Drops what is no longer needed to tell the steps since [time]. */
+    fun forgetBefore(time: Long) {
+        while (samples.size > 1 && samples[1].first <= time) samples.removeAt(0)
     }
 
     /** Null until the first number came in. */

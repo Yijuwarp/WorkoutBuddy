@@ -17,6 +17,8 @@ Built entirely with **Jetpack Compose** + **Material 3**.
 | `PlanScreens.kt` | The Workout tab when no workout is open: picking, done for today, progress, finished plan |
 | `PlanSetupScreen.kt` | Goal, days and suggestion questions, shared with onboarding |
 | `WorkoutScreen.kt` | Displays the active workout: preview, exercise cards, timers, completion and summary |
+| `StepsSetup.kt`, `StepsScreen.kt` | Turning on steps, the steps card, and the day and week of steps |
+| `WalkScreens.kt` | Steps during a timed walk or run, and checking the numbers before logging it |
 | `LogScreen.kt` | Calendar view for browsing workout history; shows workout detail on tap |
 | `OnboardingScreen.kt` | First-run profile setup (personal details, length, equipment, permissions) and the first plan |
 | `ProfileScreen.kt` | View/edit profile, lifetime stats (total workouts, volume, PRs) |
@@ -73,7 +75,7 @@ The repository is the single source of truth. The ViewModel never touches the DA
 
 ### 4. Database Layer (`data/database/`)
 
-**Room** database (schema version 23) with a single `WorkoutDao` exposing 40+ queries.
+**Room** database (schema version 25) with a single `WorkoutDao` exposing 40+ queries.
 
 #### Entity Relationships
 
@@ -149,6 +151,22 @@ An extra belongs to the plan (`planId`) but to no planned workout (`planWorkoutI
 
 ---
 
+## Steps (`steps/`)
+
+Optional and off by default. The rules are in `prds/issue-10-step-tracking.md`.
+
+| File | Responsibility |
+|---|---|
+| `StepSources.kt` | Reads every source that works on this phone and keeps the higher count |
+| `HealthConnectSteps.kt`, `PhoneCounterSteps.kt` | The two sources. Health Connect is never touched before Android 9 |
+| `StepRules.kt`, `StepCalendar.kt` | Plain functions: goals, day totals, weeks |
+| `StepManager.kt` | Saves days in `step_days`, gives stamina once a day, and is what the screens show |
+| `LiveSteps.kt`, `WalkTracker.kt` | Counts steps during a timed walk or run, including when Android closes the app |
+
+Nothing is written to Health Connect. `HealthPrivacyActivity` explains this to the user and must match `docs/privacy-policy.html`, which is public as soon as it is on `master`.
+
+---
+
 ## Timer Architecture
 
 All three timers are `Job`s launched in `viewModelScope` using `delay(1000)` loops. They are cancelled in `onCleared()` automatically via the ViewModel scope.
@@ -205,8 +223,8 @@ Calories are estimated at workout completion using simplified metabolic equivale
 | `minSdk` | 24 (Android 7.0) |
 | `targetSdk` | 36 |
 | `jvmToolchain` | 17 |
-| `versionCode` | 8 |
-| `versionName` | 1.7 |
+| `versionCode` | 13 |
+| `versionName` | 3.0 |
 
 Key Gradle plugins:
 - `kotlin.serialization` – for navigation type-safe routes

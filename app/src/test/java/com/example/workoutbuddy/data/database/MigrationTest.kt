@@ -251,4 +251,33 @@ class MigrationTest {
             assertEquals(listOf(5000, 500, 0), (0..2).map(it::getInt))
         }
     }
+
+    /** What people updating from the 2.1 release on the Play Store go through. */
+    @Test
+    fun migrate20To25_keepsHistoryFromThePlayStoreVersion() {
+        helper.createDatabase(TEST_DB, 20).apply {
+            fun insert(table: String, vararg values: Pair<String, Any>) =
+                insert(table, android.database.sqlite.SQLiteDatabase.CONFLICT_FAIL, android.content.ContentValues().apply {
+                    // Every other column that needs a value gets a plain one.
+                    query("PRAGMA table_info($table)").use {
+                        while (it.moveToNext()) if (it.getInt(3) == 1 && it.isNull(4)) put(it.getString(1), if (it.getString(2) == "TEXT") "" else "0")
+                    }
+                    values.forEach { (column, value) -> put(column, value.toString()) }
+                })
+            insert("exercises", "id" to 1, "name" to "Bench Press", "type" to "LIFT").also { assertTrue(it > 0) }
+            insert("user_profile", "id" to 1, "nickname" to "John", "strengthScore" to 123.0)
+            insert("workouts", "id" to 7, "category" to "PUSH", "isCompleted" to 1, "totalSteps" to 900)
+            insert("workout_sets", "id" to 9, "workoutId" to 7, "exerciseId" to 1, "setNumber" to 1, "weight" to 60.0, "reps" to 8, "isCompleted" to 1)
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 25, true, WorkoutDatabase.MIGRATION_20_21, WorkoutDatabase.MIGRATION_21_22,
+            WorkoutDatabase.MIGRATION_22_23, WorkoutDatabase.MIGRATION_23_24, WorkoutDatabase.MIGRATION_24_25
+        )
+        db.query("SELECT s.weight, s.reps, w.totalSteps, p.strengthScore, s.steps FROM workout_sets s JOIN workouts w ON w.id = s.workoutId, user_profile p").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf(60.0, 8.0, 900.0, 123.0), (0..3).map(it::getDouble))
+            assertTrue(it.isNull(4))
+        }
+    }
 }
