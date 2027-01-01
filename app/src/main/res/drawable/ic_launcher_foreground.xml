@@ -9,7 +9,7 @@
         android:scaleX="0.9"
         android:scaleY="0.9"
         android:translateX="54"
-        android:translateY="49">
+        android:translateY="54">
         <!-- Handle -->
         <path
             android:pathData="M-13,0H13"
