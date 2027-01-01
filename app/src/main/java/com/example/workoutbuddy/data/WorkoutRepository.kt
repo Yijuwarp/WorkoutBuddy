@@ -30,7 +30,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
                     existing.difficulty != seed.difficulty ||
                     existing.type != seed.type ||
                     existing.impactLevel != seed.impactLevel ||
-                    existing.usesWeight != seed.usesWeight ->
+                    existing.usesWeight != seed.usesWeight ||
+                    existing.equipment != seed.equipment ->
                     existing.copy(
                         description = seed.description,
                         howToSteps = seed.howToSteps,
@@ -40,7 +41,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
                         difficulty = seed.difficulty,
                         type = seed.type,
                         impactLevel = seed.impactLevel,
-                        usesWeight = seed.usesWeight
+                        usesWeight = seed.usesWeight,
+                        equipment = seed.equipment
                     )
                 else -> null
             }
