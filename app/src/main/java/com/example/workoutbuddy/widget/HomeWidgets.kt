@@ -77,7 +77,7 @@ object HomeWidgets {
         }
         if (stepsIds.isNotEmpty()) {
             val face = loadStepsFace(app, now)
-            stepsIds.forEach { manager.updateAppWidget(it, stepsViews(app, face)) }
+            stepsIds.forEach { manager.updateAppWidget(it, stepsViews(app, face, manager.getAppWidgetOptions(it))) }
         }
         if (next < now + UPDATE_EVERY_MS) scheduleUpdate(app, next)
     }
@@ -129,8 +129,8 @@ object HomeWidgets {
     internal suspend fun loadStepsFace(app: WorkoutApplication, now: Long): StepsFace {
         val status = app.widgetStepManager.status()
         when (status) {
-            StepsStatus.UNSUPPORTED -> return StepsFace(message = "This phone can't count steps")
-            StepsStatus.NOT_ASKED, StepsStatus.OFF -> return StepsFace(message = "Steps are off. Tap to turn on.", needsSetup = true)
+            StepsStatus.UNSUPPORTED -> return StepsFace(message = "No steps", hint = "No step sensor")
+            StepsStatus.NOT_ASKED, StepsStatus.OFF -> return StepsFace(message = "Steps off", hint = "Tap to turn on", needsSetup = true)
             StepsStatus.ON, StepsStatus.PAUSED -> {}
         }
         val today = StepCalendar.dayOf(now)
@@ -141,8 +141,8 @@ object HomeWidgets {
         val steps = read ?: known
         return when {
             steps != null -> stepsFace(now, steps)
-            status == StepsStatus.PAUSED -> StepsFace(message = "Steps are paused. Tap to fix.", needsSetup = true)
-            else -> StepsFace(message = "Tap to see today's steps")
+            status == StepsStatus.PAUSED -> StepsFace(message = "Paused", hint = "Tap to fix steps", needsSetup = true)
+            else -> StepsFace(message = "Steps", hint = "Tap to see today")
         }
     }
 }

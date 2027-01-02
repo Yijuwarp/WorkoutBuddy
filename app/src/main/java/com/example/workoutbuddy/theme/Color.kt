@@ -92,8 +92,6 @@ data class WarmColors(
     /** Behind the steps at the bottom of the Workout tab: a paler version of the header above. */
     val footer: Color get() = lerp(page, header, 0.45f)
     val footerTrack: Color get() = if (isDark) Color.Black.copy(alpha = 0.4f) else surface.copy(alpha = 0.75f)
-    /** The steps widget's background. */
-    val stepsBand: Color get() = if (isDark) Color(0xFF183526) else Color(0xFFD5F1E3)
 
     /** Quiet header for screens about the plan rather than one workout. */
     fun withPlainHeader(): WarmColors =
