@@ -308,7 +308,7 @@ private fun SetRow(
     val soundPlayer = LocalSoundPlayer.current
     val colors = Warm.colors
     val shape = MaterialTheme.shapes.medium
-    val remove = { soundPlayer.play(AppSound.WHOOSH); onRemove() }
+    val remove = { soundPlayer.play(AppSound.REMOVE); onRemove() }
     val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
         modifier = modifier,
