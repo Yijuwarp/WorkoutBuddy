@@ -1,5 +1,7 @@
 package com.example.workoutbuddy.ui.screens
 
+import com.example.workoutbuddy.data.AppSettings
+import com.example.workoutbuddy.steps.StepManager
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -45,12 +47,15 @@ private const val REFUSALS_BEFORE_SETTINGS = 2
  * that is paused. The returned function starts it; the rest happens by itself.
  */
 @Composable
-fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit {
+fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit =
+    rememberStepsSetup(viewModel.steps, viewModel.settings, onAllowed = viewModel::turnStepsOn, onRefused = viewModel::stepsRefused)
+
+/** [onRefused] is called when nothing may be read, and [onAllowed] otherwise. */
+@Composable
+fun rememberStepsSetup(steps: StepManager, settings: AppSettings, onAllowed: () -> Unit, onRefused: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val steps = viewModel.steps
     val sources = steps.sources
-    val settings = viewModel.settings
     // Kept while another screen is in front, which Android may use to recreate this one.
     var sheetFor by rememberSaveable { mutableStateOf<StepSourceId?>(null) }
     var inSettingsFor by rememberSaveable { mutableStateOf<StepSourceId?>(null) }
@@ -64,9 +69,9 @@ fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit {
         val next = steps.missing().firstOrNull { after == null || it > after }
         when {
             next == null -> {
-                if (sources.allowed().isNotEmpty()) viewModel.turnStepsOn()
+                if (sources.allowed().isNotEmpty()) onAllowed()
                 else {
-                    viewModel.stepsRefused()
+                    onRefused()
                     Toast.makeText(context, "Steps are off. You can turn them on in Profile.", Toast.LENGTH_LONG).show()
                 }
             }

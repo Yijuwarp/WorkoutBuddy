@@ -75,7 +75,7 @@ The repository is the single source of truth. The ViewModel never touches the DA
 
 ### 4. Database Layer (`data/database/`)
 
-**Room** database (schema version 25) with a single `WorkoutDao` exposing 40+ queries.
+**Room** database (schema version 26) with a single `WorkoutDao` exposing 40+ queries.
 
 #### Entity Relationships
 
@@ -150,6 +150,18 @@ User picks an extra  ──► openExtraWorkout()  ──┴─► replaces the 
 An extra belongs to the plan (`planId`) but to no planned workout (`planWorkoutId` is null), so it counts in the results without using one up.
 
 ---
+
+## Home screen widgets (`widget/`)
+
+Two plain `RemoteViews` widgets, `WorkoutWidget` and `StepsWidget`. `WidgetFaces.kt` decides what they say and has no Android code, `WidgetViews.kt` draws it, and `HomeWidgets` loads the data and schedules the next update (about every 15 minutes, without waking the phone).
+
+- The view model saves the running timer to `AppSettings.widgetTimer` whenever the app goes to the background. While the process is alive it also handles the widget's buttons, through `WorkoutApplication.onWidgetButton`. Once Android has closed the app, only the rest buttons work.
+- The widget reads steps with `StepManager.peekToday`, which never saves, so it can't race the app's own stamina award.
+- `StepsWidgetActivity` is the only place that asks for `READ_HEALTH_DATA_IN_BACKGROUND`, while the steps widget is being added.
+
+## Owned dumbbells
+
+`OwnedWeights` (empty = any weight) is saved on the profile and in each equipment preset. `WorkoutProgressionHelper.recommendSet` only suggests these for exercises that use dumbbells.
 
 ## Steps (`steps/`)
 

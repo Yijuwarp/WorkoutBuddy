@@ -108,11 +108,18 @@ fun StepsBand(viewModel: WorkoutViewModel) {
         StepsStatus.PAUSED -> Band { PausedNotice(steps, setUp) }
         StepsStatus.ON -> steps.today?.let { today -> Band(onClick = { isOpen = true }) { TodaysSteps(today) } }
     }
-    if (isOpen && steps.days.isNotEmpty()) {
-        FullScreenDialog({ isOpen = false }, onHeader = true) {
-            WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = WorkoutType.CARDIO) {
-                StepsScreen(steps, onBack = { isOpen = false }, onCorrect = viewModel::correctSteps, onFix = setUp)
-            }
+    if (isOpen) StepsPage(viewModel) { isOpen = false }
+}
+
+/** The Steps screen, over whatever is open. Shows nothing while steps are off. */
+@Composable
+fun StepsPage(viewModel: WorkoutViewModel, onBack: () -> Unit) {
+    val state by viewModel.steps.state.collectAsState()
+    val setUp = rememberStepsSetup(viewModel)
+    val steps = state?.takeIf { it.days.isNotEmpty() } ?: return
+    FullScreenDialog(onBack, onHeader = true) {
+        WorkoutBuddyTheme(isDark = Warm.colors.isDark, type = WorkoutType.CARDIO) {
+            StepsScreen(steps, onBack, onCorrect = viewModel::correctSteps, onFix = setUp)
         }
     }
 }

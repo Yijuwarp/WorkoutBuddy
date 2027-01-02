@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.viewmodel
 
+import com.example.workoutbuddy.data.OwnedWeights
 import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
@@ -184,7 +185,8 @@ object WorkoutProgressionHelper {
         strengthScore: Double,
         staminaScore: Double,
         bodyWeight: Double,
-        isMainLift: Boolean = false
+        isMainLift: Boolean = false,
+        owned: OwnedWeights = OwnedWeights.Any
     ): SetRecommendation = when (exercise.type) {
         "LIFT" -> {
             val ratio = detrainingRatio(strengthScore, lastStrengthScore)
@@ -198,21 +200,21 @@ object WorkoutProgressionHelper {
             if (lastWeight == null || lastReps == null) {
                 val isFullBody = exercise.category == "FULL_BODY" || exercise.bodyPart.contains("Full Body", ignoreCase = true)
                 SetRecommendation(
-                    weight = if (exercise.usesWeight) getAdaptiveStartWeight(exercise.name, strengthScore, bodyWeight) else 0.0,
+                    weight = if (exercise.usesWeight) owned.nearest(getAdaptiveStartWeight(exercise.name, strengthScore, bodyWeight)) else 0.0,
                     reps = if (isFullBody) 20 else if (isMainLift && exercise.usesWeight) MAIN_LIFT_REPS.last else 10
                 )
             } else if (ratio < DETRAINED_RATIO) {
                 // Weighted lifts take most of the cut on the weight; bodyweight lifts only have reps.
                 val repsRatio = if (lastWeight > 0.0) sqrt(ratio) else ratio
                 SetRecommendation(
-                    weight = scaleDown(lastWeight, ratio, step = 2.5, min = 2.5),
+                    weight = scaleDown(lastWeight, ratio, step = 2.5, min = 2.5).let { owned.atMost(it) ?: owned.nearest(it) },
                     reps = scaleDown(lastReps.toDouble(), repsRatio, step = 1.0, min = 5.0).toInt(),
                     reason = TargetReason.TIME_OFF
                 )
             } else if (lastWeight == 0.0) {
                 nextReps(lastSession)
             } else {
-                nextWeight(exercise, recentSessions, if (isMainLift) MAIN_LIFT_REPS else EXTRA_LIFT_REPS)
+                nextWeight(exercise, recentSessions, if (isMainLift) MAIN_LIFT_REPS else EXTRA_LIFT_REPS, owned)
             }
         }
         "CARDIO" -> {
@@ -298,21 +300,33 @@ object WorkoutProgressionHelper {
         )
     }
 
-    private fun nextWeight(exercise: ExerciseEntity, sessions: List<List<WorkoutSetEntity>>, range: IntRange): SetRecommendation {
+    /** The weight most sets of a workout were done at. */
+    fun workingWeight(session: List<WorkoutSetEntity>): Double? = summarise(session, EXTRA_LIFT_REPS)?.weight
+
+    private fun nextWeight(exercise: ExerciseEntity, sessions: List<List<WorkoutSetEntity>>, range: IntRange, owned: OwnedWeights): SetRecommendation {
         val last = summarise(sessions.first(), range) ?: return SetRecommendation(reps = range.first)
         val before = sessions.getOrNull(1)?.let { summarise(it, range) }?.takeIf { it.weight == last.weight }
+        val heavier = if (owned.isAny) last.weight + weightStep(exercise) else owned.above(last.weight)
+        val lighter = if (owned.isAny) (last.weight - WEIGHT_STEP).takeIf { it > 0 } else owned.below(last.weight)
+        val available = owned.nearest(last.weight)
         return when {
-            last.toppedOut && before?.toppedOut == true ->
-                SetRecommendation(last.weight + weightStep(exercise), range.first, reason = TargetReason.WEIGHT_UP)
+            // Done with a weight the user no longer has.
+            available != last.weight ->
+                SetRecommendation(available, if (available > last.weight) range.first else range.last, reason = TargetReason.KEEP_GOING)
+            // Nothing heavier to go to, so the reps keep going up.
+            last.toppedOut && heavier == null ->
+                SetRecommendation(last.weight, sessions.first().minOf { it.reps ?: range.last } + 1, reason = TargetReason.REP_UP)
+            last.toppedOut && before?.toppedOut == true && heavier != null ->
+                SetRecommendation(heavier, range.first, reason = TargetReason.WEIGHT_UP)
             last.toppedOut -> SetRecommendation(last.weight, range.last, reason = TargetReason.ONE_MORE_TO_GO_UP)
-            last.fellShort && before?.fellShort == true && last.weight > WEIGHT_STEP ->
-                SetRecommendation(last.weight - WEIGHT_STEP, range.first, reason = TargetReason.WEIGHT_DOWN)
+            last.fellShort && before?.fellShort == true && lighter != null ->
+                SetRecommendation(lighter, range.first, reason = TargetReason.WEIGHT_DOWN)
             else -> SetRecommendation(last.weight, if (last.inRange) range.last else range.first, reason = TargetReason.KEEP_GOING)
         }
     }
 
     /** How much a lift goes up by once it is time for more weight. */
-    fun weightStep(exercise: ExerciseEntity): Double {
+    private fun weightStep(exercise: ExerciseEntity): Double {
         val name = exercise.name
         val bigLegLift = listOf("Back Squat", "Front Squat", "Hack Squat", "Leg Press", "Deadlift", "Hip Thrust")
             .any { name.contains(it, ignoreCase = true) } && !name.contains("Dumbbell", ignoreCase = true)

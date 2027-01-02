@@ -41,9 +41,9 @@ import com.example.workoutbuddy.ui.util.shareAchievementScreenshot
 import com.example.workoutbuddy.viewmodel.ExerciseDetailState
 import com.example.workoutbuddy.viewmodel.WorkoutDetailState
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.ui.util.LocalOpenHistory
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -57,10 +57,16 @@ internal fun plural(count: Int, one: String) = if (count == 1) "1 $one" else "$c
 internal fun formatMinutes(seconds: Long): String = if (seconds < 60) "<1 min" else "${(seconds + 30) / 60} min"
 
 internal fun formatDay(time: Long): String {
-    fun year(millis: Long) = Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.YEAR)
-    val pattern = if (year(time) == year(System.currentTimeMillis())) "EEE d MMM" else "EEE d MMM yyyy"
+    val pattern = if (needsYear(time, System.currentTimeMillis())) "EEE d MMM yyyy" else "EEE d MMM"
     return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(time))
 }
+
+/** "3 Oct", with the year when it was long ago. */
+internal fun formatShortDay(time: Long, now: Long): String =
+    SimpleDateFormat(if (needsYear(time, now)) "d MMM yyyy" else "d MMM", Locale.getDefault()).format(Date(time))
+
+/** The month says enough until the same one comes round again. */
+private fun needsYear(time: Long, now: Long): Boolean = now - time > 300 * 86_400_000L
 
 private val WorkoutDetailState.type: WorkoutType? get() = WorkoutType.from(workout.category)
 internal val WorkoutDetailState.name: String get() = type?.label ?: workout.category.replace("_", " ")
@@ -303,10 +309,12 @@ private fun AllExercises(detail: WorkoutDetailState, onBack: () -> Unit) {
 
 @Composable
 private fun ExerciseSetsCard(detail: ExerciseDetailState) {
-    WarmCard {
+    val openHistory = LocalOpenHistory.current
+    WarmCard(onClick = { openHistory(detail.exercise.id) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ExerciseThumbnail(detail.exercise.name, Modifier.size(42.dp))
             Text(detail.exercise.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text("History ›", style = MaterialTheme.typography.labelMedium, color = Warm.colors.muted)
         }
         detail.sets.forEach { set ->
             Row(Modifier.fillMaxWidth().padding(top = 6.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

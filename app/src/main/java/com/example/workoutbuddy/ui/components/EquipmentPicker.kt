@@ -34,7 +34,9 @@ fun EquipmentPickerColumn(
     selected: Set<Equipment>,
     onToggle: (Equipment, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    textColor: Color = Warm.colors.ink
+    textColor: Color = Warm.colors.ink,
+    /** Shown under a piece of equipment once it is ticked. */
+    details: @Composable (Equipment) -> Unit = {}
 ) {
     Column(modifier = modifier) {
         Equipment.entries.forEach { equipment ->
@@ -44,6 +46,7 @@ fun EquipmentPickerColumn(
                 onToggle = { onToggle(equipment, it) },
                 textColor = textColor
             )
+            if (equipment in selected) details(equipment)
             HorizontalDivider(color = Warm.colors.line)
         }
     }

@@ -1,5 +1,9 @@
 package com.example.workoutbuddy
 
+import com.example.workoutbuddy.ui.util.LocalOpenHistory
+import com.example.workoutbuddy.ui.screens.ExerciseHistoryPage
+import com.example.workoutbuddy.ui.screens.StepsPage
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -199,6 +203,8 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
                 }
             }
         }
+        var historyOf by rememberSaveable { mutableStateOf<Int?>(null) }
+        CompositionLocalProvider(LocalOpenHistory provides { historyOf = it }) {
         // Workout screens take on the colour of their workout, the other tabs stay neutral.
         if (onWorkoutTab) {
             WorkoutTabTheme(page, WorkoutType.from(activeWorkout?.category), WorkoutType.from(planState?.today?.workout?.category), tabContent)
@@ -206,5 +212,10 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
             WorkoutBuddyTheme(isDark = Warm.colors.isDark, content = tabContent)
         }
         FinishedWorkout(viewModel)
+        }
+        val isStepsPageOpen by viewModel.isStepsPageOpen.collectAsState()
+        if (isStepsPageOpen) StepsPage(viewModel) { viewModel.isStepsPageOpen.value = false }
+        // Last, so that it ends up over the screen it was opened from.
+        historyOf?.let { ExerciseHistoryPage(viewModel, it) { historyOf = null } }
     }
 }

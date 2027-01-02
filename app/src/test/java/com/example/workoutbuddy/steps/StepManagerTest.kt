@@ -40,6 +40,21 @@ class StepManagerTest {
     fun tearDown() = db.close()
 
     @Test
+    fun peekingReadsTodayWithoutSavingIt() = runTest {
+        val steps = manager()
+        assertNull("not while steps are off", steps.peekToday(at(today)))
+        healthConnect.counts[today] = 4000
+        steps.turnOn(at(today))
+        steps.correct(today, 500, at(today))
+        healthConnect.counts[today] = 5000
+        assertEquals(5500, steps.peekToday(at(today))!!.total)
+        assertEquals(4500, repository.getStepDaysSince(today).single().total)
+        healthConnect.fails = true
+        phone.fails = true
+        assertNull(steps.peekToday(at(today)))
+    }
+
+    @Test
     fun offUntilTurnedOnAndThenReadsAMonth() = runTest {
         val steps = manager()
         steps.refresh(at(today))

@@ -252,9 +252,22 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate25To26_startsWithAnyDumbbell() {
+        helper.createDatabase(TEST_DB, 25).apply {
+            execSQL("INSERT INTO equipment_presets (name, equipmentCsv) VALUES ('Home', 'DUMBBELL')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate(TEST_DB, 26, true, WorkoutDatabase.MIGRATION_25_26)
+        db.query("SELECT name, equipmentCsv, dumbbellWeights FROM equipment_presets").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(listOf("Home", "DUMBBELL", ""), (0..2).map(it::getString))
+        }
+    }
+
     /** What people updating from the 2.1 release on the Play Store go through. */
     @Test
-    fun migrate20To25_keepsHistoryFromThePlayStoreVersion() {
+    fun migrate20To26_keepsHistoryFromThePlayStoreVersion() {
         helper.createDatabase(TEST_DB, 20).apply {
             fun insert(table: String, vararg values: Pair<String, Any>) =
                 insert(table, android.database.sqlite.SQLiteDatabase.CONFLICT_FAIL, android.content.ContentValues().apply {
@@ -271,8 +284,9 @@ class MigrationTest {
             close()
         }
         val db = helper.runMigrationsAndValidate(
-            TEST_DB, 25, true, WorkoutDatabase.MIGRATION_20_21, WorkoutDatabase.MIGRATION_21_22,
-            WorkoutDatabase.MIGRATION_22_23, WorkoutDatabase.MIGRATION_23_24, WorkoutDatabase.MIGRATION_24_25
+            TEST_DB, 26, true, WorkoutDatabase.MIGRATION_20_21, WorkoutDatabase.MIGRATION_21_22,
+            WorkoutDatabase.MIGRATION_22_23, WorkoutDatabase.MIGRATION_23_24, WorkoutDatabase.MIGRATION_24_25,
+            WorkoutDatabase.MIGRATION_25_26
         )
         db.query("SELECT s.weight, s.reps, w.totalSteps, p.strengthScore, s.steps FROM workout_sets s JOIN workouts w ON w.id = s.workoutId, user_profile p").use {
             assertTrue(it.moveToFirst())

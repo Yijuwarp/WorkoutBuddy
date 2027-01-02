@@ -1,6 +1,7 @@
 package com.example.workoutbuddy.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +24,7 @@ import com.example.workoutbuddy.ui.components.SegmentedPills
 import com.example.workoutbuddy.ui.components.WarmCard
 import com.example.workoutbuddy.ui.components.WarmProgressBar
 import com.example.workoutbuddy.ui.components.recoveryColor
+import com.example.workoutbuddy.ui.util.LocalOpenHistory
 import com.example.workoutbuddy.viewmodel.ExerciseResultSummary
 import com.example.workoutbuddy.viewmodel.ExerciseTrend
 import com.example.workoutbuddy.viewmodel.RECOVERY_MUSCLE_GROUPS
@@ -105,13 +107,14 @@ private fun GroupTitle(text: String) {
 
 @Composable
 private fun ResultRow(result: ExerciseResultSummary) {
+    val openHistory = LocalOpenHistory.current
     val (label, color) = when (result.trend) {
         ExerciseTrend.FLAT -> "Steady" to Warm.colors.muted
         ExerciseTrend.DOWN -> "Down" to Warm.colors.bad
         ExerciseTrend.UP, ExerciseTrend.NEW -> result.gain to Warm.colors.good
     }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 9.dp).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Show history") { openHistory(result.exerciseId) }.padding(vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -120,7 +123,7 @@ private fun ResultRow(result: ExerciseResultSummary) {
             Text(result.name, style = MaterialTheme.typography.titleSmall)
             Text("Best ${result.best}", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
         }
-        if (label != null) Text(label, style = MaterialTheme.typography.titleSmall, color = color)
+        Text("${label.orEmpty()} ›".trim(), style = MaterialTheme.typography.titleSmall, color = color)
     }
 }
 

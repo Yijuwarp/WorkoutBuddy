@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.data.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -9,5 +10,6 @@ import androidx.room.PrimaryKey
 data class EquipmentPresetEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
-    val equipmentCsv: String // CSV of Equipment ids
+    val equipmentCsv: String, // CSV of Equipment ids
+    @ColumnInfo(defaultValue = "") val dumbbellWeights: String = "" // as in UserProfileEntity
 )

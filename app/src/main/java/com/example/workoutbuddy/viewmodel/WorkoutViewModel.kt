@@ -1,10 +1,11 @@
 package com.example.workoutbuddy.viewmodel
 
-import android.app.AlarmManager
-import android.app.PendingIntent
-import android.content.Context
-import android.content.Intent
-import android.os.Build
+import com.example.workoutbuddy.TimerAlarm
+import com.example.workoutbuddy.widget.HomeWidgets
+import com.example.workoutbuddy.widget.WidgetButton
+import com.example.workoutbuddy.widget.WidgetSteps
+import com.example.workoutbuddy.widget.WidgetTimer
+import com.example.workoutbuddy.data.REST_STEP_SECONDS
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,8 @@ import com.example.workoutbuddy.WorkoutApplication
 import com.example.workoutbuddy.data.AppSettings
 import com.example.workoutbuddy.data.MAX_REST_SECONDS
 import com.example.workoutbuddy.data.MIN_REST_SECONDS
+import com.example.workoutbuddy.data.OwnedWeights
+import com.example.workoutbuddy.data.ownedWeights
 import com.example.workoutbuddy.data.SetField
 import com.example.workoutbuddy.data.SetValues
 import com.example.workoutbuddy.data.WorkoutRepository
@@ -236,6 +239,9 @@ class WorkoutViewModel(
         }
     }
 
+    suspend fun exerciseHistory(exerciseId: Int): ExerciseHistory? =
+        repository.getExerciseById(exerciseId)?.let { exerciseHistory(it, repository.getLoggedSetsForExercise(exerciseId)) }
+
     // Bodyweight lifts rank on reps alone; weighted ones on weight, then reps.
     private fun liftComparator(exercise: ExerciseEntity): Comparator<WorkoutSetEntity> =
         if (exercise.usesWeight) compareBy<WorkoutSetEntity> { it.weight ?: 0.0 }.thenBy { it.reps ?: 0 }
@@ -452,13 +458,14 @@ class WorkoutViewModel(
             strengthScore = profile?.strengthScore ?: 100.0,
             staminaScore = profile?.staminaScore ?: 100.0,
             bodyWeight = profile?.weight ?: 75.0,
-            isMainLift = isMainLift
+            isMainLift = isMainLift,
+            owned = exercise.ownedWeights(OwnedWeights.parse(profile?.dumbbellWeights.orEmpty()))
         )
         // In a planned lifting workout, cardio is a short finish rather than a session of its own.
         val draft = repository.getActiveWorkoutDraft()
         val isFinisher = exercise.type == "CARDIO" && draft?.planWorkoutId != null && draft.category != "CARDIO"
         if (draft != null) {
-            targetNotes[draft.id to exercise.id] = ExerciseTarget(isMainLift, targetNote(exercise, target, isMainLift, isFinisher))
+            targetNotes[draft.id to exercise.id] = ExerciseTarget(isMainLift, targetNote(exercise, target, isMainLift, isFinisher, sessions.firstOrNull()?.let(WorkoutProgressionHelper::workingWeight)))
         }
         return if (isFinisher) WorkoutProgressionHelper.shortenCardio(target, CARDIO_FINISHER_SECONDS) else target
     }
@@ -1135,7 +1142,7 @@ class WorkoutViewModel(
             seconds != null -> walks.finish(seconds, walk.plainDistance, walk.endedAt ?: now)
             left <= 0 -> walks.finish(walk.plannedSeconds, plannedDistance(walk.setId, 1.0), walk.plannedEnd() ?: now)
             else -> {
-                cancelNotification(isRest = false)
+                TimerAlarm.cancel(getApplication(), isRest = false)
                 countdownSetId.value = walk.setId
                 countdownExerciseName.value = walk.exerciseName
                 countdownDuration.value = walk.plannedSeconds
@@ -1231,6 +1238,7 @@ class WorkoutViewModel(
         super.onCleared()
         liveSteps.stop()
         soundPlayer.release()
+        (getApplication<Application>() as? WorkoutApplication)?.let { if (it.onWidgetButton === widgetButtons) it.onWidgetButton = null }
     }
 
     // --- Completing Workout ---
@@ -2014,6 +2022,14 @@ class WorkoutViewModel(
         }
     }
 
+    /** Which dumbbells the user owns. The exercises stay, and get targets that can be lifted with them. */
+    fun setDumbbellWeights(weights: OwnedWeights) = launchDraftChange {
+        val profile = repository.getUserProfile()?.copy(dumbbellWeights = weights.toCsv()) ?: return@launchDraftChange
+        repository.saveUserProfile(profile)
+        val draft = repository.getActiveWorkoutDraft()?.takeIf { !it.isStarted } ?: return@launchDraftChange
+        if (refreshTargets(draft, profile) && activeWorkout.value?.id == draft.id) loadExerciseStatesForWorkout(draft.id)
+    }
+
     fun setAllEquipmentOwned() {
         viewModelScope.launch {
             val currentProfile = repository.getUserProfile() ?: return@launch
@@ -2044,13 +2060,18 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val currentProfile = repository.getUserProfile() ?: return@launch
             repository.insertEquipmentPreset(
-                EquipmentPresetEntity(name = name.trim(), equipmentCsv = currentProfile.equipmentOwned)
+                EquipmentPresetEntity(name = name.trim(), equipmentCsv = currentProfile.equipmentOwned, dumbbellWeights = currentProfile.dumbbellWeights)
             )
         }
     }
 
     fun applyEquipmentPreset(preset: EquipmentPresetEntity) {
-        setEquipmentOwnedSet(com.example.workoutbuddy.data.Equipment.parseCsv(preset.equipmentCsv))
+        viewModelScope.launch {
+            val currentProfile = repository.getUserProfile() ?: return@launch
+            repository.saveUserProfile(currentProfile.copy(equipmentOwned = preset.equipmentCsv, dumbbellWeights = preset.dumbbellWeights))
+            plans.forgetExercises()
+            regenerateActiveDraftIfSafe()
+        }
     }
 
     fun deleteEquipmentPreset(id: Int) {
@@ -2117,22 +2138,12 @@ class WorkoutViewModel(
         
         // Cooldown timer active -> Schedule alarm
         if (cooldownRemaining.value > 0 && cooldownExerciseName.value != null) {
-            scheduleNotification(
-                title = "Rest Complete!",
-                message = "Time for your next set of ${cooldownExerciseName.value}!",
-                delaySeconds = cooldownRemaining.value,
-                isRest = true
-            )
+            TimerAlarm.scheduleRest(getApplication(), cooldownExerciseName.value!!, backgroundTimestamp + cooldownRemaining.value * 1000L)
         }
         
         // Countdown timer active and not paused -> Schedule alarm
         if (isCountdownActive.value && !isCountdownPaused.value && countdownRemaining.value > 0) {
-            scheduleNotification(
-                title = "Timer Complete!",
-                message = "${countdownExerciseName.value ?: "Cardio"} set complete!",
-                delaySeconds = countdownRemaining.value,
-                isRest = false
-            )
+            TimerAlarm.scheduleExercise(getApplication(), countdownExerciseName.value, backgroundTimestamp + countdownRemaining.value * 1000L)
         }
 
         // Cancel running jobs to prevent duplicate ticking/drifts when backgrounded
@@ -2142,6 +2153,7 @@ class WorkoutViewModel(
         cooldownJob = null
         countdownJob?.cancel()
         countdownJob = null
+        updateWidgets()
     }
 
     fun onAppForegrounded() {
@@ -2151,8 +2163,8 @@ class WorkoutViewModel(
         backgroundTimestamp = 0L
 
         // Cancel alarms & remove visual notifications
-        cancelNotification(isRest = true)
-        cancelNotification(isRest = false)
+        TimerAlarm.cancel(getApplication(), isRest = true)
+        TimerAlarm.cancel(getApplication(), isRest = false)
 
         viewModelScope.launch { updateScores() }
 
@@ -2198,74 +2210,62 @@ class WorkoutViewModel(
         }
     }
 
-    private fun scheduleNotification(title: String, message: String, delaySeconds: Int, isRest: Boolean) {
-        if (delaySeconds <= 0) return
-        val context = getApplication<Application>()
-        val intent = Intent(context, com.example.workoutbuddy.TimerExpiredReceiver::class.java).apply {
-            putExtra("title", title)
-            putExtra("message", message)
-            putExtra("isRest", isRest)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            if (isRest) 1001 else 1002,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val triggerTime = System.currentTimeMillis() + delaySeconds * 1000
+    // --- Home screen widgets ---
 
-        try {
-            val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                alarmManager.canScheduleExactAlarms()
-            } else {
-                true
+    /** Set when the steps widget is tapped. */
+    val isStepsPageOpen = MutableStateFlow(false)
+
+    private fun updateWidgets() {
+        val app = getApplication<Application>() as? WorkoutApplication ?: return
+        viewModelScope.launch {
+            setEdits.withLock { } // a set that was just logged
+            settings.widgetTimer = runningTimer()
+            steps.state.value?.takeIf { it.status == StepsStatus.ON }?.today?.let {
+                settings.widgetSteps = WidgetSteps(it.day, it.total ?: 0, it.goal, System.currentTimeMillis())
             }
-            if (canScheduleExact) {
-                // setAlarmClock is the one exact alarm Doze never defers or rate-limits, so
-                // back-to-back rest timers still fire on time with the screen off.
-                val showIntent = PendingIntent.getActivity(
-                    context,
-                    0,
-                    Intent(context, com.example.workoutbuddy.MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerTime, showIntent), pendingIntent)
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
-                } else {
-                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
-                }
-            }
-        } catch (e: SecurityException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
-            } else {
-                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
-            }
+            HomeWidgets.update(app)
         }
     }
 
-    private fun cancelNotification(isRest: Boolean) {
-        val context = getApplication<Application>()
-        val intent = Intent(context, com.example.workoutbuddy.TimerExpiredReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            if (isRest) 1001 else 1002,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(pendingIntent)
-
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        notificationManager.cancel(if (isRest) 1001 else 1002)
+    /** The timer to show on the home screen. The numbers stand still since the app went to the background. */
+    private fun runningTimer(): WidgetTimer? {
+        val since = backgroundTimestamp.takeIf { it > 0 } ?: System.currentTimeMillis()
+        fun exerciseOf(setId: Long?) = activeExerciseStates.value.find { state -> state.sets.any { it.id == setId } }?.exercise?.id ?: 0
+        val walk = walks.walk.value
+        return when {
+            walk?.isDone == true -> WidgetTimer(WidgetTimer.Kind.CHECK, exerciseOf(walk.setId))
+            isCountdownActive.value -> WidgetTimer(
+                WidgetTimer.Kind.EXERCISE, exerciseOf(countdownSetId.value),
+                endsAt = since + countdownRemaining.value * 1000L,
+                pausedSeconds = countdownRemaining.value.takeIf { isCountdownPaused.value }
+            )
+            cooldownExerciseName.value != null && cooldownRemaining.value > 0 ->
+                WidgetTimer(WidgetTimer.Kind.REST, cooldownExercise?.id ?: 0, endsAt = since + cooldownRemaining.value * 1000L)
+            else -> null
+        }
     }
+
+    /** A button of the widget. Brings the timers up to date first, as if the app was opened for a moment. */
+    fun onWidgetButton(button: WidgetButton): Job = viewModelScope.launch {
+        val wasAway = backgroundTimestamp > 0
+        if (wasAway) onAppForegrounded()
+        when (button) {
+            WidgetButton.MORE_REST -> if (cooldownExerciseName.value != null) adjustRunningRest(REST_STEP_SECONDS)
+            WidgetButton.SKIP_REST -> skipCooldown()
+            WidgetButton.PAUSE, WidgetButton.RESUME ->
+                if (isCountdownActive.value && isCountdownPaused.value != (button == WidgetButton.PAUSE)) toggleCountdownPause()
+            WidgetButton.DONE -> if (isCountdownActive.value) completeCountdownEarly()
+        }
+        setEdits.withLock { } // logging a set starts the next rest
+        if (wasAway) onAppBackgrounded()
+    }
+
+    private val widgetButtons: (WidgetButton) -> Job = ::onWidgetButton
 
     // Keep this last. A query that is answered right away continues without waiting, and would
     // find properties declared further down still null.
     init {
+        (application as? WorkoutApplication)?.onWidgetButton = widgetButtons
         viewModelScope.launch {
             repository.getUserProfileFlow().collect { profile ->
                 _userProfile.value = profile

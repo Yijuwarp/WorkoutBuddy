@@ -1,5 +1,7 @@
 package com.example.workoutbuddy.data
 
+import com.example.workoutbuddy.widget.WidgetSteps
+import com.example.workoutbuddy.widget.WidgetTimer
 import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +74,16 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_WALK, null)
         set(value) = prefs.edit { putString(KEY_WALK, value) }
 
+    /** The timer that was running when the app was last left, for the widget. */
+    var widgetTimer: WidgetTimer?
+        get() = prefs.getString(KEY_WIDGET_TIMER, null)?.let(WidgetTimer::decode)
+        set(value) = prefs.edit { putString(KEY_WIDGET_TIMER, value?.encode()) }
+
+    /** The steps the widget last showed. */
+    var widgetSteps: WidgetSteps?
+        get() = prefs.getString(KEY_WIDGET_STEPS, null)?.let(WidgetSteps::decode)
+        set(value) = prefs.edit { putString(KEY_WIDGET_STEPS, value?.encode()) }
+
     /** How often in a row a step permission was refused. Android stops asking after two. */
     fun stepRefusals(permission: String): Int = prefs.getInt("steps_refused_$permission", 0)
 
@@ -86,5 +98,7 @@ class AppSettings(context: Context) {
         const val KEY_STEPS_READ = "steps_read"
         const val KEY_LIVE_STEPS_ASKED = "live_steps_asked"
         const val KEY_WALK = "walk"
+        const val KEY_WIDGET_TIMER = "widget_timer"
+        const val KEY_WIDGET_STEPS = "widget_steps"
     }
 }

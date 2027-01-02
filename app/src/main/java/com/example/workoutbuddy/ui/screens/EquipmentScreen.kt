@@ -1,5 +1,11 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.Saver
+import com.example.workoutbuddy.data.COMMON_DUMBBELLS
+import com.example.workoutbuddy.data.OwnedWeights
+import com.example.workoutbuddy.data.SetField
+import com.example.workoutbuddy.data.formatNumber
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -49,6 +55,8 @@ fun EquipmentScreen(
     val selected = remember(profile) {
         Equipment.parseCsv(profile?.equipmentOwned ?: Equipment.allIdsCsv)
     }
+    val dumbbells = remember(profile) { OwnedWeights.parse(profile?.dumbbellWeights.orEmpty()) }
+    var showDumbbells by rememberSaveable { mutableStateOf(false) }
     var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
     var presetPendingDelete by remember { mutableStateOf<EquipmentPresetEntity?>(null) }
 
@@ -79,7 +87,7 @@ fun EquipmentScreen(
                     key(preset.id) {
                         PresetChip(
                             preset = preset,
-                            isCurrent = Equipment.parseCsv(preset.equipmentCsv) == selected,
+                            isCurrent = Equipment.parseCsv(preset.equipmentCsv) == selected && OwnedWeights.parse(preset.dumbbellWeights) == dumbbells,
                             onApply = { viewModel.applyEquipmentPreset(preset) },
                             onLongPress = { presetPendingDelete = preset }
                         )
@@ -112,10 +120,13 @@ fun EquipmentScreen(
             EquipmentPickerColumn(
                 selected = selected,
                 onToggle = { equipment, isOwned -> viewModel.setEquipmentOwned(equipment, isOwned) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                details = { equipment -> if (equipment == Equipment.DUMBBELL) DumbbellsRow(dumbbells) { showDumbbells = true } }
             )
         }
     }
+
+    if (showDumbbells) DumbbellSheet(dumbbells, viewModel::setDumbbellWeights) { showDumbbells = false }
 
     if (showSavePresetDialog) {
         SavePresetDialog(
@@ -152,6 +163,59 @@ fun EquipmentScreen(
             }
         }
     }
+}
+
+@Composable
+private fun DumbbellsRow(owned: OwnedWeights, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Pick your dumbbells", onClick = onClick)
+            .heightIn(min = 48.dp)
+            .padding(start = 54.dp, bottom = 6.dp), // in line with the name above
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Weights", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+        Text("${owned.describe()} ›", style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+private val WeightsSaver = Saver<OwnedWeights, String>({ it.toCsv() }, { OwnedWeights.parse(it) })
+
+/** Picks the dumbbells the user owns. Changes are kept right away. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DumbbellSheet(owned: OwnedWeights, onChange: (OwnedWeights) -> Unit, onDismiss: () -> Unit) {
+    // Shown before they are saved, so quick taps build on each other.
+    var picked by rememberSaveable(stateSaver = WeightsSaver) { mutableStateOf(owned) }
+    // One that was added stays in view after it is taken off again.
+    var added by rememberSaveable(stateSaver = WeightsSaver) { mutableStateOf(OwnedWeights.of(owned.kg - COMMON_DUMBBELLS.toSet())) }
+    var showPad by rememberSaveable { mutableStateOf(false) }
+    fun change(weights: OwnedWeights) {
+        picked = weights
+        onChange(weights)
+    }
+    MenuSheet("Which dumbbells do you have?", onDismiss) {
+        Text("Suggested weights will only use these.", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip("Any weight", selected = picked.isAny, onClick = { change(OwnedWeights.Any) })
+            (COMMON_DUMBBELLS + added.kg).distinct().sorted().forEach { weight ->
+                ChoiceChip("${formatNumber(weight)} kg", selected = weight in picked.kg, onClick = { change(picked.toggle(weight)) })
+            }
+            ChoiceChip("Add another", selected = false, onClick = { showPad = true })
+        }
+        PrimaryButton("Done", onDismiss, Modifier.fillMaxWidth().padding(vertical = 14.dp))
+    }
+    if (showPad) NumberPadSheet(
+        SetField.WEIGHT, value = null, onDismiss = { showPad = false },
+        onDone = { weight ->
+            showPad = false
+            if (weight > 0) {
+                added = OwnedWeights.of(added.kg + weight)
+                if (weight !in picked.kg) change(picked.toggle(weight))
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

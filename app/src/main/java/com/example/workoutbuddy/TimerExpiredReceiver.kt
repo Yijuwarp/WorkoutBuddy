@@ -1,5 +1,6 @@
 package com.example.workoutbuddy
 
+import com.example.workoutbuddy.widget.HomeWidgets
 import android.app.NotificationChannel
 import android.util.Log
 import android.app.NotificationManager
@@ -19,6 +20,7 @@ class TimerExpiredReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra("title") ?: "Timer Complete!"
         val message = intent.getStringExtra("message") ?: "Workout Buddy"
         val isRest = intent.getBooleanExtra("isRest", true)
+        HomeWidgets.update(context)
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channelId = TIMER_CHANNEL_ID

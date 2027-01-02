@@ -18,6 +18,8 @@
     <!-- Daily steps, only once the user turns them on. Health Connect is the main source, and the
          phone's own counter fills in where Health Connect is missing or doesn't count by itself. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <!-- Only asked for when the steps widget is added, so it can update while the app is closed. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
 
@@ -76,6 +78,45 @@
         <receiver
             android:name=".TimerExpiredReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.WorkoutWidget"
+            android:exported="true"
+            android:label="@string/widget_workout_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_workout_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StepsWidget"
+            android:exported="true"
+            android:label="@string/widget_steps_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_steps_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WidgetReceiver"
+            android:exported="false" />
+
+        <!-- Opened by the home screen while the steps widget is being added. -->
+        <activity
+            android:name=".widget.StepsWidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <receiver
             android:name=".notification.DailyReminderReceiver"

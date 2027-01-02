@@ -38,7 +38,7 @@ private fun musclesShownFor(exercise: ExerciseEntity): List<String> =
 enum class ExerciseTrend { UP, FLAT, DOWN, NEW }
 
 /** An exercise's best set ever, and how much better it is than in the first workout, such as "+10 kg". */
-data class ExerciseResultSummary(val name: String, val best: String, val gain: String?, val trend: ExerciseTrend)
+data class ExerciseResultSummary(val exerciseId: Int, val name: String, val best: String, val gain: String?, val trend: ExerciseTrend)
 
 private const val TREND_WORKOUTS = 3
 
@@ -55,10 +55,10 @@ fun exerciseResult(exercise: ExerciseEntity, sets: List<WorkoutSetEntity>): Exer
         change < 0 -> ExerciseTrend.DOWN
         else -> ExerciseTrend.FLAT
     }
-    return ExerciseResultSummary(exercise.name, describeSet(exercise, best), gain(exercise, bestPerWorkout.first(), best), trend)
+    return ExerciseResultSummary(exercise.id, exercise.name, describeSet(exercise, best), gain(exercise, bestPerWorkout.first(), best), trend)
 }
 
-private fun gain(exercise: ExerciseEntity, first: SetValues, best: SetValues): String? {
+internal fun gain(exercise: ExerciseEntity, first: SetValues, best: SetValues): String? {
     val compared = when {
         exercise.type == "LIFT" -> listOf(SetField.WEIGHT, SetField.REPS)
         SetField.DISTANCE in exercise.setFields -> listOf(SetField.DISTANCE)
