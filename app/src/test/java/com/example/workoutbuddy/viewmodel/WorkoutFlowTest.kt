@@ -1,5 +1,8 @@
 package com.example.workoutbuddy.viewmodel
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.example.workoutbuddy.data.OwnedWeights
 import android.app.Application
 import android.os.Looper
@@ -262,6 +265,65 @@ class WorkoutFlowTest {
         val reopened = startViewModel()
         waitUntil("rest times load") { reopened.restTimes.value.size == 2 }
         assertEquals(default + 30, reopened.restSecondsFor(stepUps.exercise))
+    }
+
+    @Test
+    fun noRestOnceEverySetIsDone() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val stepUps = vm.addAndGet("Step-ups")
+        vm.startWorkout()
+        val others = vm.activeExerciseStates.value.map { it.exercise.id } - stepUps.exercise.id
+        others.forEach { vm.removeExerciseFromWorkout(it) }
+        waitUntil("only step-ups are left") { vm.names() == listOf("Step-ups") }
+
+        val (first, second, third) = stepUps.sets.map { it.id }
+        vm.toggleSetCompletion(first, true)
+        waitUntil("rest starts") { vm.cooldownExerciseName.value != null }
+        vm.skipCooldown()
+        vm.toggleSetCompletion(third, true)
+        waitUntil("there is a rest while a set is left") { vm.cooldownExerciseName.value != null }
+
+        // Done while that rest still runs.
+        vm.toggleSetCompletion(second, true)
+        waitUntil("every set is logged") { vm.saved("Step-ups").all { it.isCompleted } }
+        waitUntil("the rest stops") { vm.cooldownExerciseName.value == null }
+        assertEquals(0, vm.cooldownRemaining.value)
+
+        // An added set brings rests back, and removing it ends the workout's last one.
+        vm.addSetToExercise(stepUps.exercise.id)
+        waitUntil("a set is added") { vm.saved("Step-ups").size == 4 }
+        vm.toggleSetCompletion(first, false)
+        vm.toggleSetCompletion(first, true)
+        waitUntil("rest starts again") { vm.cooldownExerciseName.value != null }
+        vm.removeSetFromExercise(vm.saved("Step-ups").last().id, stepUps.exercise.id)
+        waitUntil("the rest stops again") { vm.cooldownExerciseName.value == null }
+    }
+
+    @Test
+    fun loggingAllSetsRestsOnceAndNotAfterTheLastExercise() {
+        seedWith(profile)
+        val vm = startViewModel()
+        vm.addAndGet("Step-ups")
+        vm.startWorkout()
+        val rests = mutableListOf<String>()
+        val watching = CoroutineScope(Dispatchers.Main.immediate).launch { vm.cooldownExerciseName.collect { it?.let(rests::add) } }
+        fun logAll(name: String) {
+            vm.saved(name).forEach { vm.toggleSetCompletion(it.id, true) }
+            waitUntil("$name is logged") { vm.saved(name).all { it.isCompleted } }
+        }
+        val names = vm.names()
+        names.dropLast(1).forEach { name ->
+            logAll(name)
+            waitUntil("rest after $name") { vm.cooldownExerciseName.value == name }
+            vm.skipCooldown()
+        }
+        logAll(names.last())
+        // Saved after the last set, so that one is fully handled by now.
+        vm.addSetToExercise(vm.activeExerciseStates.value.first().exercise.id)
+        waitUntil("the set is added") { vm.activeExerciseStates.value.any { state -> state.sets.any { !it.isCompleted } } }
+        watching.cancel()
+        assertEquals(names.dropLast(1), rests)
     }
 
     @Test

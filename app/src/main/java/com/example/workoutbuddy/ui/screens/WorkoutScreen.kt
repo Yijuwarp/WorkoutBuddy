@@ -50,7 +50,10 @@ import com.example.workoutbuddy.ui.util.shareAchievementScreenshot
 import com.example.workoutbuddy.viewmodel.ActiveExerciseState
 import com.example.workoutbuddy.viewmodel.RecordBrokenState
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val SET_LOGGED_MS = 600L
 
 @Composable
 fun WorkoutScreen(
@@ -111,6 +114,8 @@ fun WorkoutScreen(
     var handledCooldownExercise by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(cooldownExercise) {
         if (cooldownExercise != handledCooldownExercise) {
+            // Lets the last tick and record colours be seen before the rest covers them.
+            if (cooldownExercise != null) delay(SET_LOGGED_MS)
             handledCooldownExercise = cooldownExercise
             showRestModal = cooldownExercise != null
         }
@@ -152,7 +157,7 @@ fun WorkoutScreen(
         walk?.takeIf { it.isDone && !it.isCheckOpen }?.let {
             TimerBanner("${it.exerciseName} not logged", it.seconds ?: 0, "Check", { viewModel.walks.openCheck(true) }, { viewModel.walks.openCheck(true) }, bannerModifier)
         }
-        cooldownExercise?.takeIf { !showRestModal }?.let {
+        cooldownExercise?.takeIf { !showRestModal && it == handledCooldownExercise }?.let {
             TimerBanner("Rest · $it", cooldownRemaining, "Skip", { viewModel.skipCooldown() }, { showRestModal = true }, bannerModifier)
         }
     }

@@ -694,7 +694,9 @@ class WorkoutViewModel(
     ) {
         // Logged by hand, so the timer must not log it again.
         if (isCompleted && walk == null && (walks.walk.value?.setId == setId || countdownSetId.value == setId)) cancelCountdown()
+        if (isCompleted) setsToLog++
         launchSetEdit {
+            if (isCompleted) setsToLog--
             val activeId = activeWorkout.value?.id ?: return@launchSetEdit
             val states = activeExerciseStates.value
             
@@ -908,7 +910,9 @@ class WorkoutViewModel(
 
                     // Trigger Cooldown Timer if set is marked complete
                     if (isCompleted) {
-                        triggerCooldown(state.exercise)
+                        if (isEverySetDone(activeId)) skipCooldown()
+                        // "Log all sets" rests once, after the last of them.
+                        else if (setsToLog == 0) triggerCooldown(state.exercise)
                     }
                     recalculateActiveWorkoutIntensity()
                     break
@@ -1035,6 +1039,12 @@ class WorkoutViewModel(
             cooldownExerciseName.value = null
         }
     }
+
+    /** Sets that were ticked and are still waiting to be saved. */
+    private var setsToLog = 0
+
+    /** Then there is nothing left to rest for. */
+    private suspend fun isEverySetDone(workoutId: Long): Boolean = repository.getSetsForWorkout(workoutId).all { it.isCompleted }
 
     private fun triggerCooldown(exercise: ExerciseEntity) {
         if (_userProfile.value?.restTimerEnabled == false) return
@@ -1526,6 +1536,7 @@ class WorkoutViewModel(
     /** Logged sets can be removed too, so this takes back what they did to timers, records, scores and totals. */
     private suspend fun onSetsRemoved(workoutId: Long, exerciseId: Int, setIds: List<Long>) {
         if (countdownSetId.value in setIds || walks.walk.value?.setId in setIds) cancelCountdown()
+        if (isEverySetDone(workoutId)) skipCooldown()
         setIds.forEach { undoScoreGain(it) }
         reevaluatePRsForExercise(workoutId, exerciseId)
         loadExerciseStatesForWorkout(workoutId)
