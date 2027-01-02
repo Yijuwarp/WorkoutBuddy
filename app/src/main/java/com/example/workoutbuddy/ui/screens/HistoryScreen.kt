@@ -164,7 +164,8 @@ private fun Progress(history: ExerciseHistory, now: Long) {
     val shown = if (hasChoice && !wantsAll) recent else history.workouts
     var picked by rememberSaveable(shown.size) { mutableIntStateOf(shown.lastIndex) }
     val workout = shown[picked]
-    val text = describeSet(history.exercise, workout.best)
+    val text = describeSet(history.exercise, history.chartSet(workout))
+    val estimate = if (history.chartsEstimate) "Estimated max ${describeField(SetField.WEIGHT, roundToTenth(history.chartValue(workout)))}" else null
 
     Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
@@ -173,6 +174,7 @@ private fun Progress(history: ExerciseHistory, now: Long) {
                 Text(formatDay(workout.date), style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
                 if (workout.isRecord) Text("Record", style = MaterialTheme.typography.labelMedium, color = Warm.colors.record)
             }
+            estimate?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted) }
         }
         if (hasChoice) Row {
             RangeChoice("3 months", !wantsAll) { wantsAll = false }
@@ -180,13 +182,13 @@ private fun Progress(history: ExerciseHistory, now: Long) {
         }
     }
     BestSetChart(
-        shown, history.chartField, picked, { picked = it }, now,
+        shown, shown.map(history::chartValue), history.chartField, picked, { picked = it }, now,
         Modifier
             .fillMaxWidth()
             .height(176.dp)
             .semantics {
                 contentDescription = "Best set of each workout"
-                stateDescription = "${formatDay(workout.date)}, $text" + if (workout.isRecord) ", record" else ""
+                stateDescription = listOfNotNull(formatDay(workout.date), text, estimate, "record".takeIf { workout.isRecord }).joinToString(", ")
                 progressBarRangeInfo = ProgressBarRangeInfo(picked.toFloat(), 0f..shown.lastIndex.toFloat(), (shown.size - 2).coerceAtLeast(0))
                 setProgress { picked = it.roundToInt().coerceIn(shown.indices); true }
             }
@@ -207,17 +209,21 @@ private fun RangeChoice(text: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** A line through the best set of each workout, with records in gold. Tap it to pick a workout. */
+private fun roundToTenth(value: Double) = (value * 10).roundToInt() / 10.0
+
+/** A line through the [values] of the workouts, with records in gold. Tap it to pick a workout. */
 @Composable
-private fun BestSetChart(workouts: List<HistoryWorkout>, field: SetField, picked: Int, onPick: (Int) -> Unit, now: Long, modifier: Modifier) {
+private fun BestSetChart(
+    workouts: List<HistoryWorkout>, values: List<Double>, field: SetField,
+    picked: Int, onPick: (Int) -> Unit, now: Long, modifier: Modifier
+) {
     val colors = Warm.colors
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.muted)
-    val values = workouts.map { it.best[field] ?: 0.0 }
     val lowest = values.min()
     val highest = values.max()
     val ticks = listOf(lowest, (lowest + highest) / 2, highest)
-        .map { if (field == SetField.REPS || field == SetField.TIME) it.roundToInt().toDouble() else (it * 10).roundToInt() / 10.0 }
+        .map { if (field == SetField.REPS || field == SetField.TIME) it.roundToInt().toDouble() else roundToTenth(it) }
         .distinct().map { it to measurer.measure(describeField(field, it), labelStyle, maxLines = 1) }
     val first = measurer.measure(formatShortDay(workouts.first().date, now), labelStyle)
     val last = measurer.measure(formatShortDay(workouts.last().date, now), labelStyle)

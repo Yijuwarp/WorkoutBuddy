@@ -50,6 +50,21 @@ class WorkoutResultsTest {
     }
 
     @Test
+    fun theChartCountsMoreRepsAsProgress() {
+        fun on(date: Long, set: WorkoutSetEntity) = LoggedSet(set, date, row)
+        val history = exerciseHistory(row, listOf(
+            on(100, lift(1, 7.5, 8)), on(200, lift(2, 7.5, 14)), on(300, lift(3, 20.0, 12)), on(300, lift(3, 22.5, 1))
+        ))
+        assertEquals(listOf(9.5, 11.0, 28.0), history.workouts.map { history.chartValue(it) })
+        assertEquals("the set worth the most, not the heaviest", 20.0, history.chartSet(history.workouts.last()).weight!!, 0.0)
+        assertEquals("the best is still what was lifted", 22.5, history.best!!.weight!!, 0.0)
+
+        // Without any weight there is nothing to estimate.
+        val bodyweight = exerciseHistory(row, listOf(on(100, lift(1, 0.0, 9))))
+        assertEquals(9.0, bodyweight.chartValue(bodyweight.workouts.single()), 0.0)
+    }
+
+    @Test
     fun historyOfOtherKindsOfExercise() {
         fun set(time: Int, km: Double? = null) = LoggedSet(WorkoutSetEntity(workoutId = 1, exerciseId = 1, setNumber = 1, time = time, distance = km, isCompleted = true), 0, null)
         val run = exerciseHistory(running, listOf(set(720, 2.1), set(600, 1.8)))

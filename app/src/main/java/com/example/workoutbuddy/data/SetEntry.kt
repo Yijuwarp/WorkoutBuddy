@@ -69,6 +69,16 @@ fun compareSets(exercise: ExerciseEntity, a: SetValues, b: SetValues): Int = whe
     else -> compareValuesBy(a, b) { it.time ?: 0 }
 }
 
+/** The weight this set suggests could be lifted once (Epley), so that more reps count as progress too. */
+fun SetValues.estimatedMax(): Double {
+    val lifted = weight ?: 0.0
+    return when (val count = reps ?: 0) {
+        0 -> 0.0
+        1 -> lifted
+        else -> lifted * (1 + count / 30.0)
+    }
+}
+
 // --- Plus and minus ---
 
 fun stepValue(field: SetField, value: Double?, change: Double): Double =
