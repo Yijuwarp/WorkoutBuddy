@@ -33,7 +33,8 @@ class StepManagerTest {
     private val both = StepDevice(HealthConnectStatus.READY, healthConnectCounts = false, phoneCounter = true)
 
     private fun at(day: Long, hour: Int = 12) = StepCalendar.startOf(day) + hour * 3_600_000L
-    private fun manager(device: StepDevice = both) = StepManager(repository, settings, fakeSources(healthConnect, phone, device), FakeLiveSteps())
+    private fun manager(device: StepDevice = both, live: LiveSteps = FakeLiveSteps()) =
+        StepManager(repository, settings, fakeSources(healthConnect, phone, device), live)
 
     @After
     fun tearDown() = db.close()
@@ -95,6 +96,34 @@ class StepManagerTest {
         assertEquals(StepsStatus.PAUSED, state.status)
         assertEquals(listOf(4000, null, null), state.days.takeLast(3).map { it.total })
         assertEquals(listOf(StepSourceId.HEALTH_CONNECT, StepSourceId.PHONE), steps.sources.missing())
+    }
+
+    /** Health Connect counts by itself here, but too late to show steps while walking. */
+    @Test
+    fun theSensorIsAskedForAfterHealthConnect() = runTest {
+        val live = FakeLiveSteps(isAllowed = false)
+        healthConnect.allowed = false
+        val steps = manager(both.copy(healthConnectCounts = true), live)
+        assertEquals("the sensor alone can't count days", listOf(StepSourceId.HEALTH_CONNECT), steps.missing())
+
+        healthConnect.allowed = true
+        assertEquals(listOf(StepSourceId.PHONE), steps.missing())
+        steps.turnOn(at(today))
+        assertEquals("steps work without it", StepsStatus.ON, steps.state.value!!.status)
+        assertTrue(steps.state.value!!.isLiveMissing)
+
+        live.isAllowed = true
+        steps.refresh(at(today))
+        assertTrue(steps.missing().isEmpty())
+        assertFalse(steps.state.value!!.isLiveMissing)
+    }
+
+    @Test
+    fun theSensorIsNotAskedForTwiceOrWithoutOne() = runTest {
+        phone.allowed = false
+        assertEquals(listOf(StepSourceId.PHONE), manager(live = FakeLiveSteps(isAllowed = false)).missing())
+        val noSensor = FakeLiveSteps(isAvailable = false, isAllowed = false)
+        assertTrue(manager(both.copy(healthConnectCounts = true), noSensor).missing().isEmpty())
     }
 
     @Test

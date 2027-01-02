@@ -28,7 +28,9 @@ data class StepsState(
     val days: List<StepDayEntity> = emptyList(),
     val healthConnect: HealthConnectStatus = HealthConnectStatus.UNAVAILABLE,
     /** Counting is on, but there has been nothing for days. */
-    val isQuiet: Boolean = false
+    val isQuiet: Boolean = false,
+    /** Counting is on, but today's steps wait for the source because the sensor isn't allowed. */
+    val isLiveMissing: Boolean = false
 ) {
     val today: StepDayEntity? get() = days.lastOrNull()
 }
@@ -49,6 +51,17 @@ class StepManager(
 
     private val lead = TodayLead()
     private var saved: StepsState? = null
+
+    private val needsLive: Boolean get() = live.isAvailable && !live.isAllowed
+
+    /**
+     * What still has to be asked for, in order. The sensor comes last, and only once there are
+     * steps to read: it makes today's number move while walking, but counting works without it.
+     */
+    suspend fun missing(): List<StepSourceId> {
+        val missing = sources.missing()
+        return if (needsLive && StepSourceId.PHONE !in missing && sources.allowed().isNotEmpty()) missing + StepSourceId.PHONE else missing
+    }
 
     /** Counts today's steps as they happen, where the phone allows it. Only while they are on screen. */
     fun watchToday() {
@@ -177,7 +190,8 @@ class StepManager(
             days = days,
             healthConnect = device.healthConnect,
             isQuiet = status == StepsStatus.ON && settings.stepsSince <= today - QUIET_DAYS &&
-                days.takeLast(QUIET_DAYS + 1).all { (it.total ?: 0) == 0 }
+                days.takeLast(QUIET_DAYS + 1).all { (it.total ?: 0) == 0 },
+            isLiveMissing = status == StepsStatus.ON && needsLive
         )
         publish()
     }

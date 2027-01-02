@@ -48,7 +48,8 @@ private const val REFUSALS_BEFORE_SETTINGS = 2
 fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sources = viewModel.steps.sources
+    val steps = viewModel.steps
+    val sources = steps.sources
     val settings = viewModel.settings
     // Kept while another screen is in front, which Android may use to recreate this one.
     var sheetFor by rememberSaveable { mutableStateOf<StepSourceId?>(null) }
@@ -60,7 +61,7 @@ fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit {
     val askPhone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { scope.launch { answered(StepSourceId.PHONE, true) } }
 
     suspend fun askNext(after: StepSourceId?) {
-        val next = sources.missing().firstOrNull { after == null || it > after }
+        val next = steps.missing().firstOrNull { after == null || it > after }
         when {
             next == null -> {
                 if (sources.allowed().isNotEmpty()) viewModel.turnStepsOn()
@@ -75,7 +76,9 @@ fun rememberStepsSetup(viewModel: WorkoutViewModel): () -> Unit {
         }
     }
     answered = { source, wasAsked ->
-        if (source in sources.allowed()) settings.setStepRefusals(source.name, 0)
+        // The first walk then doesn't ask for the sensor again.
+        if (source == StepSourceId.PHONE) settings.wasAskedForLiveSteps = true
+        if (source !in steps.missing()) settings.setStepRefusals(source.name, 0)
         else if (wasAsked) settings.setStepRefusals(source.name, settings.stepRefusals(source.name) + 1)
         askNext(source)
     }

@@ -253,6 +253,7 @@ fun ProfileScreen(
     if (showSteps) {
         MenuSheet("Count steps", onDismiss = { showSteps = false }) {
             if (steps?.status == StepsStatus.PAUSED) MenuRow("Allow steps again", { showSteps = false; setUpSteps() })
+            if (steps?.isLiveMissing == true) MenuRow("Update steps as you walk", { showSteps = false; setUpSteps() })
             when (steps?.healthConnect) {
                 HealthConnectStatus.NOT_INSTALLED -> MenuRow("Get Health Connect to include a watch", { openHealthConnectStore(context) })
                 HealthConnectStatus.OUTDATED -> MenuRow("Update Health Connect", { openHealthConnectStore(context) })

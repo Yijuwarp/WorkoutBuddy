@@ -1,14 +1,23 @@
 package com.example.workoutbuddy.ui.screens
 
+import android.Manifest
+import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.core.app.ActivityOptionsCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -96,10 +105,31 @@ class StepsScreenTest {
         composeRule.onAllNodesWithText(text, substring = true).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     }
 
-    private fun start(sources: StepSources): Pair<WorkoutViewModel, StateRestorationTester> {
-        val viewModel = WorkoutViewModel(app, repository, sources).also { viewModel = it }
+    private fun openTab(name: String) =
+        composeRule.onNode(hasText(name) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+
+    /** Answers Android's permission questions, and keeps what was asked. */
+    private class FakeAnswers(private val answer: () -> Boolean) : ActivityResultRegistry(), ActivityResultRegistryOwner {
+        val asked = mutableListOf<Any?>()
+        override val activityResultRegistry get() = this
+        override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+            asked += input
+            Handler(Looper.getMainLooper()).post { dispatchResult(requestCode, answer()) }
+        }
+    }
+
+    private fun start(
+        sources: StepSources,
+        live: FakeLiveSteps = FakeLiveSteps(isAvailable = false),
+        answers: FakeAnswers = FakeAnswers { false }
+    ): Pair<WorkoutViewModel, StateRestorationTester> {
+        val viewModel = WorkoutViewModel(app, repository, sources, todaySteps = live).also { viewModel = it }
         val tester = StateRestorationTester(composeRule)
-        tester.setContent { CompositionLocalProvider(LocalSoundPlayer provides viewModel.soundPlayer) { MainNavigation(viewModel) } }
+        tester.setContent {
+            CompositionLocalProvider(LocalSoundPlayer provides viewModel.soundPlayer, LocalActivityResultRegistryOwner provides answers) {
+                MainNavigation(viewModel)
+            }
+        }
         tap("Set up my plan")
         tap(PlanGoal.entries.first().title)
         tap("Next")
@@ -129,6 +159,33 @@ class StepsScreenTest {
         tap("Save")
         waitForText("Goal reached. Stamina +0.3")
         assertEquals(6200, viewModel.steps.state.value!!.today!!.total)
+    }
+
+    /** Health Connect alone runs minutes behind, so setup also asks for the sensor. No isn't final. */
+    @Test
+    fun turningOnAsksForTheSensorAndWorksWithoutIt() {
+        app.settings.wasAskedForLiveSteps = false
+        app.settings.setStepRefusals("PHONE", 0)
+        val live = FakeLiveSteps(isAllowed = false)
+        var allow = false
+        val answers = FakeAnswers { allow.also { live.isAllowed = it } }
+        val (viewModel, _) = start(fakeSources(source), live, answers)
+        tap("Turn on")
+        waitForText("4,200 steps")
+        assertEquals(listOf<Any?>(Manifest.permission.ACTIVITY_RECOGNITION), answers.asked)
+        assertTrue(app.settings.wasAskedForLiveSteps)
+        assertTrue(!live.isListening)
+
+        allow = true
+        openTab("Profile")
+        tap("Count steps")
+        tap("Update steps as you walk")
+        waitUntil("the sensor is allowed") { viewModel.steps.state.value?.isLiveMissing == false }
+        assertEquals(2, answers.asked.size)
+        openTab("Workout")
+        waitUntil("the sensor is used") { live.isListening }
+        live.walk(50)
+        waitForText("4,250 steps")
     }
 
     @Test
