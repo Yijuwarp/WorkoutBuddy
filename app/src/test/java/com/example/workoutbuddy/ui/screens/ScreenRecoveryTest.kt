@@ -1,5 +1,10 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
@@ -93,6 +98,21 @@ class ScreenRecoveryTest {
         waitUntil { viewModel.activeExerciseStates.value.isEmpty() }
         waitUntil { shows("No exercises in this workout.") }
         assertTrue(shows("Add exercise"))
+    }
+
+    @Test
+    fun resultsAndRecoveryOpenWithASwipeOrATap() {
+        composeRule.setContent { BodyScreen(viewModel) }
+        val results = "Log a few exercises and your results will show up here."
+        waitUntil { shows(results) }
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        waitUntil { shows("Chest") && !shows(results) }
+        composeRule.onNodeWithText("Recovery").assertIsSelected()
+        composeRule.onRoot().performTouchInput { swipeRight() }
+        waitUntil { shows(results) && !shows("Chest") }
+        composeRule.onNodeWithText("Results").assertIsSelected()
+        composeRule.onNodeWithText("Recovery").performClick()
+        waitUntil { shows("Chest") && !shows(results) }
     }
 
     @Test

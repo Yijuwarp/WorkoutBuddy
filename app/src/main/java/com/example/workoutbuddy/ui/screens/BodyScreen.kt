@@ -4,9 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -22,6 +23,7 @@ import com.example.workoutbuddy.ui.util.LocalOpenHistory
 import com.example.workoutbuddy.viewmodel.ExerciseResultSummary
 import com.example.workoutbuddy.viewmodel.ExerciseTrend
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import kotlinx.coroutines.launch
 
 private enum class BodyTab(val label: String) { RESULTS("Results"), RECOVERY("Recovery") }
 
@@ -32,7 +34,8 @@ fun BodyScreen(
     viewModel: WorkoutViewModel,
     modifier: Modifier = Modifier
 ) {
-    var tab by rememberSaveable { mutableStateOf(BodyTab.RESULTS) }
+    val pager = rememberPagerState { BodyTab.entries.size }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         viewModel.refreshExerciseResultSummaries()
@@ -46,14 +49,16 @@ fun BodyScreen(
         ScreenTitle("Body")
         SegmentedPills(
             options = BodyTab.entries.map { it.label },
-            selectedIndex = tab.ordinal,
-            onSelect = { tab = BodyTab.entries[it] },
+            selectedIndex = pager.targetPage,
+            onSelect = { scope.launch { pager.animateScrollToPage(it) } },
             modifier = Modifier.padding(horizontal = 16.dp)
         )
 
-        when (tab) {
-            BodyTab.RESULTS -> ResultsTab(viewModel)
-            BodyTab.RECOVERY -> RecoveryTab(viewModel)
+        HorizontalPager(pager, Modifier.weight(1f)) { page ->
+            when (BodyTab.entries[page]) {
+                BodyTab.RESULTS -> ResultsTab(viewModel)
+                BodyTab.RECOVERY -> RecoveryTab(viewModel)
+            }
         }
     }
 }
