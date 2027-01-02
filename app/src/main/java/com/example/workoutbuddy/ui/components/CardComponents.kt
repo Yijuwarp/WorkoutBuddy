@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.describePlan
 import com.example.workoutbuddy.plan.TargetChange
@@ -76,25 +75,17 @@ fun ExerciseListItem(
             onDismiss = { showOptions = false },
             onReplace = onReplaceExercise,
             onRemove = onRemoveExercise,
+            frequency = currentFrequency,
             onFrequency = { showFrequency = true }
         )
     }
     if (showFrequency) {
-        Dialog(onDismissRequest = { showFrequency = false }) {
-            DialogPanel {
-                Text("How often should we show ${exercise.name}?", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(20.dp))
-                FrequencySlider(
-                    currentFrequency = currentFrequency,
-                    onFrequencyChange = { frequency ->
-                        onSetFrequency(frequency)
-                        // Never swaps the exercise right away, so this dialog would be about an
-                        // exercise that is no longer here.
-                        if (frequency == Frequency.NEVER) showFrequency = false
-                    }
-                )
-            }
-        }
+        FrequencySheet(
+            exerciseName = exercise.name,
+            current = currentFrequency,
+            onPick = onSetFrequency,
+            onDismiss = { showFrequency = false }
+        )
     }
 }
 
@@ -127,11 +118,20 @@ fun ExerciseOptionsSheet(
     onDismiss: () -> Unit,
     onReplace: () -> Unit,
     onRemove: () -> Unit,
+    frequency: Frequency? = null,
     onFrequency: (() -> Unit)? = null
 ) {
     MenuSheet(exerciseName, onDismiss) {
         MenuRow("Replace exercise", onClick = { onDismiss(); onReplace() })
-        if (onFrequency != null) MenuRow("Control frequency", onClick = { onDismiss(); onFrequency() })
+        if (onFrequency != null) {
+            MenuRow(
+                "How often we pick it",
+                onClick = { onDismiss(); onFrequency() },
+                trailing = {
+                    Text("${frequency.label} ›", style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+                }
+            )
+        }
         MenuRow("Remove exercise", color = Warm.colors.bad, onClick = { onDismiss(); onRemove() })
     }
 }

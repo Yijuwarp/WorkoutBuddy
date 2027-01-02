@@ -229,7 +229,7 @@ class StepFlowTest {
 
         vm.completeWorkout()
         waitUntil("the workout is finished") { vm.workoutSummary.value != null }
-        assertEquals(2000, vm.workoutSummary.value!!.totalSteps)
+        assertEquals(2000, vm.workoutSummary.value!!.workout.totalSteps)
     }
 
     @Test

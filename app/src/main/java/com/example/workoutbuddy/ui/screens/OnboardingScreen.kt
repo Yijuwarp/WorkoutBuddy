@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,23 +26,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.workoutbuddy.audio.AppSound
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.ui.components.*
-import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 import kotlinx.coroutines.launch
 
-private const val STEP_COUNT = 12
+private const val STEP_COUNT = 7
 
 // Workout length choices shared by onboarding and Profile settings.
 val WORKOUT_LENGTH_OPTIONS = listOf(
@@ -72,8 +71,8 @@ fun OnboardingScreen(
     var workoutLength by rememberSaveable { mutableStateOf(45) }
     var plan by rememberSaveable(stateSaver = PlanSetupSaver) { mutableStateOf(DefaultPlanSetup) }
 
-    // Keep height/weight defaults matched to gender until the user manually adjusts either
-    // slider, so switching gender on the previous step doesn't silently keep stale defaults.
+    // Keep height/weight defaults matched to gender until the user adjusts either, so switching
+    // gender doesn't silently keep stale defaults.
     LaunchedEffect(gender) {
         if (!heightWeightTouched) {
             when (gender) {
@@ -87,16 +86,11 @@ fun OnboardingScreen(
 
     val title = when (step) {
         1 -> "Welcome!"
-        2 -> "What's your gender?"
-        3 -> "How old are you?"
-        4 -> "Your body"
-        5 -> "Your gym experience?"
-        6 -> "How long should workouts be?"
-        7 -> "What equipment do you have?"
-        8 -> "App permissions"
-        9 -> "Your fitness profile"
-        10 -> "What's your goal?"
-        11 -> "How many days a week?"
+        2 -> "About you"
+        3 -> "Your training"
+        4 -> "What equipment do you have?"
+        5 -> "Your goal"
+        6 -> "App permissions"
         else -> "We suggest"
     }
     val nextEnabled = when (step) {
@@ -181,17 +175,23 @@ fun OnboardingScreen(
                     ) {
                         when (currentStep) {
                             1 -> NicknameStep(nickname = nickname, onNicknameChange = { nickname = it })
-                            2 -> GenderStep(gender = gender, onGenderSelect = { gender = it })
-                            3 -> AgeStep(age = age, onAgeChange = { age = it })
-                            4 -> BodyStep(
+                            2 -> AboutYouStep(
+                                gender = gender,
+                                onGenderSelect = { gender = it },
+                                age = age,
+                                onAgeChange = { age = it },
                                 height = height,
                                 onHeightChange = { height = it; heightWeightTouched = true },
                                 weight = weight,
                                 onWeightChange = { weight = it; heightWeightTouched = true }
                             )
-                            5 -> GymExperienceStep(experience = gymExperience, onExperienceChange = { gymExperience = it })
-                            6 -> WorkoutLengthStep(selectedMinutes = workoutLength, onSelect = { workoutLength = it })
-                            7 -> EquipmentStep(
+                            3 -> TrainingStep(
+                                experience = gymExperience,
+                                onExperienceChange = { gymExperience = it },
+                                selectedMinutes = workoutLength,
+                                onMinutesSelect = { workoutLength = it }
+                            )
+                            4 -> EquipmentStep(
                                 selected = equipmentOwned,
                                 onToggle = { equipment, owned ->
                                     equipmentOwned = if (owned) equipmentOwned + equipment else equipmentOwned - equipment
@@ -199,16 +199,12 @@ fun OnboardingScreen(
                                 onSelectAll = { equipmentOwned = Equipment.entries.toSet() },
                                 onDeselectAll = { equipmentOwned = emptySet() }
                             )
-                            8 -> PermissionsStep(viewModel)
-                            9 -> ReadyStep(
-                                gender = gender,
-                                age = age,
-                                height = height,
-                                weight = weight,
-                                gymExperience = gymExperience
-                            )
-                            10 -> GoalStep(plan.goal) { plan = plan.copy(goal = it) }
-                            11 -> DaysStep(plan.daysPerWeek) { plan = plan.copy(daysPerWeek = it) }
+                            5 -> {
+                                GoalStep(plan.goal) { plan = plan.copy(goal = it) }
+                                SectionHeading("Days a week")
+                                DaysStep(plan.daysPerWeek) { plan = plan.copy(daysPerWeek = it) }
+                            }
+                            6 -> PermissionsStep(viewModel)
                             STEP_COUNT -> {
                                 Text(plan.goal.title, style = MaterialTheme.typography.titleLarge)
                                 SuggestionStep(plan) { plan = it }
@@ -233,6 +229,16 @@ private fun HelperText(text: String) {
 }
 
 @Composable
+private fun SectionHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = Warm.colors.ink,
+        modifier = Modifier.padding(top = 4.dp).semantics { heading() }
+    )
+}
+
+@Composable
 private fun NicknameStep(
     nickname: String,
     onNicknameChange: (String) -> Unit
@@ -247,6 +253,7 @@ private fun NicknameStep(
         value = nickname,
         onValueChange = onNicknameChange,
         placeholder = { Text("Enter your nickname...") },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
         colors = warmTextFieldColors(),
@@ -258,148 +265,105 @@ private fun NicknameStep(
 }
 
 @Composable
-private fun GenderStep(
+private fun AboutYouStep(
     gender: String,
-    onGenderSelect: (String) -> Unit
-) {
-    HelperText("This helps us tune your starting strength and stamina.")
-    Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Male", "Female", "Other").forEach { option ->
-            OptionRow(text = option, selected = gender == option, onClick = { onGenderSelect(option) })
-        }
-    }
-}
-
-@Composable
-private fun AgeStep(
+    onGenderSelect: (String) -> Unit,
     age: Int,
-    onAgeChange: (Int) -> Unit
-) {
-    val soundPlayer = LocalSoundPlayer.current
-    HelperText("Age affects fitness and recovery estimates.")
-    CountStepper(
-        value = "$age",
-        unit = "years old",
-        decreaseDescription = "Decrease Age",
-        increaseDescription = "Increase Age",
-        onDecrease = {
-            if (age > 10) {
-                soundPlayer.play(AppSound.BUTTON_TAP)
-                onAgeChange(age - 1)
-            }
-        },
-        onIncrease = {
-            if (age < 100) {
-                soundPlayer.play(AppSound.BUTTON_TAP)
-                onAgeChange(age + 1)
-            }
-        }
-    )
-}
-
-@Composable
-private fun BodyStep(
+    onAgeChange: (Int) -> Unit,
     height: Double,
     onHeightChange: (Double) -> Unit,
     weight: Double,
     onWeightChange: (Double) -> Unit
 ) {
-    HelperText("These help us estimate your starting weights.")
-    MetricPicker(
+    val genders = listOf("Male", "Female", "Other")
+
+    HelperText("Sets your starting weights.")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Gender", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+        SegmentedPills(
+            options = genders,
+            selectedIndex = genders.indexOf(gender),
+            onSelect = { onGenderSelect(genders[it]) }
+        )
+    }
+    NumberCard(
+        label = "Age",
+        value = "$age",
+        unit = "years",
+        onDecrease = { onAgeChange((age - 1).coerceAtLeast(10)) },
+        onIncrease = { onAgeChange((age + 1).coerceAtMost(100)) }
+    )
+    NumberCard(
         label = "Height",
         value = "${height.toInt()}",
         unit = "cm",
-        number = height,
-        range = 100.0..230.0,
-        step = 1.0,
-        onChange = onHeightChange
+        onDecrease = { onHeightChange((height - 1).coerceAtLeast(100.0)) },
+        onIncrease = { onHeightChange((height + 1).coerceAtMost(230.0)) }
     )
-    MetricPicker(
+    NumberCard(
         label = "Weight",
-        value = String.format("%.1f", weight),
+        value = if (weight % 1.0 == 0.0) "${weight.toInt()}" else String.format("%.1f", weight),
         unit = "kg",
-        number = weight,
-        range = 30.0..180.0,
-        step = 0.1,
-        onChange = onWeightChange
+        onDecrease = { onWeightChange((weight - 0.5).coerceAtLeast(30.0)) },
+        onIncrease = { onWeightChange((weight + 0.5).coerceAtMost(180.0)) }
     )
 }
 
-/** A number that can be stepped with the buttons (hold to repeat) or dragged on the slider. */
+/** A compact card for one number, with buttons to step it. */
 @Composable
-private fun MetricPicker(
+private fun NumberCard(
     label: String,
     value: String,
     unit: String,
-    number: Double,
-    range: ClosedFloatingPointRange<Double>,
-    step: Double,
-    onChange: (Double) -> Unit
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit
 ) {
-    // The slider gives any number in between, but what is saved has to be what is shown.
-    val stepsPerUnit = 1 / step
-    fun change(to: Double) = onChange((Math.round(to * stepsPerUnit) / stepsPerUnit).coerceIn(range))
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-        CountStepper(
-            value = value,
-            unit = unit,
-            decreaseDescription = "Decrease $label",
-            increaseDescription = "Increase $label",
-            onDecrease = { change(number - step) },
-            onIncrease = { change(number + step) },
-            repeatOnHold = true
-        )
-        WarmSlider(
-            value = number.toFloat(),
-            onValueChange = { change(it.toDouble()) },
-            valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
-            modifier = Modifier.semantics { contentDescription = label }
-        )
-    }
-}
-
-@Composable
-private fun GymExperienceStep(
-    experience: String,
-    onExperienceChange: (String) -> Unit
-) {
-    val levels = listOf("Beginner", "Intermediate", "Expert")
-    SnapNotchSlider(
-        labels = levels,
-        selectedIndex = levels.indexOf(experience).coerceAtLeast(0),
-        onIndexChange = { onExperienceChange(levels[it]) },
-        modifier = Modifier.padding(top = 8.dp)
-    )
     WarmCard {
-        Text(
-            text = when (experience) {
-                "Beginner" -> "Just starting out. Learning correct form and building a solid workout routine."
-                "Intermediate" -> "Familiar with lifts. Training consistently and looking to scale up intensity."
-                else -> "Highly experienced. Maximising strength score and optimising recovery targets."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = Warm.colors.ink
-        )
-    }
-}
-
-@Composable
-private fun WorkoutLengthStep(
-    selectedMinutes: Int,
-    onSelect: (Int) -> Unit
-) {
-    HelperText("We'll size your workouts to fit. You can change this any time in your profile.")
-    Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        WORKOUT_LENGTH_OPTIONS.forEach { (minutes, label) ->
-            OptionRow(
-                text = label,
-                selected = selectedMinutes == minutes,
-                onClick = { onSelect(minutes) },
-                note = if (minutes == 45) "Recommended" else null
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                Text(label, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+                // No line limit, so that large fonts wrap the unit instead of clipping it.
+                Text("$value $unit", style = MaterialTheme.typography.headlineMedium, color = Warm.colors.ink)
+            }
+            RoundButton("−", "Decrease $label", repeatOnHold = true, onDecrease, size = 52.dp)
+            RoundButton("+", "Increase $label", repeatOnHold = true, onIncrease, size = 52.dp)
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrainingStep(
+    experience: String,
+    onExperienceChange: (String) -> Unit,
+    selectedMinutes: Int,
+    onMinutesSelect: (Int) -> Unit
+) {
+    val levels = listOf("Beginner", "Intermediate", "Expert")
+
+    SectionHeading("Gym experience")
+    SegmentedPills(
+        options = levels,
+        selectedIndex = levels.indexOf(experience),
+        onSelect = { onExperienceChange(levels[it]) }
+    )
+    HelperText(
+        when (experience) {
+            "Beginner" -> "Just starting out. Learning correct form and building a solid workout routine."
+            "Intermediate" -> "Familiar with lifts. Training consistently and looking to scale up intensity."
+            else -> "Highly experienced. Maximising strength score and optimising recovery targets."
+        }
+    )
+    SectionHeading("Workout length")
+    FlowRow(
+        modifier = Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WORKOUT_LENGTH_OPTIONS.forEach { (minutes, label) ->
+            ChoiceChip(text = label, selected = selectedMinutes == minutes, onClick = { onMinutesSelect(minutes) })
+        }
+    }
+    HelperText("You can change this any time in your profile.")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -534,56 +498,4 @@ private fun PermissionsStep(viewModel: WorkoutViewModel) {
             modifier = Modifier.fillMaxWidth()
         )
     }
-}
-
-@Composable
-private fun ReadyStep(
-    gender: String,
-    age: Int,
-    height: Double,
-    weight: Double,
-    gymExperience: String
-) {
-    val strengthScore = remember(age, height, weight, gender, gymExperience) {
-        WorkoutViewModel.calculateInitialStrengthScore(age, height, weight, gender, gymExperience)
-    }
-    val staminaScore = remember(age, height, weight, gender, gymExperience) {
-        WorkoutViewModel.calculateInitialStaminaScore(age, height, weight, gender, gymExperience)
-    }
-
-    HelperText("Your starting scores are ready.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScoreCard("Strength", strengthScore, Modifier.weight(1f))
-        ScoreCard("Stamina", staminaScore, Modifier.weight(1f))
-    }
-    Column {
-        DetailRow("Gender", gender.ifBlank { "Male" })
-        DetailRow("Age", "$age")
-        DetailRow("Height", "${height.toInt()} cm")
-        DetailRow("Weight", "${String.format("%.1f", weight)} kg")
-        DetailRow("Level", gymExperience)
-    }
-}
-
-@Composable
-private fun ScoreCard(label: String, score: Double, modifier: Modifier = Modifier) {
-    WarmCard(modifier = modifier) {
-        Text("${score.toInt()}", style = MaterialTheme.typography.displaySmall, color = Warm.colors.ink)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 2.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
-    }
-    HorizontalDivider(color = Warm.colors.line)
 }

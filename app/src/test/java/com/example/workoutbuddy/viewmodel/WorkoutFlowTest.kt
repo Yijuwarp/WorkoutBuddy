@@ -373,7 +373,7 @@ class WorkoutFlowTest {
 
         vm.loadWorkoutDetail(vm.workoutsForSelectedDate.value.single().id)
         waitUntil("its details load") { vm.selectedWorkoutDetail.value != null }
-        assertEquals(1.0, vm.selectedWorkoutDetail.value!!.muscleImpacts.toMap().getValue("Cardio"), 0.001)
+        assertEquals(listOf("Cardio"), vm.selectedWorkoutDetail.value!!.muscles)
         vm.deleteCompletedWorkout(vm.workoutsForSelectedDate.value.single().id)
         waitUntil("it is gone again") { vm.workoutsForSelectedDate.value.isEmpty() }
     }

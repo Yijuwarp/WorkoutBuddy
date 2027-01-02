@@ -48,6 +48,7 @@ class RotationTest {
         db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()
     }
 
+    // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
         viewModel.stop()

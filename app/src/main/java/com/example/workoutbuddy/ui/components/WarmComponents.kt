@@ -49,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.example.workoutbuddy.plan.Recovery
 import com.example.workoutbuddy.theme.PillShape
 import com.example.workoutbuddy.theme.SheetShape
 import com.example.workoutbuddy.theme.Warm
@@ -402,9 +403,9 @@ fun WarmProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
     color: Color = Warm.colors.mark,
-    height: Dp = 7.dp
+    height: Dp = 7.dp,
+    track: Color = Warm.colors.track
 ) {
-    val track = Warm.colors.track
     Canvas(modifier.fillMaxWidth().height(height).clip(PillShape)) {
         drawRect(track)
         val width = size.width * fraction.coerceIn(0f, 1f)
@@ -437,6 +438,16 @@ fun ProgressRing(
         Column(horizontalAlignment = Alignment.CenterHorizontally, content = content)
     }
 }
+
+/** Red, amber or green for how recovered a muscle is. Green means ready to train. */
+@Composable
+fun recoveryColor(percent: Int): Color = when {
+    percent >= READY_PERCENT -> Warm.colors.good
+    percent >= 50 -> Warm.colors.warning
+    else -> Warm.colors.bad
+}
+
+const val READY_PERCENT = 100 - Recovery.READY_FATIGUE_PCT.toInt()
 
 // --- Rank badge ---
 

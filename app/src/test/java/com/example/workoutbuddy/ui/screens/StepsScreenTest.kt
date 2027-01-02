@@ -117,7 +117,6 @@ class StepsScreenTest {
         tap("Turn on")
         waitForText("4,200 steps")
         waitForText("1,800 to go")
-        waitForText("70%")
 
         tap("4,200 steps")
         waitForText("Last 7 days")

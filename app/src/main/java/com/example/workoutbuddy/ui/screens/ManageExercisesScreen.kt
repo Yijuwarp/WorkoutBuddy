@@ -2,15 +2,19 @@ package com.example.workoutbuddy.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.data.Equipment
 import com.example.workoutbuddy.data.Frequency
@@ -26,8 +30,8 @@ private val MUSCLE_GROUPS = listOf(
 /**
  * Lists the entire exercise library so users can tune frequency preferences for exercises they
  * haven't necessarily encountered yet in a generated workout. Mirrors the All / Muscle Group +
- * search browsing structure from the Add/Replace Exercise picker, but each row carries a
- * frequency slider instead of a tap-to-select action. Equipment-locked exercises are still shown
+ * search browsing structure from the Add/Replace Exercise picker, but tapping a row opens its
+ * frequency choices instead of selecting it. Equipment-locked exercises are still shown
  * (greyed out) and still taggable, so a preference set now survives the user later adding that
  * equipment, rather than starting untagged.
  */
@@ -51,6 +55,7 @@ fun ManageExercisesScreen(
     var selectedMuscleGroup by rememberSaveable { mutableStateOf<String?>(null) }
     var sortMode by rememberSaveable { mutableStateOf(ExerciseSortMode.ALPHABETICAL) }
     var equipmentFilter by rememberSaveable { mutableStateOf(EquipmentFilterMode.AVAILABLE) }
+    var sheetExerciseId by rememberSaveable { mutableStateOf<Int?>(null) }
 
     fun passesEquipmentFilter(exercise: ExerciseEntity): Boolean {
         return when (equipmentFilter) {
@@ -137,17 +142,28 @@ fun ManageExercisesScreen(
                             )
                         }
                     }
-                    items(filtered, key = { it.id }) { exercise ->
+                    itemsIndexed(filtered, key = { _, exercise -> exercise.id }) { index, exercise ->
                         ManageExerciseRow(
                             exercise = exercise,
                             missingEquipment = Equipment.parseCsv(exercise.equipment) - ownedEquipment,
                             currentFrequency = preferences[exercise.id],
-                            onSetFrequency = { freq -> viewModel.setExerciseFrequency(exercise.id, freq) }
+                            isFirst = index == 0,
+                            isLast = index == filtered.lastIndex,
+                            onClick = { sheetExerciseId = exercise.id }
                         )
                     }
                 }
             }
         }
+    }
+
+    allExercises.find { it.id == sheetExerciseId }?.let { exercise ->
+        FrequencySheet(
+            exerciseName = exercise.name,
+            current = preferences[exercise.id],
+            onPick = { viewModel.setExerciseFrequency(exercise.id, it) },
+            onDismiss = { sheetExerciseId = null }
+        )
     }
 }
 
@@ -156,33 +172,47 @@ private fun ManageExerciseRow(
     exercise: ExerciseEntity,
     missingEquipment: Set<Equipment>,
     currentFrequency: Frequency?,
-    onSetFrequency: (Frequency?) -> Unit
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit
 ) {
     val isAvailable = missingEquipment.isEmpty()
     // "Always" can't include an exercise the user has no equipment for, so say what's blocking it.
     val isBlockedAlways = !isAvailable && currentFrequency == Frequency.ALWAYS
-    WarmCard(modifier = Modifier.padding(bottom = 10.dp)) {
-        Column(modifier = Modifier.alpha(if (isAvailable || isBlockedAlways) 1f else 0.5f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(40.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-                    Text(
-                        text = when {
-                            isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
-                            !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
-                            else -> exercise.bodyPart
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted
-                    )
-                }
+    // The rows are separate list items that together look like one card.
+    val square = CornerSize(0.dp)
+    var shape = MaterialTheme.shapes.medium
+    if (!isFirst) shape = shape.copy(topStart = square, topEnd = square)
+    if (!isLast) shape = shape.copy(bottomStart = square, bottomEnd = square)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Warm.colors.surface).clickable(onClick = onClick)) {
+        Row(
+            modifier = Modifier
+                .alpha(if (isAvailable || isBlockedAlways) 1f else 0.5f)
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(42.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+                Text(
+                    text = when {
+                        isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
+                        !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
+                        else -> exercise.bodyPart
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted
+                )
             }
-            FrequencySlider(
-                currentFrequency = currentFrequency,
-                onFrequencyChange = onSetFrequency
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                "${currentFrequency.label} ›",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (currentFrequency == null) Warm.colors.muted else Warm.colors.ink
             )
         }
+        if (!isLast) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = Warm.colors.line)
     }
 }

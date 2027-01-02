@@ -21,8 +21,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.theme.Warm
 
 // Every exercise has two drawings in drawable-nodpi, named after it: ic_ex_* is cropped for the
@@ -91,53 +94,47 @@ fun ExerciseThumbnail(
     }
 }
 
-// --- Frequency Slider (Never <-> Always, 5 snap positions) ---
+// --- How often an exercise is picked ---
 
-// The middle position is intentionally `null` and unlabeled: it represents "no change" /
-// neutral, the same as an exercise with no preference row at all. It's a real, reachable slider
-// position (not just a fallback default) so users can explicitly drag back to neutral instead
-// of only being able to move away from it.
-private val FREQUENCY_SLIDER_STEPS: List<com.example.workoutbuddy.data.Frequency?> = listOf(
-    com.example.workoutbuddy.data.Frequency.NEVER,
-    com.example.workoutbuddy.data.Frequency.LESS,
-    null,
-    com.example.workoutbuddy.data.Frequency.OFTEN,
-    com.example.workoutbuddy.data.Frequency.ALWAYS
-)
+/** No preference, `null`, is a choice like the others. */
+val Frequency?.label: String
+    get() = when (this) {
+        Frequency.ALWAYS -> "Always"
+        Frequency.OFTEN -> "Often"
+        null -> "Normal"
+        Frequency.LESS -> "Less"
+        Frequency.NEVER -> "Never"
+    }
 
-private val FREQUENCY_SLIDER_NEUTRAL_DEFAULT_INDEX = 2 // the null/no-change position
+private val FREQUENCY_CHOICES = listOf(Frequency.ALWAYS, Frequency.OFTEN, null, Frequency.LESS, Frequency.NEVER)
 
-/**
- * A 5-position discrete slider between Never and Always, used both in the in-context exercise
- * card menu and the Manage Exercises screen. The middle position is the unlabeled "no change"
- * slot. Reports the snapped [Frequency] (or `null` for "no change") only once the user releases
- * the thumb on a different position than where it started.
- */
+/** Sheet for choosing how often an exercise is picked. [onPick] is only called for a change. */
 @Composable
-fun FrequencySlider(
-    currentFrequency: com.example.workoutbuddy.data.Frequency?,
-    onFrequencyChange: (com.example.workoutbuddy.data.Frequency?) -> Unit,
-    modifier: Modifier = Modifier
+fun FrequencySheet(
+    exerciseName: String,
+    current: Frequency?,
+    onPick: (Frequency?) -> Unit,
+    onDismiss: () -> Unit
 ) {
-    val initialIndex = currentFrequency?.let { FREQUENCY_SLIDER_STEPS.indexOf(it) }
-        .let { if (it == null || it < 0) FREQUENCY_SLIDER_NEUTRAL_DEFAULT_INDEX else it }
-    var sliderPosition by remember(currentFrequency) { mutableFloatStateOf(initialIndex.toFloat()) }
-    val snappedIndex = sliderPosition.roundToInt().coerceIn(0, FREQUENCY_SLIDER_STEPS.lastIndex)
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        WarmSlider(
-            value = sliderPosition,
-            onValueChange = { sliderPosition = it },
-            onValueChangeFinished = {
-                val finalIndex = sliderPosition.roundToInt().coerceIn(0, FREQUENCY_SLIDER_STEPS.lastIndex)
-                sliderPosition = finalIndex.toFloat()
-                if (finalIndex != initialIndex) {
-                    onFrequencyChange(FREQUENCY_SLIDER_STEPS[finalIndex])
-                }
-            },
-            positions = FREQUENCY_SLIDER_STEPS.size
+    MenuSheet(exerciseName, onDismiss) {
+        Text(
+            "How often should we pick it?",
+            modifier = Modifier.padding(bottom = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = Warm.colors.muted
         )
-        NotchLabels(listOf("Never", "Less", "", "Often", "Always"), snappedIndex)
+        FREQUENCY_CHOICES.forEach { choice ->
+            MenuRow(
+                choice.label,
+                onClick = {
+                    if (choice != current) onPick(choice)
+                    onDismiss()
+                },
+                trailing = {
+                    if (choice == current) CheckMark(checked = true, modifier = Modifier.semantics { contentDescription = "Selected" })
+                }
+            )
+        }
     }
 }
 
@@ -262,10 +259,9 @@ fun SnapNotchSlider(
 
 /**
  * A 3-position discrete slider between Easy and Hard, used for both the first-launch difficulty
- * ceiling picker and the later settings control. Unlike [FrequencySlider] there's no neutral/
- * untagged state to preserve, so [onSelectedChange] fires on every settled position (including
- * landing back on the value it started at) and callers hold their own "pending selection" state
- * until an explicit Continue/Save action persists it.
+ * ceiling picker and the later settings control. [onSelectedChange] fires on every settled
+ * position (including landing back on the value it started at) and callers hold their own
+ * "pending selection" state until an explicit Continue/Save action persists it.
  */
 @Composable
 fun DifficultySlider(

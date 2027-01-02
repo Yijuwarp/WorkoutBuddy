@@ -2,15 +2,18 @@ package com.example.workoutbuddy.ui.screens
 
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
@@ -124,14 +127,22 @@ class ScreenRecoveryTest {
             CompositionLocalProvider(LocalSoundPlayer provides viewModel.soundPlayer) { LogScreen(viewModel) }
         }
         viewModel.loadWorkoutDetail(id)
-        waitUntil { shows("Delete workout") }
-        composeRule.onNodeWithText("Delete workout").performClick()
-        composeRule.onNodeWithText("Keep it").performClick()
+        waitUntil { composeRule.onAllNodesWithContentDescription("More").fetchSemanticsNodes().isNotEmpty() }
+        // Not a touch, which would miss while the sheet is still sliding in.
+        fun press(text: String) { composeRule.onNodeWithText(text).performSemanticsAction(SemanticsActions.OnClick) }
+        fun tapDelete() {
+            composeRule.onNodeWithContentDescription("More").performClick()
+            waitUntil { shows("Delete workout") }
+            press("Delete workout")
+            waitUntil { shows("Keep it") }
+        }
+        tapDelete()
+        press("Keep it")
         composeRule.waitForIdle()
         assertNotNull(runBlocking { repository.getWorkoutById(id) })
 
-        composeRule.onNodeWithText("Delete workout").performClick()
-        composeRule.onNodeWithText("Delete").performClick()
+        tapDelete()
+        press("Delete")
         waitUntil { runBlocking { repository.getWorkoutById(id) } == null }
     }
 

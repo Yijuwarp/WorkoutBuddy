@@ -1,10 +1,12 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,8 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,8 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -68,6 +73,7 @@ import com.example.workoutbuddy.ui.components.PrimaryButton
 import com.example.workoutbuddy.ui.components.ProgressRing
 import com.example.workoutbuddy.ui.components.SecondaryButton
 import com.example.workoutbuddy.ui.components.WarmCard
+import com.example.workoutbuddy.ui.components.WarmProgressBar
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -84,14 +90,11 @@ private val StepDayEntity.steps: Int get() = total ?: 0
 private val StepDayEntity.fraction: Float get() = if (goal > 0) steps.toFloat() / goal else 0f
 private val StepDayEntity.progressText: String get() = if (isReached) "Goal reached" else "${count((goal - steps).coerceAtLeast(0))} to go"
 
-// --- Cards on the Workout tab ---
+// --- At the bottom of the Workout tab ---
 
-/** Whether the Workout tab has a card about steps. */
-val StepsState?.hasCard: Boolean get() = this != null && status != StepsStatus.UNSUPPORTED && status != StepsStatus.OFF
-
-/** Today's steps, or a way to turn counting on. [large] also shows the week, where there is room. */
+/** Today's steps, or a way to turn counting on. */
 @Composable
-fun StepsCard(viewModel: WorkoutViewModel, large: Boolean) {
+fun StepsBand(viewModel: WorkoutViewModel) {
     val state by viewModel.steps.state.collectAsState()
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val setUp = rememberStepsSetup(viewModel)
@@ -99,11 +102,11 @@ fun StepsCard(viewModel: WorkoutViewModel, large: Boolean) {
     val steps = state ?: return
     when (steps.status) {
         StepsStatus.UNSUPPORTED, StepsStatus.OFF -> {}
-        StepsStatus.NOT_ASKED -> NoticeCard("Count your steps too?", "Active days keep your stamina up.", "Turn on", setUp, onDismiss = { viewModel.turnStepsOff() })
-        StepsStatus.PAUSED -> PausedCard(steps, setUp)
-        StepsStatus.ON -> steps.today?.let { today ->
-            if (large) LargeCard(steps, today) { isOpen = true } else SmallCard(today) { isOpen = true }
+        StepsStatus.NOT_ASKED -> Band {
+            Notice("Count your steps too?", "Active days keep your stamina up.", "Turn on", setUp, onDismiss = { viewModel.turnStepsOff() })
         }
+        StepsStatus.PAUSED -> Band { PausedNotice(steps, setUp) }
+        StepsStatus.ON -> steps.today?.let { today -> Band(onClick = { isOpen = true }) { TodaysSteps(today) } }
     }
     if (isOpen && steps.days.isNotEmpty()) {
         FullScreenDialog({ isOpen = false }, onHeader = true) {
@@ -115,64 +118,64 @@ fun StepsCard(viewModel: WorkoutViewModel, large: Boolean) {
 }
 
 @Composable
-private fun PausedCard(steps: StepsState, onFix: () -> Unit) =
-    if (steps.healthConnect == HealthConnectStatus.OUTDATED) NoticeCard("Step counting is paused", "Health Connect needs an update.", "Update", onFix)
-    else NoticeCard("Step counting is paused", "Workout Buddy may no longer read your steps.", "Fix", onFix)
-
-@Composable
-private fun NoticeCard(title: String, text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)? = null) {
-    WarmCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onDismiss != null) SecondaryButton("Not now", onDismiss, Modifier.weight(1f))
-            PrimaryButton(action, onAction, Modifier.weight(1f))
-        }
+private fun Band(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Warm.colors.stepsBand)) {
+        HorizontalDivider(thickness = 2.5.dp, color = Warm.colors.type(WorkoutType.CARDIO).fill)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClickLabel = "Show steps", onClick = onClick) else Modifier)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            content = content
+        )
     }
 }
 
 @Composable
-private fun SmallCard(today: StepDayEntity, onOpen: () -> Unit) {
-    WarmCard(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ProgressRing(today.fraction, Warm.colors.good, Warm.colors.track, Modifier.size(68.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)), stroke = 8.dp) {
-                Text("${(today.fraction * 100).toInt().coerceAtMost(100)}%", style = MaterialTheme.typography.titleSmall, maxLines = 1)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("${count(today.steps)} steps", style = MaterialTheme.typography.titleLarge)
-                Text(today.progressText, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
-            }
-            Text("›", style = MaterialTheme.typography.titleMedium, color = Warm.colors.muted)
-        }
+private fun TodaysSteps(today: StepDayEntity) {
+    Row(Modifier.padding(bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Footprints(Modifier.padding(end = 9.dp).size(22.dp))
+        Text("${count(today.steps)} steps", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text("${today.progressText} ›", style = MaterialTheme.typography.labelMedium)
+    }
+    WarmProgressBar(today.fraction, color = Warm.colors.good, height = 8.dp, track = Warm.colors.surface)
+}
+
+/** Two footprints, each a sole and a heel. */
+@Composable
+private fun Footprints(modifier: Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier) {
+        val u = size.minDimension / 24f
+        fun print(x: Float, y: Float, width: Float, height: Float) =
+            drawOval(color, Offset((x - width) * u, (y - height) * u), Size(2 * width * u, 2 * height * u))
+        print(7.5f, 8f, 3.4f, 5f)
+        print(7.5f, 16.5f, 2.3f, 2.5f)
+        print(16.5f, 11f, 3.4f, 5f)
+        print(16.5f, 19.5f, 2.3f, 2.5f)
     }
 }
 
 @Composable
-private fun LargeCard(steps: StepsState, today: StepDayEntity, onOpen: () -> Unit) {
-    WarmCard(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ProgressRing(today.fraction, Warm.colors.good, Warm.colors.track, Modifier.size(116.dp), stroke = 10.dp) {
-                Text(count(today.steps), style = MaterialTheme.typography.titleLarge, maxLines = 1)
-                Text("steps", style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(today.progressText, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (today.staminaGiven > 0.0) "Stamina +${today.staminaGiven}" else "Goal ${count(today.goal)}",
-                    style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        WeekBars(steps.days, barHeight = 72.dp)
+private fun PausedNotice(steps: StepsState, onFix: () -> Unit) =
+    if (steps.healthConnect == HealthConnectStatus.OUTDATED) Notice("Step counting is paused", "Health Connect needs an update.", "Update", onFix)
+    else Notice("Step counting is paused", "Workout Buddy may no longer read your steps.", "Fix", onFix)
+
+@Composable
+private fun Notice(title: String, text: String, action: String, onAction: () -> Unit, onDismiss: (() -> Unit)? = null) {
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    Text(text, style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onDismiss != null) SecondaryButton("Not now", onDismiss, Modifier.weight(1f))
+        PrimaryButton(action, onAction, Modifier.weight(1f))
     }
 }
 
-/** A bar for each day, green once the goal was reached. With [onDay] the days can be tapped. */
+/** A bar for each day, green once the goal was reached. Tapping one calls [onDay]. */
 @Composable
-private fun WeekBars(days: List<StepDayEntity>, barHeight: Dp, onDay: ((StepDayEntity) -> Unit)? = null) {
+private fun WeekBars(days: List<StepDayEntity>, barHeight: Dp, onDay: (StepDayEntity) -> Unit) {
     val highest = days.maxOf { maxOf(it.steps, it.goal) }.coerceAtLeast(1)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (onDay == null) 8.dp else 4.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         days.forEachIndexed { index, day ->
             val isToday = index == days.lastIndex
             val name = if (isToday) "Today" else dayName(day.day, "EEEE")
@@ -180,18 +183,16 @@ private fun WeekBars(days: List<StepDayEntity>, barHeight: Dp, onDay: ((StepDayE
             Column(
                 Modifier
                     .weight(1f)
-                    .then(if (onDay == null) Modifier else Modifier.clickable { onDay(day) })
+                    .clickable { onDay(day) }
                     .clearAndSetSemantics {
                         contentDescription = description
-                        if (onDay != null) {
-                            role = Role.Button
-                            onClick("Correct") { onDay(day); true }
-                        }
+                        role = Role.Button
+                        onClick("Correct") { onDay(day); true }
                     }
-                    .padding(horizontal = if (onDay == null) 0.dp else 2.dp, vertical = 4.dp),
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (onDay != null) Text(
+                Text(
                     day.total?.let { String.format(Locale.getDefault(), "%.1fk", it / 1000f) } ?: "–",
                     style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted, maxLines = 1
                 )
@@ -235,7 +236,7 @@ internal fun StepsScreen(steps: StepsState, onBack: () -> Unit, onCorrect: (Long
             }
         }
         Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (steps.status == StepsStatus.PAUSED) PausedCard(steps, onFix)
+            if (steps.status == StepsStatus.PAUSED) WarmCard { PausedNotice(steps, onFix) }
             ProgressRing(today.fraction, Warm.colors.good, Warm.colors.track, Modifier.size(160.dp), stroke = 13.dp) {
                 Text(count(today.steps), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
                 Text("of ${count(today.goal)}", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
