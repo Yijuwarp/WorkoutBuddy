@@ -336,8 +336,8 @@ class PlanFlowTest {
     @Test
     fun undoingASetAndDeletingAWorkoutUndoTheirFatigue() {
         startPlan()
-        val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { vm.muscleGroupRecovery.collect {} }
-        fun quads() = vm.muscleGroupRecovery.value["Quads"]?.fatiguePct ?: 0.0
+        val watching = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { vm.recoveryOverview.collect {} }
+        fun quads() = vm.recoveryOverview.value?.muscles?.get("Quads")?.fatigue?.fatiguePct ?: 0.0
         vm.startWorkout()
         val set = vm.activeExerciseStates.value.first().sets.first()
         vm.toggleSetCompletion(set.id, true)

@@ -127,7 +127,7 @@ Every user has a plan: a queue of workouts for a goal and a number of days a wee
 |---|---|
 | `PlanSchedule.kt` | Plain functions: the order of workouts, which three to offer, when each is ready |
 | `PlanExercises.kt` | Plain functions: main lifts with their fallbacks, and the extras around them |
-| `Recovery.kt` | How tired each muscle is, worked out from recent logged sets (nothing is stored) |
+| `Recovery.kt` | How tired each muscle is and why, and which ones are left out, worked out from recent logged sets (nothing is stored) |
 | `TargetNote.kt` | What changed in a target since last time, and why |
 | `PlanManager.kt` | Reads and updates the plan in the database. `state()` is everything the Workout tab shows |
 

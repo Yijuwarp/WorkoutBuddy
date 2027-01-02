@@ -59,9 +59,10 @@ data class PlanMainLiftEntity(
     val startReps: Int? = null
 )
 
-/** A completed set with the exercise and the date of its workout. */
+/** A completed set with the exercise and the date and category of its workout. */
 data class LoggedSet(
     @Embedded val set: WorkoutSetEntity,
     val workoutDate: Long,
-    @Relation(parentColumn = "exerciseId", entityColumn = "id") val exercise: ExerciseEntity?
+    @Relation(parentColumn = "exerciseId", entityColumn = "id") val exercise: ExerciseEntity?,
+    val workoutCategory: String = ""
 )

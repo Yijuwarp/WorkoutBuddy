@@ -69,6 +69,26 @@ class RecoveryTest {
     }
 
     @Test
+    fun causesAreTheWorkoutsSinceTheMuscleWasRested() {
+        val all = sets("Barbell Row", at = now - 9 * day) + sets("Barbell Row", count = 6, at = now - 2 * day) + sets("Lat Pulldown", at = now)
+        val back = Recovery.overview(all, listOf("Back")).muscles.getValue("Back")
+        assertEquals(listOf(mapOf("Lat Pulldown" to 3), mapOf("Barbell Row" to 6)), back.causes.map { it.sets })
+        assertEquals(50.0, back.fatigue.fatiguePct, 0.001)
+    }
+
+    @Test
+    fun aMuscleOtherWorkoutsPassByIsLeftOut() {
+        fun leftOut(vararg sets: List<LoggedSet>) = Recovery.overview(sets.toList().flatten(), listOf("Back", "Calves", "Chest")).leftOut
+        val rows = listOf(9, 6, 3, 0).map { sets("Barbell Row", at = now - it * day) }.toTypedArray()
+        // Never trained comes before trained long ago.
+        assertEquals(listOf("Chest", "Calves"), leftOut(*rows, sets("Running", count = 1, minutes = 20, at = now - 12 * day)))
+        assertEquals(listOf("Chest"), leftOut(*rows, sets("Running", count = 1, minutes = 20, at = now - 4 * day)))
+        // Coming back from a break leaves nothing out.
+        assertEquals(emptyList<String>(), leftOut(sets("Barbell Bench Press", at = now - 20 * day), sets("Barbell Row", at = now)))
+        assertEquals(emptyList<String>(), leftOut())
+    }
+
+    @Test
     fun cardioTiresLegsByHowLongItLasted() {
         assertEquals(20.0, fatigue(sets("Cycling", count = 1, minutes = 20)).pct("Quads"), 0.001)
         assertEquals(40.0, fatigue(sets("Running", count = 1, minutes = 90)).pct("Calves"), 0.001)

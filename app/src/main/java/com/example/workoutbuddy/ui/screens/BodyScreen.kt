@@ -4,36 +4,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.ui.components.ExerciseThumbnail
-import com.example.workoutbuddy.ui.components.MuscleGroupAnatomicalIcon
-import com.example.workoutbuddy.ui.components.READY_PERCENT
 import com.example.workoutbuddy.ui.components.ScreenTitle
 import com.example.workoutbuddy.ui.components.SegmentedPills
 import com.example.workoutbuddy.ui.components.WarmCard
-import com.example.workoutbuddy.ui.components.WarmProgressBar
-import com.example.workoutbuddy.ui.components.recoveryColor
 import com.example.workoutbuddy.ui.util.LocalOpenHistory
 import com.example.workoutbuddy.viewmodel.ExerciseResultSummary
 import com.example.workoutbuddy.viewmodel.ExerciseTrend
-import com.example.workoutbuddy.viewmodel.RECOVERY_MUSCLE_GROUPS
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlin.math.roundToInt
 
 private enum class BodyTab(val label: String) { RESULTS("Results"), RECOVERY("Recovery") }
 
-private val ListPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+internal val ListPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
 @Composable
 fun BodyScreen(
@@ -124,50 +116,5 @@ private fun ResultRow(result: ExerciseResultSummary) {
             Text("Best ${result.best}", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
         }
         Text("${label.orEmpty()} ›".trim(), style = MaterialTheme.typography.titleSmall, color = color)
-    }
-}
-
-@Composable
-private fun RecoveryTab(viewModel: WorkoutViewModel) {
-    val recoveryByGroup by viewModel.muscleGroupRecovery.collectAsState()
-    val (ready, recovering) = RECOVERY_MUSCLE_GROUPS
-        .map { it to WorkoutViewModel.currentRecoveryPct(recoveryByGroup[it]).roundToInt() }
-        .partition { (_, percent) -> percent >= READY_PERCENT }
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (recovering.isNotEmpty()) item { GroupTitle("Still recovering") }
-        items(recovering.sortedBy { it.second }) { (muscle, percent) ->
-            WarmCard(Modifier.semantics(mergeDescendants = true) {}) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MuscleGroupAnatomicalIcon(muscle, size = 48.dp)
-                    Column(Modifier.weight(1f)) {
-                        Row(Modifier.padding(bottom = 6.dp)) {
-                            Text(muscle, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            Text("$percent%", style = MaterialTheme.typography.titleSmall)
-                        }
-                        WarmProgressBar(percent / 100f, color = recoveryColor(percent))
-                    }
-                }
-            }
-        }
-        if (ready.isNotEmpty()) {
-            item { GroupTitle("Ready to train") }
-            item {
-                WarmCard {
-                    val columns = if (LocalDensity.current.fontScale > 1.2f) 3 else 4
-                    ready.chunked(columns).forEach { row ->
-                        Row(Modifier.padding(vertical = 6.dp)) {
-                            row.forEach { (muscle, _) ->
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    MuscleGroupAnatomicalIcon(muscle, size = 54.dp)
-                                    Text(muscle, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                }
-                            }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
