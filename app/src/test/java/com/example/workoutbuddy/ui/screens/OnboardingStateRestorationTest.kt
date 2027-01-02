@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,7 +17,7 @@ import com.example.workoutbuddy.WorkoutApplication
 import com.example.workoutbuddy.data.WorkoutRepository
 import com.example.workoutbuddy.data.database.WorkoutDatabase
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlinx.coroutines.cancel
+import com.example.workoutbuddy.viewmodel.stop
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +39,7 @@ class OnboardingStateRestorationTest {
     // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
-        viewModel.viewModelScope.cancel()
+        viewModel.stop()
         db.close()
     }
 

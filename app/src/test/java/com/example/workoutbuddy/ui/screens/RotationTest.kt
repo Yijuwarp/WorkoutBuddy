@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,7 +20,7 @@ import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutDatabase
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlinx.coroutines.cancel
+import com.example.workoutbuddy.viewmodel.stop
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,7 +51,7 @@ class RotationTest {
     // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
-        viewModel.viewModelScope.cancel()
+        viewModel.stop()
         db.close()
     }
 

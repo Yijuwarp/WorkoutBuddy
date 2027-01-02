@@ -110,12 +110,13 @@ fun ManageExercisesScreen(
                         MuscleGroupRow(row, columns, onSelect = { selectedMuscleGroup = it })
                     }
                 } else {
+                    val query = searchQuery.trim() // keyboards add a space after a suggested word
                     val matches = allExercises.filter {
                         if (drilledGroup == null) {
-                            it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true)
+                            it.name.contains(query, ignoreCase = true) || it.bodyPart.contains(query, ignoreCase = true)
                         } else {
                             it.bodyPart.contains(drilledGroup, ignoreCase = true) &&
-                                (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true))
+                                it.name.contains(query, ignoreCase = true)
                         }
                     }
                     val filtered = sortExercises(matches.filter { passesEquipmentFilter(it) })

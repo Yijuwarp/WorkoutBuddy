@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,7 +31,7 @@ import com.example.workoutbuddy.steps.fakeSources
 import com.example.workoutbuddy.steps.stepSources
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlinx.coroutines.cancel
+import com.example.workoutbuddy.viewmodel.stop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -74,7 +73,7 @@ class StepsScreenTest {
     // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
-        viewModel?.viewModelScope?.cancel()
+        viewModel?.stop()
         db.close()
     }
 

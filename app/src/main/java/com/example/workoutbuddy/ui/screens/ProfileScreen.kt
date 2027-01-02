@@ -78,21 +78,16 @@ fun ProfileScreen(
     val steps by viewModel.steps.state.collectAsState()
     val setUpSteps = rememberStepsSetup(viewModel)
 
-    // Which profile version the inputs were last filled from. Saved with the inputs, so that
-    // rotating the screen doesn't overwrite edits the user hasn't saved yet.
-    var syncedProfileHash by rememberSaveable { mutableStateOf<Int?>(null) }
-
-    // Sync input states once profile is loaded
-    LaunchedEffect(profileState) {
-        profileState?.let { p ->
-            if (syncedProfileHash == p.hashCode()) return@let
-            syncedProfileHash = p.hashCode()
-            nickname = p.nickname
-            gender = p.gender
-            ageText = p.age.toString()
-            heightText = formatNumber(p.height)
-            weightText = formatNumber(p.weight)
-        }
+    // Filled in when the form is opened, and left alone after that. The profile also changes when
+    // a score does, which must not overwrite what the user is typing.
+    fun openPersonalDetails() {
+        val p = profileState ?: return
+        nickname = p.nickname
+        gender = p.gender
+        ageText = p.age.toString()
+        heightText = formatNumber(p.height)
+        weightText = formatNumber(p.weight)
+        showPersonalDetails = true
     }
 
     if (showPermissionsScreen) {
@@ -198,7 +193,7 @@ fun ProfileScreen(
                 RankCard(rank, p.strengthScore, p.staminaScore)
 
                 SettingGroup("You") {
-                    SettingRow("Personal details", onClick = { showPersonalDetails = true })
+                    SettingRow("Personal details", onClick = ::openPersonalDetails)
                     SettingRow("App permissions", onClick = { showPermissionsScreen = true }, isLast = true)
                 }
 

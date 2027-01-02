@@ -2,7 +2,6 @@ package com.example.workoutbuddy.viewmodel
 
 import android.app.Application
 import android.os.Looper
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,7 +21,6 @@ import com.example.workoutbuddy.ui.screens.WorkoutPage
 import com.example.workoutbuddy.ui.screens.workoutPage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -70,7 +68,7 @@ class PlanFlowTest {
     // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
-        vm.viewModelScope.cancel()
+        vm.stop()
         db.close()
     }
 
@@ -324,6 +322,7 @@ class PlanFlowTest {
         val restarted = WorkoutViewModel(app, repository)
         waitUntil("it loads") { restarted.activeExerciseStates.value.size == before.size }
         assertEquals(before, restarted.activeExerciseStates.value.map { it.target })
+        restarted.stop()
     }
 
     @Test

@@ -78,7 +78,7 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_sets WHERE workoutId = :workoutId")
     fun deleteWorkoutSetsForWorkout(workoutId: Long)
 
-    @Query("SELECT * FROM workout_sets WHERE workoutId = :workoutId ORDER BY setNumber ASC")
+    @Query("SELECT * FROM workout_sets WHERE workoutId = :workoutId ORDER BY setNumber ASC, id ASC")
     fun getSetsForWorkout(workoutId: Long): List<WorkoutSetEntity>
 
     @Query("SELECT * FROM workout_sets WHERE workoutId = :workoutId ORDER BY setNumber ASC")

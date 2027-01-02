@@ -197,6 +197,8 @@ fun ExercisePickerDialog(
     onDismiss: () -> Unit,
     onExerciseSelected: (ExerciseEntity) -> Unit,
     onCreateExercise: ((String, String, String, String, Boolean) -> Unit)? = null,
+    /** Names a new exercise can't have, in lower case. */
+    takenNames: Set<String> = emptySet(),
     ownedEquipment: Set<Equipment> = Equipment.entries.toSet(),
     usageStats: Map<Int, ExerciseUsageStat> = emptyMap(),
     initialTab: Int = 0,
@@ -241,10 +243,11 @@ fun ExercisePickerDialog(
         }
     }
 
-    val searchMatches = remember(searchQuery, exercises) {
-        exercises.filter { it.name.contains(searchQuery, ignoreCase = true) || it.bodyPart.contains(searchQuery, ignoreCase = true) }
+    val query = searchQuery.trim() // keyboards add a space after a suggested word
+    val searchMatches = remember(query, exercises) {
+        exercises.filter { it.name.contains(query, ignoreCase = true) || it.bodyPart.contains(query, ignoreCase = true) }
     }
-    val filteredExercises = remember(searchMatches, sortMode, equipmentFilter) {
+    val filteredExercises = remember(searchMatches, sortMode, equipmentFilter, usageStats, ownedEquipment) {
         sortExercises(searchMatches.filter { passesEquipmentFilter(it) })
     }
 
@@ -311,11 +314,14 @@ fun ExercisePickerDialog(
                             .padding(horizontal = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val isNameTaken = newName.trim().lowercase() in takenNames
                         FieldLabel("Name")
                         OutlinedTextField(
                             value = newName,
                             onValueChange = { newName = it },
                             placeholder = { Text("e.g. Bench Press") },
+                            isError = isNameTaken,
+                            supportingText = if (isNameTaken) ({ Text("You already have an exercise with this name.") }) else null,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -390,11 +396,11 @@ fun ExercisePickerDialog(
                     PrimaryButton(
                         text = "Create and add",
                         onClick = {
-                            if (newName.isNotBlank() && selectedBodyParts.isNotEmpty() && onCreateExercise != null) {
-                                onCreateExercise(newName, newType, selectedBodyParts.joinToString(", "), newImpact, newType == "LIFT" && newUsesWeight)
+                            if (onCreateExercise != null) {
+                                onCreateExercise(newName.trim(), newType, selectedBodyParts.joinToString(", "), newImpact, newType == "LIFT" && newUsesWeight)
                             }
                         },
-                        enabled = newName.isNotBlank() && selectedBodyParts.isNotEmpty(),
+                        enabled = newName.isNotBlank() && newName.trim().lowercase() !in takenNames && selectedBodyParts.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
                     )
                 } else {
@@ -423,7 +429,7 @@ fun ExercisePickerDialog(
                             } else {
                                 val matches = if (drilledGroup == null) searchMatches else exercises.filter {
                                     it.bodyPart.contains(drilledGroup, ignoreCase = true) &&
-                                        (searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true))
+                                        it.name.contains(query, ignoreCase = true)
                                 }
                                 val shown = if (drilledGroup == null) filteredExercises
                                     else sortExercises(matches.filter { passesEquipmentFilter(it) })

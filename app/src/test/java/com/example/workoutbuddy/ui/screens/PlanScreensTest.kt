@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,8 +29,8 @@ import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.SetRecommendation
 import com.example.workoutbuddy.viewmodel.TargetReason
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.viewmodel.stop
 import com.example.workoutbuddy.viewmodel.categoryForNewExercise
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -107,7 +106,7 @@ class PlanScreensTest {
         tap("Workout 1 of 24")
         waitForText("About 6 weeks to go at 4 a week")
         assertEquals(24, runBlocking { repository.getActivePlan() }!!.totalWorkouts)
-        viewModel.viewModelScope.cancel() // it may still be saving something
+        viewModel.stop()
         db.close()
     }
 

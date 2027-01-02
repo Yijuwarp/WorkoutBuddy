@@ -127,6 +127,16 @@ fun WorkoutScreen(
     val selectedExerciseState = remember(selectedExerciseId, exercises) {
         exercises.find { it.exercise.id == selectedExerciseId }
     }
+    // Removing an exercise's last set takes the exercise, and with it this screen, away.
+    var wasExerciseOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedExerciseState == null) {
+        val isOpen = selectedExerciseState != null
+        if (wasExerciseOpen && !isOpen) selectedExerciseId?.let {
+            viewModel.onExerciseScreenClosed(it)
+            selectedExerciseId = null
+        }
+        wasExerciseOpen = isOpen
+    }
 
     // Root of this screen's own coordinate space - anchor bounds are captured in window
     // coordinates, but the overlay is laid out relative to this Box (which may itself be
@@ -183,13 +193,22 @@ fun WorkoutScreen(
             }
         }
         val exerciseList: LazyListScope.() -> Unit = {
-            if (exercises.isEmpty()) {
+            if (exercises.isEmpty() && activeWorkout == null) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Warm.colors.ink)
                     }
                 }
             } else {
+                if (exercises.isEmpty()) item {
+                    Text(
+                        "No exercises in this workout.",
+                        Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 40.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Warm.colors.muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 items(exercises, key = { it.exercise.id }) { exerciseState ->
                     val id = exerciseState.exercise.id
                     Box(Modifier.padding(horizontal = 16.dp)) {
@@ -385,6 +404,7 @@ fun WorkoutScreen(
                     viewModel.createAndAddExerciseToWorkout(name, type, bodyPart, impactLevel, cat, usesWeight)
                     showAddExerciseDialog = false
                 },
+                takenNames = remember(allExercises) { allExercises.map { it.name.lowercase() }.toSet() },
                 ownedEquipment = ownedEquipment,
                 usageStats = exerciseUsageStats
             )

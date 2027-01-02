@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -29,7 +30,7 @@ suspend fun shareAchievementScreenshot(context: Context, layer: GraphicsLayer, m
     try {
         val captured = layer.toImageBitmap().asAndroidBitmap()
         val uri = withContext(Dispatchers.IO) {
-            val swBitmap = if (captured.config == Bitmap.Config.HARDWARE) {
+            val swBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && captured.config == Bitmap.Config.HARDWARE) {
                 captured.copy(Bitmap.Config.ARGB_8888, false)
             } else {
                 captured

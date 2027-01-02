@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** Drives the real ViewModel against a real (in-memory) database. */
 @RunWith(AndroidJUnit4::class)
@@ -33,6 +34,7 @@ class WorkoutFlowTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var db: WorkoutDatabase
     private lateinit var repository: WorkoutRepository
+    private val viewModels = mutableListOf<WorkoutViewModel>()
 
     private val profile = UserProfileEntity(
         nickname = "Sam", age = 25, height = 175.0, weight = 70.0, gender = "Male",
@@ -49,7 +51,10 @@ class WorkoutFlowTest {
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        viewModels.forEach { it.stop() }
+        db.close()
+    }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
@@ -69,6 +74,7 @@ class WorkoutFlowTest {
     }
 
     private fun startViewModel(): WorkoutViewModel = WorkoutViewModel(app, repository).also { vm ->
+        viewModels += vm
         // Without a plan nothing is prepared, unless a workout was left open.
         if (runBlocking { repository.getActiveWorkoutDraft() } == null) vm.openExtraWorkout("PUSH")
         waitUntil("a workout is planned") { vm.activeExerciseStates.value.isNotEmpty() }
@@ -255,6 +261,125 @@ class WorkoutFlowTest {
         repeat(50) { vm.adjustRestTime(stepUps.exercise, 15) }
         assertEquals(600, vm.restSecondsFor(stepUps.exercise))
     }
+
+    @Test
+    fun aTimerPausedWhileTheAppWasAwayCanBeResumed() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val walk = vm.addAndGet("Walking").sets.single()
+        vm.startWorkout()
+        vm.startCountdown(walk.id, "Walking", 600)
+        vm.toggleCountdownPause()
+        vm.onAppBackgrounded()
+        vm.onAppForegrounded()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals(600, vm.countdownRemaining.value)
+
+        vm.toggleCountdownPause()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertTrue(vm.countdownRemaining.value < 600)
+    }
+
+    @Test
+    fun untickingOrRemovingASetTakesBackItsScoreAndRecord() {
+        seedWith(profile)
+        logPastWorkout(exercise("Step-ups"), weight = 0.0, reps = 5, daysAgo = 2)
+        val vm = startViewModel()
+        val set = vm.addAndGet("Step-ups").sets.first()
+        vm.startWorkout()
+        val before = score()
+
+        fun tick() {
+            vm.toggleSetCompletion(set.id, true, null, 12)
+            waitUntil("the set counts") { score() > before && vm.recordBrokenCelebration.value != null }
+        }
+        fun assertUndone() {
+            waitUntil("the set no longer counts") { score() <= before + 1e-9 && vm.recordBrokenCelebration.value == null }
+            waitUntil("the calories are gone") { vm.activeWorkout.value!!.totalCalories == 0.0 }
+            assertEquals(before, score(), 1e-9)
+        }
+        tick()
+        val once = score()
+        vm.toggleSetCompletion(set.id, false)
+        assertUndone()
+        tick()
+        assertEquals(once, score(), 1e-9)
+        vm.removeSetFromExercise(set.id, exercise("Step-ups").id)
+        assertUndone()
+        assertEquals(listOf(1, 2), vm.saved("Step-ups").map { it.setNumber })
+
+        vm.toggleSetCompletion(vm.saved("Step-ups").first().id, true, null, 12)
+        waitUntil("another set counts") { score() > before && vm.recordBrokenCelebration.value != null }
+        vm.removeExerciseFromWorkout(exercise("Step-ups").id)
+        assertUndone()
+    }
+
+    @Test
+    fun editingPersonalDetailsMidWorkoutIsNotAWorkoutGain() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val sets = vm.addAndGet("Step-ups").sets
+        vm.startWorkout()
+        vm.toggleSetCompletion(sets.first().id, true)
+        waitUntil("the set counts") { score() > 300.0 }
+        val earned = score() - 300.0
+
+        vm.updateUserProfile("Sam", 60, 175.0, 110.0, "Female")
+        waitUntil("the scores change") { vm.activeWorkout.value!!.startingStrengthScore != 150.0 }
+        assertEquals(60, saved().age)
+        val open = vm.activeWorkout.value!!
+        assertEquals(earned, score() - open.startingStrengthScore - open.startingStaminaScore, 1e-6)
+    }
+
+    @Test
+    fun replacingAnExerciseKeepsItsPlaceAndUsesTheRightNumberOfSets() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val first = vm.activeExerciseStates.value.first().exercise
+        val rest = vm.names().drop(1)
+        vm.replaceExerciseInWorkout(first.id, exercise("Walking").id)
+        waitUntil("walking is in") { "Walking" in vm.names() }
+        assertEquals(listOf("Walking") + rest, vm.names())
+        assertEquals(1, vm.saved("Walking").size)
+
+        vm.replaceExerciseInWorkout(exercise("Walking").id, first.id)
+        waitUntil("the lift is back") { first.name in vm.names() }
+        assertEquals(3, vm.saved(first.name).size)
+    }
+
+    @Test
+    fun addingAnExerciseTwiceQuicklyAddsItOnce() {
+        seedWith(profile)
+        val vm = startViewModel()
+        val id = exercise("Walking").id
+        vm.addExerciseToWorkout(id)
+        vm.addExerciseToWorkout(id)
+        vm.addSetToExercise(id)
+        waitUntil("the extra set is in") { "Walking" in vm.names() && vm.saved("Walking").size >= 2 }
+        assertEquals(2, vm.saved("Walking").size)
+    }
+
+    @Test
+    fun theLogOfAChosenDayFollowsWhatIsFinished() {
+        seedWith(profile)
+        val vm = startViewModel()
+        vm.selectedDate.value = System.currentTimeMillis()
+        val set = vm.addAndGet("Walking").sets.single()
+        vm.startWorkout()
+        vm.toggleSetCompletion(set.id, true)
+        waitUntil("it is logged") { vm.saved("Walking").single().isCompleted }
+        vm.completeWorkout()
+        waitUntil("the workout is listed") { vm.workoutsForSelectedDate.value.size == 1 }
+
+        vm.loadWorkoutDetail(vm.workoutsForSelectedDate.value.single().id)
+        waitUntil("its details load") { vm.selectedWorkoutDetail.value != null }
+        assertEquals(listOf("Cardio"), vm.selectedWorkoutDetail.value!!.muscles)
+        vm.deleteCompletedWorkout(vm.workoutsForSelectedDate.value.single().id)
+        waitUntil("it is gone again") { vm.workoutsForSelectedDate.value.isEmpty() }
+    }
+
+    private fun saved() = runBlocking { repository.getUserProfile() }!!
+    private fun score() = saved().let { it.strengthScore + it.staminaScore }
 
     private fun logPastWorkout(exercise: ExerciseEntity, weight: Double, reps: Int, daysAgo: Int) = runBlocking {
         val workout: WorkoutEntity = repository.createActiveWorkoutDraft(exercise.category, 150.0, 150.0)

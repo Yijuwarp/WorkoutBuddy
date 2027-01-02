@@ -1,7 +1,9 @@
 package com.example.workoutbuddy.ui.components
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -419,7 +421,13 @@ fun ExerciseHowToSheet(exercise: ExerciseEntity, onDismiss: () -> Unit) {
         if (exercise.youtubeUrl.isNotBlank()) {
             SecondaryButton(
                 text = "Watch on YouTube",
-                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, exercise.youtubeUrl.toUri())) },
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, exercise.youtubeUrl.toUri()))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No app on this phone can open the video.", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 icon = Icons.Default.PlayArrow
             )

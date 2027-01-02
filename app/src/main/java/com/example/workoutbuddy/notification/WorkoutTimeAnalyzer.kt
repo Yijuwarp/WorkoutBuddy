@@ -3,42 +3,36 @@ package com.example.workoutbuddy.notification
 import com.example.workoutbuddy.data.database.WorkoutDao
 import java.util.Calendar
 
-data class ReminderTime(val hour: Int, val minute: Int)
-
 class WorkoutTimeAnalyzer(private val dao: WorkoutDao) {
 
-    fun computeReminderTime(): ReminderTime {
-        val workouts = dao.getLast100CompletedWorkouts()
-        if (workouts.isEmpty()) return DEFAULT_TIME
-
-        val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-
-        // Group start times (in minutes since midnight) by day-of-week
-        val byDow = mutableMapOf<Int, MutableList<Int>>()
-        for (workout in workouts) {
-            val cal = Calendar.getInstance().apply { timeInMillis = workout.date }
-            val dow = cal.get(Calendar.DAY_OF_WEEK)
-            val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-            byDow.getOrPut(dow) { mutableListOf() }.add(minuteOfDay)
+    /** When to remind next: shortly before the user usually starts on that day of the week. */
+    fun nextReminderAt(now: Long = System.currentTimeMillis()): Long {
+        val starts = dao.getLast100CompletedWorkouts().map { workout ->
+            // Workouts are dated by when they were finished.
+            Calendar.getInstance().apply { timeInMillis = workout.date - workout.durationInSeconds * 1000 }
         }
-
-        val minuteOfDay = when {
-            (byDow[todayDow]?.size ?: 0) >= MIN_SAMPLES_FOR_DOW ->
-                byDow[todayDow]!!.average().toInt()
-            byDow.values.flatten().isNotEmpty() ->
-                byDow.values.flatten().average().toInt()
-            else -> return DEFAULT_TIME
+        fun reminderOn(daysAhead: Int): Long {
+            val day = Calendar.getInstance().apply {
+                timeInMillis = now
+                add(Calendar.DAY_OF_YEAR, daysAhead)
+            }
+            val sameWeekday = starts.filter { it.get(Calendar.DAY_OF_WEEK) == day.get(Calendar.DAY_OF_WEEK) }
+            val usual = if (sameWeekday.size >= MIN_SAMPLES_FOR_DOW) sameWeekday else starts
+            val minuteOfDay = if (usual.isEmpty()) DEFAULT_MINUTE else
+                (usual.map { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }.average().toInt() - LEAD_MINUTES_BEFORE).coerceAtLeast(0)
+            return day.apply {
+                set(Calendar.HOUR_OF_DAY, minuteOfDay / 60)
+                set(Calendar.MINUTE, minuteOfDay % 60)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
         }
-
-        val reminded = minuteOfDay - LEAD_MINUTES_BEFORE
-        val clampedHour = (reminded / 60).coerceIn(0, 23)
-        val clampedMinute = (reminded % 60).let { if (it < 0) 0 else it }
-        return ReminderTime(clampedHour, clampedMinute)
+        return reminderOn(daysAhead = 0).takeIf { it > now } ?: reminderOn(daysAhead = 1)
     }
 
-    companion object {
-        val DEFAULT_TIME = ReminderTime(8, 0)
-        private const val LEAD_MINUTES_BEFORE = 5
-        private const val MIN_SAMPLES_FOR_DOW = 2
+    private companion object {
+        const val DEFAULT_MINUTE = 8 * 60
+        const val LEAD_MINUTES_BEFORE = 5
+        const val MIN_SAMPLES_FOR_DOW = 2
     }
 }
