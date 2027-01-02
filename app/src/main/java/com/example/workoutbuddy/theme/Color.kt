@@ -89,7 +89,10 @@ data class WarmColors(
 
     /** Pill on the header, such as the workout clock. Moves away from the text so it stays readable. */
     val headerChip: Color get() = lerp(header, if (onHeader == Color.White) Color.Black else Color.White, 0.2f)
-    /** Behind the steps at the bottom of the Workout tab, which should never look like a workout's card. */
+    /** Behind the steps at the bottom of the Workout tab: a paler version of the header above. */
+    val footer: Color get() = lerp(page, header, 0.45f)
+    val footerTrack: Color get() = if (isDark) Color.Black.copy(alpha = 0.4f) else surface.copy(alpha = 0.75f)
+    /** The steps widget's background. */
     val stepsBand: Color get() = if (isDark) Color(0xFF183526) else Color(0xFFD5F1E3)
 
     /** Quiet header for screens about the plan rather than one workout. */

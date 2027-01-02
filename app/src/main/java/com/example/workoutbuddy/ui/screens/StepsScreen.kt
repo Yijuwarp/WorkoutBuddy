@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -126,16 +125,14 @@ fun StepsPage(viewModel: WorkoutViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun Band(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Warm.colors.stepsBand)) {
-        HorizontalDivider(thickness = 2.5.dp, color = Warm.colors.type(WorkoutType.CARDIO).fill)
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClickLabel = "Show steps", onClick = onClick) else Modifier)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            content = content
-        )
-    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Warm.colors.footer)
+            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Show steps", onClick = onClick) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -145,7 +142,7 @@ private fun TodaysSteps(today: StepDayEntity) {
         Text("${count(today.steps)} steps", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Text("${today.progressText} ›", style = MaterialTheme.typography.labelMedium)
     }
-    WarmProgressBar(today.fraction, color = Warm.colors.good, height = 8.dp, track = Warm.colors.surface)
+    WarmProgressBar(today.fraction, color = Warm.colors.ink, height = 8.dp, track = Warm.colors.footerTrack)
 }
 
 /** Two footprints, each a sole and a heel. */
