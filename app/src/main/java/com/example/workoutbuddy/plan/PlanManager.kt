@@ -32,6 +32,13 @@ data class PlanChoices(
 ) {
     /** When the first of the choices is ready. */
     val readyAt: Long get() = choices.minOf { it.readyAt }
+
+    /** How much of the wait since the last planned workout is over, from 0 to 1. */
+    fun waited(now: Long): Float {
+        if (readyAt <= now) return 1f
+        val since = lastPlannedAt ?: return 0f
+        return ((now - since).toFloat() / (readyAt - since)).coerceIn(0f, 1f)
+    }
 }
 
 /** The plan's latest workout, when it was done today. [kind] is null for a one-off extra. */

@@ -7,7 +7,6 @@ import android.os.Looper
 import android.view.View
 import android.widget.Chronometer
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +29,7 @@ import com.example.workoutbuddy.viewmodel.stop
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -74,19 +74,27 @@ class WidgetTest {
 
     @Test
     fun countsDownToTheNextWorkout() {
-        val hours = face(state(wait = 17 * 60 * minute + minute))
-        assertEquals("Next workout in" to "18h", hours.label to hours.big)
-        assertEquals("Pull, push or full body", hours.detail)
-        assertNull(hours.countdownTo)
+        val done = DoneToday(WorkoutEntity(date = now, category = "PUSH", isCompleted = true), PlanKind.PUSH)
+        listOf(null, done).forEach { today ->
+            val waiting = face(state(wait = 29 * 60 * minute + minute, today))
+            assertEquals("the next one, also right after a workout", listOf("Pull", "Next in", "1d 6h"), listOf(waiting.big, waiting.small, waiting.strong))
+            assertEquals(WorkoutType.PULL, waiting.type)
+            assertNull(waiting.countdownTo)
+        }
         assertEquals("the last hour goes by itself", now + 30 * minute, face(state(wait = 30 * minute)).countdownTo)
 
         val ready = face(state(wait = 0))
-        assertEquals(listOf("Ready to train", "Pull", "Back, Biceps"), listOf(ready.label, ready.big, ready.detail))
-        assertEquals(WorkoutType.PULL, ready.type)
-
-        val done = face(state(30 * 60 * minute, DoneToday(WorkoutEntity(date = now, category = "PUSH", isCompleted = true), PlanKind.PUSH)))
-        assertEquals(listOf("Done today", "Push", "Next in 1d 6h"), listOf(done.label, done.big, done.detail))
+        assertEquals(listOf("Pull", "Ready", "now"), listOf(ready.big, ready.small, ready.strong))
+        assertEquals(1f, ready.dial)
         assertEquals("Start", face(PlanState(now, null, null, null, null)).big)
+    }
+
+    @Test
+    fun theDialFillsWhileWaiting() {
+        fun dial(lastPlannedAt: Long?, wait: Long) = state(wait).let { face(it.copy(choices = it.choices!!.copy(lastPlannedAt = lastPlannedAt))).dial!! }
+        assertEquals(0.25f, dial(now - 10 * minute, wait = 30 * minute), 0.001f)
+        assertEquals("nothing to count from", 0f, dial(null, wait = 30 * minute))
+        assertEquals(1f, dial(now - 10 * minute, wait = -minute))
     }
 
     private val workout = OpenWorkout(WorkoutType.PUSH, NextSet("Dumbbell Bench Press", 2, 3, "22.5 kg × 7 reps"))
@@ -98,11 +106,11 @@ class WidgetTest {
         val rest = WidgetTimer(WidgetTimer.Kind.REST, 5, endsAt = now + minute)
         during(rest).let {
             assertEquals(now + minute, it.countdownTo)
-            assertEquals("Dumbbell Bench Press, set 2", it.detail)
+            assertEquals("Rest" to "Dumbbell Bench Press, set 2", it.label to it.small)
             assertEquals(listOf(WidgetButton.MORE_REST, WidgetButton.SKIP_REST), it.buttons)
         }
-        assertEquals("Rest over" to "Set 2", during(rest.copy(endsAt = now)).let { it.label to it.big })
-        assertEquals("Next up" to "Set 2", during(null).let { it.label to it.big })
+        assertEquals(listOf("Set 2 of 3", "Dumbbell Bench Press", "22.5 kg × 7 reps"), during(rest.copy(endsAt = now)).let { listOf(it.big, it.small, it.strong) })
+        assertEquals("Set 2 of 3", during(null).big)
 
         val hold = rest.copy(kind = WidgetTimer.Kind.EXERCISE)
         assertEquals(listOf(WidgetButton.PAUSE, WidgetButton.DONE), during(hold).buttons)
@@ -112,8 +120,8 @@ class WidgetTest {
             assertNull(it.countdownTo)
             assertEquals(WidgetButton.RESUME, it.buttons.first())
         }
-        assertEquals("Time's up", during(hold.copy(endsAt = now)).label)
-        assertEquals("Finish", during(rest, workout.copy(next = null)).big)
+        assertEquals("Time's up", during(hold.copy(endsAt = now)).big)
+        assertEquals("All done", during(rest, workout.copy(next = null)).big)
     }
 
     @Test
@@ -121,6 +129,9 @@ class WidgetTest {
         val steps = WidgetSteps(20_000, 4210, 6000, readAt = now)
         assertNull(stepsFace(now + 15 * minute, steps).readAt)
         assertEquals(now, stepsFace(now + 60 * minute, steps).readAt)
+        assertEquals("70%", stepsFace(now, steps).share)
+        assertEquals("not there yet", "99%", stepsFace(now, steps.copy(total = 5999)).share)
+        assertEquals("met", stepsFace(now, steps.copy(total = 6000)).share)
         assertEquals(steps, WidgetSteps.decode(steps.encode()))
         assertNull(WidgetSteps.decode("nonsense"))
         listOf(WidgetTimer(WidgetTimer.Kind.REST, 5, 99), WidgetTimer(WidgetTimer.Kind.EXERCISE, 5, 99, 30)).forEach {
@@ -131,20 +142,26 @@ class WidgetTest {
     // --- Drawing ---
 
     private fun draw(face: WorkoutFace): View = workoutViews(app, face, null).apply(app, FrameLayout(app))
+    private fun View.isShown(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
 
     @Test
     fun drawsEveryFace() {
         val rest = draw(during(WidgetTimer(WidgetTimer.Kind.REST, 5, endsAt = now + minute)))
-        assertEquals(View.VISIBLE, rest.findViewById<Chronometer>(R.id.widget_countdown).visibility)
-        assertEquals(View.GONE, rest.findViewById<View>(R.id.widget_big).visibility)
-        assertEquals("+15s", rest.findViewById<TextView>(R.id.widget_quiet_text).text.toString())
-        val waiting = draw(face(state(wait = 20 * 60 * minute)))
-        assertEquals("20h", waiting.findViewById<TextView>(R.id.widget_big).text.toString())
-        assertEquals(View.GONE, waiting.findViewById<View>(R.id.widget_buttons).visibility)
+        assertTrue(rest.isShown(R.id.widget_countdown) && rest.isShown(R.id.widget_buttons))
+        assertFalse(rest.isShown(R.id.widget_big) || rest.isShown(R.id.widget_dial))
+        assertEquals("+15s", rest.findViewById<View>(R.id.widget_quiet).contentDescription)
 
-        fun steps(face: StepsFace) = stepsViews(app, face).apply(app, FrameLayout(app))
-        assertEquals("4,210", steps(StepsFace(4210, 6000)).findViewById<TextView>(R.id.widget_total).text.toString())
-        assertEquals(View.GONE, steps(StepsFace(message = "Steps are off")).findViewById<View>(R.id.widget_ring).visibility)
+        val waiting = draw(face(state(wait = 20 * 60 * minute)))
+        assertEquals("Pull, Next in, 20h", waiting.findViewById<View>(R.id.widget_words).contentDescription)
+        assertTrue(waiting.isShown(R.id.widget_dial) && waiting.isShown(R.id.widget_strong))
+        assertFalse(waiting.isShown(R.id.widget_buttons) || waiting.isShown(R.id.widget_strong_countdown))
+        val soon = draw(face(state(wait = 20 * minute)))
+        assertTrue(soon.isShown(R.id.widget_strong_countdown) && soon.isShown(R.id.widget_big))
+        assertFalse(soon.isShown(R.id.widget_strong))
+
+        fun steps(face: StepsFace) = stepsViews(app, face, null).apply(app, FrameLayout(app))
+        assertEquals("4,210 of 6,000 steps", steps(StepsFace(4210, 6000)).findViewById<View>(android.R.id.background).contentDescription)
+        assertFalse(steps(StepsFace(message = "Steps off")).isShown(R.id.widget_dial))
     }
 
     // --- Buttons ---

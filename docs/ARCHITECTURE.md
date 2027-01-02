@@ -153,7 +153,7 @@ An extra belongs to the plan (`planId`) but to no planned workout (`planWorkoutI
 
 ## Home screen widgets (`widget/`)
 
-Two plain `RemoteViews` widgets, `WorkoutWidget` and `StepsWidget`. `WidgetFaces.kt` decides what they say and has no Android code, `WidgetViews.kt` draws it, and `HomeWidgets` loads the data and schedules the next update (about every 15 minutes, without waking the phone).
+Two plain `RemoteViews` widgets, `WorkoutWidget` and `StepsWidget`. `WidgetFaces.kt` decides what they say and has no Android code, `WidgetViews.kt` draws it (words are pictures, because a home screen cannot use the app's font; only running countdowns are text), and `HomeWidgets` loads the data and schedules the next update (about every 15 minutes, without waking the phone).
 
 - The view model saves the running timer to `AppSettings.widgetTimer` whenever the app goes to the background. While the process is alive it also handles the widget's buttons, through `WorkoutApplication.onWidgetButton`. Once Android has closed the app, only the rest buttons work.
 - The widget reads steps with `StepManager.peekToday`, which never saves, so it can't race the app's own stamina award.

@@ -224,9 +224,8 @@ private fun PickWorkout(
 @Composable
 private fun CountdownRing(choices: PlanChoices, now: Long) {
     val wait = formatWait(choices.readyAt - now) ?: return
-    val since = choices.lastPlannedAt
     ProgressRing(
-        fraction = if (since == null || choices.readyAt <= since) 0f else (now - since).toFloat() / (choices.readyAt - since),
+        fraction = choices.waited(now),
         color = Warm.colors.onHeader,
         track = Warm.colors.headerTrack,
         modifier = Modifier.size(104.dp).semantics(mergeDescendants = true) {},

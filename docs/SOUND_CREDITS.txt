@@ -12,6 +12,10 @@ whoosh.ogg
   Original filename: powerUp3.ogg
   Used for the "Start Workout" button.
 
+remove.ogg
+  Two blips cut from whoosh.ogg above, lowered in pitch. Same source and license.
+  Used for removing an exercise from a workout.
+
 timer_end.ogg
   Source: Kenney "Digital Audio" pack (https://kenney.nl/assets/digital-audio)
   License: CC0 1.0 Universal (Creative Commons Zero / Public Domain)
