@@ -87,6 +87,10 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
         workoutDao.updateWorkout(workout)
     }
 
+    suspend fun saveDraftDuration(workoutId: Long, seconds: Long) = withContext(Dispatchers.IO) {
+        workoutDao.saveDraftDuration(workoutId, seconds)
+    }
+
     suspend fun deleteWorkout(workoutId: Long) = withContext(Dispatchers.IO) {
         workoutDao.deleteWorkout(workoutId)
     }

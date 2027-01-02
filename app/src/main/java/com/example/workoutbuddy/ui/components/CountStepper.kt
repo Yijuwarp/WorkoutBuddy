@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.theme.Warm
 import kotlinx.coroutines.delay
@@ -45,32 +47,35 @@ fun CountStepper(
     }
 }
 
+/** A plus or minus button. With [repeatOnHold] it keeps going while it is held. */
 @Composable
-private fun RoundButton(
+internal fun RoundButton(
     symbol: String,
     description: String,
     repeatOnHold: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    size: Dp = 60.dp
 ) {
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableStateOf(false) }
     val currentOnClick by rememberUpdatedState(onClick)
     val press = Modifier.pointerInput(repeatOnHold) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
+            awaitFirstDown()
             pressed = true
-            currentOnClick()
+            var isHeld = false
             val job = scope.launch {
                 delay(350L)
+                isHeld = true
                 while (isActive) {
                     currentOnClick()
                     delay(80L)
                 }
             }
             try {
-                do {
-                    val event = awaitPointerEvent()
-                } while (event.changes.any { it.pressed })
+                // Null when the finger starts to scroll the page instead.
+                val up = waitForUpOrCancellation()
+                if (up != null && !isHeld) currentOnClick()
             } finally {
                 job.cancel()
                 pressed = false
@@ -79,7 +84,7 @@ private fun RoundButton(
     }
     Box(
         modifier = Modifier
-            .size(60.dp)
+            .size(size)
             .cardShadow(Warm.colors, CircleShape)
             .clip(CircleShape)
             .background(if (pressed) Warm.colors.tint else Warm.colors.surface)

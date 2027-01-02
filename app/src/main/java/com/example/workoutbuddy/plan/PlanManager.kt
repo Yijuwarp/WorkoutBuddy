@@ -35,7 +35,7 @@ data class PlanChoices(
 }
 
 /** The plan's latest workout, when it was done today. [kind] is null for a one-off extra. */
-data class DoneToday(val workout: WorkoutEntity, val kind: PlanKind?, val sets: Int)
+data class DoneToday(val workout: WorkoutEntity, val kind: PlanKind?)
 
 /** Everything the Workout tab shows about the plan, as of [now]. */
 data class PlanState(
@@ -74,11 +74,7 @@ class PlanManager(private val repository: WorkoutRepository) {
         val plan = repository.getLatestPlan()
         val latest = plan?.let { repository.getWorkoutsInPlan(it.id) }?.maxByOrNull { it.date }
         val today = latest?.takeIf { isSameDay(it.date, now) }?.let { workout ->
-            DoneToday(
-                workout = workout,
-                kind = workout.planWorkoutId?.let { workout(it) }?.planKind,
-                sets = repository.getSetsForWorkout(workout.id).count { it.isCompleted }
-            )
+            DoneToday(workout, kind = workout.planWorkoutId?.let { workout(it) }?.planKind)
         }
         val openKind = repository.getActiveWorkoutDraft()?.planWorkoutId?.let { workout(it) }?.planKind
         return PlanState(now, plan, choices(now), today, openKind)
