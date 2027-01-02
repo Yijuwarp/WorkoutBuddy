@@ -154,6 +154,33 @@ class StepManagerTest {
     }
 
     @Test
+    fun oldDaysStayAsTheyWere() = runTest {
+        healthConnect.counts[today] = 9000
+        val steps = manager()
+        steps.turnOn(at(today))
+        steps.correct(today, 500, at(today))
+        steps.refresh(at(today + 20)) // after this, that day is no longer read
+        val before = repository.getStepDaysSince(today).filter { it.day <= today + 20 }
+
+        for (later in listOf(40, 50, 120)) {
+            healthConnect.counts[today + later] = 5000
+            steps.refresh(at(today + later))
+            assertEquals("after $later days", before, repository.getStepDaysSince(today).filter { it.day <= today + 20 })
+        }
+        assertEquals(9500, before.first().total)
+    }
+
+    @Test
+    fun theGoalIsKeptWhenTheAppWasClosedForMonths() = runTest {
+        (today - 29..today).forEach { healthConnect.counts[it] = 7000 }
+        val steps = manager()
+        steps.turnOn(at(today))
+        assertEquals(7700, steps.state.value!!.today!!.goal)
+        steps.refresh(at(today + 90))
+        assertEquals(7700, steps.state.value!!.today!!.goal)
+    }
+
+    @Test
     fun correctionsChangeOnlyTheLastSevenDays() = runTest {
         healthConnect.counts[today - 6] = 1000
         val steps = manager()

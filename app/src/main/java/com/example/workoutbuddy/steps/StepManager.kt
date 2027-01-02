@@ -95,7 +95,8 @@ class StepManager(
                 val walks = async { stepsOnlyFromWalks(recent..today) }
                 sources.read(from..today) to walks.await()
             }
-            val saved = repository.getStepDaysSince(today - HISTORY_DAYS - StepGoal.WINDOW_DAYS)
+            // All of them since counting was turned on: a day left out here would be saved as a blank new one.
+            val saved = repository.getStepDaysSince(minOf(settings.stepsSince, today - HISTORY_DAYS - StepGoal.WINDOW_DAYS))
             // Without any steps the first goal would be a guess, so wait for a read that works.
             if (counts != null || saved.any { it.day >= settings.stepsSince }) {
                 val days = StepRules.updateDays(saved, counts.orEmpty(), settings.stepsSince, today, fromWalks)
