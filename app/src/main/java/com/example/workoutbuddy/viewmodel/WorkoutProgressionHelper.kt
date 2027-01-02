@@ -384,12 +384,20 @@ object WorkoutProgressionHelper {
         return RANK_LIMITS.find { (_, limit) -> average < limit }?.first ?: "Legend"
     }
 
-    /** How far [score] is through the scores of [rank], from 0 to 1. */
-    fun progressThroughRank(rank: String, score: Double): Float {
-        val index = RANK_LIMITS.indexOfFirst { it.first == rank }
+    /** How far the average of the two scores, which decides the rank, is through that rank, from 0 to 1. */
+    fun progressThroughRank(strengthScore: Double, staminaScore: Double): Float {
+        val index = RANK_LIMITS.indexOfFirst { it.first == deriveRankTier(strengthScore, staminaScore) }
         if (index < 0) return 1f
+        val average = (strengthScore + staminaScore) / 2.0
         val start = if (index == 0) 0.0 else RANK_LIMITS[index - 1].second
-        return ((score - start) / (RANK_LIMITS[index].second - start)).toFloat().coerceIn(0f, 1f)
+        return ((average - start) / (RANK_LIMITS[index].second - start)).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** The rank after [rank], or nothing after the last one. */
+    fun nextRank(rank: String): String? {
+        val index = RANK_LIMITS.indexOfFirst { it.first == rank }
+        if (index < 0) return null
+        return RANK_LIMITS.getOrNull(index + 1)?.first ?: "Legend"
     }
 
     private fun ageMultStrengthFor(age: Int): Double = when {

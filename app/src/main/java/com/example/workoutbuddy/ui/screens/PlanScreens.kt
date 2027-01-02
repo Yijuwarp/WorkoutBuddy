@@ -2,6 +2,7 @@ package com.example.workoutbuddy.ui.screens
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,9 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -32,6 +36,7 @@ import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.theme.WorkoutBuddyTheme
 import com.example.workoutbuddy.theme.WorkoutType
 import com.example.workoutbuddy.ui.components.*
+import com.example.workoutbuddy.viewmodel.WorkoutDetailState
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
@@ -60,8 +65,6 @@ fun formatWait(millis: Long): String? {
     val days = hours / 24
     return listOfNotNull("${days}d".takeIf { days > 0 }, "${hours % 24}h".takeIf { hours % 24 > 0 }).joinToString(" ")
 }
-
-private fun plural(count: Int, one: String) = if (count == 1) "1 $one" else "$count ${one}s"
 
 private fun extrasText(extras: Int) = if (extras > 0) " + ${plural(extras, "extra")}" else ""
 
@@ -102,8 +105,8 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
 
     val plan = state?.plan
     val choices = state?.choices
-    Box(modifier.fillMaxSize()) {
-        when (page) {
+    Column(modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { when (page) {
             WorkoutPage.SETUP -> PlanSetupScreen(DefaultPlanSetup, PlanSetupStep.INTRO, replacesPlan = false, onStart = viewModel::startPlan)
             WorkoutPage.PICK -> if (choices != null) {
                 val doneToday = state?.today != null
@@ -111,18 +114,18 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
                 PickWorkout(
                     choices, state?.now ?: 0L,
                     onPlan = { overlay = PlanOverlay.PROGRESS },
-                    onPick = { viewModel.openPlannedWorkout(it.workout.id) },
-                    stepsCard = if (stepsState.hasCard) ({ StepsCard(viewModel, large = false) }) else null
+                    onPick = { viewModel.openPlannedWorkout(it.workout.id) }
                 )
             }
             WorkoutPage.DONE_TODAY -> state?.today?.let { today ->
-                if (choices != null) DoneForToday(
-                    today, choices, state?.now ?: 0L,
+                val detail by produceState<WorkoutDetailState?>(null, today) { value = viewModel.workoutDetail(today.workout.id) }
+                if (choices != null) detail?.let { DoneForToday(
+                    it, today.kind, choices, state?.now ?: 0L,
                     onPlan = { overlay = PlanOverlay.PROGRESS },
                     onMore = { viewModel.moreAfterWorkoutId.value = today.workout.id },
                     onExtra = { viewModel.openExtraWorkout(it.category) },
-                    stepsCard = { StepsCard(viewModel, large = true) }
-                )
+                    onDuration = { viewModel.updateCompletedWorkoutDuration(today.workout.id, it) }
+                ) }
             }
             WorkoutPage.FINISHED -> if (plan != null) PlanFinished(
                 rememberResults(viewModel, plan, state),
@@ -130,7 +133,8 @@ fun PlanScreen(viewModel: WorkoutViewModel, page: WorkoutPage, modifier: Modifie
                 onChangeGoal = { overlay = PlanOverlay.NEW_GOAL }
             )
             WorkoutPage.LOADING, WorkoutPage.WORKOUT -> {}
-        }
+        } }
+        if (page == WorkoutPage.PICK || page == WorkoutPage.DONE_TODAY) StepsBand(viewModel)
     }
 
     if (plan == null) return
@@ -173,17 +177,15 @@ private fun PickWorkout(
     choices: PlanChoices,
     now: Long,
     onPlan: () -> Unit,
-    onPick: (PlanChoice) -> Unit,
-    stepsCard: (@Composable () -> Unit)?
+    onPick: (PlanChoice) -> Unit
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Three cards fill the screen on a normal phone. Larger text makes them taller and the page scrolls.
-        val otherHeight = if (stepsCard == null) 250.dp else 360.dp
-        val cardHeight: Dp = max(104.dp, minOf(170.dp, (maxHeight - otherHeight) / 3))
+        val cardHeight: Dp = max(112.dp, minOf(180.dp, (maxHeight - 250.dp) / 3))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             HillsHeader {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = 92.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
                             "Workout ${choices.done + 1} of ${choices.total} ›",
@@ -213,73 +215,73 @@ private fun PickWorkout(
             } else {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { cards(Modifier) }
             }
-            if (stepsCard != null) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { stepsCard() }
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
+/** Counts down to the first workout that is ready, and is gone once one is. */
 @Composable
 private fun CountdownRing(choices: PlanChoices, now: Long) {
-    val wait = formatWait(choices.readyAt - now)
+    val wait = formatWait(choices.readyAt - now) ?: return
     val since = choices.lastPlannedAt
-    val progress = when {
-        wait == null -> 1f
-        since == null || choices.readyAt <= since -> 0f
-        else -> (now - since).toFloat() / (choices.readyAt - since)
-    }
     ProgressRing(
-        fraction = progress,
+        fraction = if (since == null || choices.readyAt <= since) 0f else (now - since).toFloat() / (choices.readyAt - since),
         color = Warm.colors.onHeader,
         track = Warm.colors.headerTrack,
-        modifier = Modifier.size(112.dp).semantics(mergeDescendants = true) {},
-        stroke = 10.dp
+        modifier = Modifier.size(104.dp).semantics(mergeDescendants = true) {},
+        stroke = 9.dp
     ) {
-        if (wait == null) Text("Ready", style = MaterialTheme.typography.titleLarge)
-        else {
-            Text(wait, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-            Text("to go", style = MaterialTheme.typography.labelSmall)
-        }
+        Text(wait, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text("to go", style = MaterialTheme.typography.labelSmall)
     }
 }
 
 @Composable
 private fun WorkoutChoiceCard(choice: PlanChoice, now: Long, onClick: () -> Unit, modifier: Modifier) {
     val kind = choice.workout.planKind
-    WarmCard(modifier, onClick) {
+    val color = Warm.colors.type(kind.type)
+    WarmCard(modifier, onClick, PaddingValues(0.dp)) {
+        Row(
+            Modifier.fillMaxWidth().background(color.fill).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(kind.fullName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = color.onFill)
+            Text(formatWait(choice.readyAt - now)?.let { "$it to go ›" } ?: "›", style = MaterialTheme.typography.labelMedium, color = color.onFill)
+        }
         Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TypeDot(kind.type)
-            Text(kind.type.label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            Text(formatWait(choice.readyAt - now)?.let { "$it to go ›" } ?: "Ready ›", style = MaterialTheme.typography.labelMedium)
-        }
-        kind.focus?.let {
-            Text(it, Modifier.padding(start = 24.dp), style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
-        }
-        RecoveryBars(choice.recovery)
+        MuscleRecovery(choice.recovery, Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
         Spacer(Modifier.weight(1f))
     }
 }
 
+/** A picture of each muscle with how recovered it is. The percentages only show while one still recovers. */
 @Composable
-private fun RecoveryBars(recovery: Map<String, Double>) {
-    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        recovery.forEach { (muscle, percent) ->
-            val value = percent.roundToInt()
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                Text(muscle, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted, maxLines = 1)
-                Text("$value%", style = MaterialTheme.typography.labelMedium)
-                WarmProgressBar(value / 100f, Modifier.padding(top = 3.dp), color = recoveryColor(value), height = 6.dp)
+private fun MuscleRecovery(recovery: Map<String, Double>, modifier: Modifier = Modifier) {
+    val percents = recovery.mapValues { it.value.roundToInt() }
+    val showPercent = percents.values.any { it < 100 }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isSideBySide = percents.size < 3 && !isLandscape && LocalDensity.current.fontScale <= 1.2f
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (isSideBySide) 12.dp else 8.dp)) {
+        percents.forEach { (muscle, percent) ->
+            val status: @Composable ColumnScope.() -> Unit = {
+                Text(muscle, style = if (isSideBySide) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (showPercent) Text("$percent%", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
+                WarmProgressBar(percent / 100f, Modifier.padding(top = 3.dp), color = recoveryColor(percent), height = 6.dp)
+            }
+            val cell = Modifier.weight(1f).semantics(mergeDescendants = true) {
+                if (!showPercent) stateDescription = "Recovered"
+            }
+            if (isSideBySide) Row(cell, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MuscleGroupAnatomicalIcon(muscle, size = 64.dp)
+                Column(Modifier.weight(1f), content = status)
+            } else Column(cell, horizontalAlignment = Alignment.CenterHorizontally) {
+                MuscleGroupAnatomicalIcon(muscle, size = 42.dp)
+                status()
             }
         }
     }
-}
-
-@Composable
-private fun recoveryColor(percent: Int) = when {
-    percent >= 80 -> Warm.colors.good
-    percent >= 50 -> Warm.colors.warning
-    else -> Warm.colors.bad
 }
 
 // --- After a workout ---
@@ -288,53 +290,33 @@ private enum class MoreSheet { CHOOSE, EXTRA }
 
 @Composable
 private fun DoneForToday(
-    today: DoneToday,
+    detail: WorkoutDetailState,
+    kind: PlanKind?,
     choices: PlanChoices,
     now: Long,
     onPlan: () -> Unit,
     onMore: () -> Unit,
     onExtra: (PlanKind) -> Unit,
-    stepsCard: @Composable () -> Unit
+    onDuration: (Long) -> Unit
 ) {
     var sheet by rememberSaveable { mutableStateOf<MoreSheet?>(null) }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            HillsHeader {
-                Text("Done for today", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.height(6.dp))
-                val name = today.kind?.fullName ?: WorkoutType.from(today.workout.category)?.label.orEmpty()
-                Text(name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "${today.workout.durationInSeconds / 60} min · ${plural(today.sets, "set")}" + if (today.kind == null) " · one-off extra" else "",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WarmCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Next workout", style = MaterialTheme.typography.titleMedium)
-                            val count = choices.choices.size
-                            Text(
-                                if (count == 1) choices.choices.single().workout.planKind.fullName else "$count to pick from",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Warm.colors.muted
-                            )
-                        }
-                        val wait = formatWait(choices.readyAt - now)
-                        Text(wait?.let { "$it to go" } ?: "Ready", style = MaterialTheme.typography.titleLarge)
-                    }
+    WorkoutSummary(
+        detail,
+        title = "${detail.name}, done",
+        subtitle = listOfNotNull(kind?.focus, detail.size, "one-off extra".takeIf { kind == null }).joinToString(" · "),
+        onDuration = onDuration,
+        below = {
+            HorizontalDivider(color = Warm.colors.line)
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Show progress", onClick = onPlan).padding(2.dp)) {
+                    val wait = formatWait(choices.readyAt - now)
+                    Text(wait?.let { "Next workout in $it" } ?: "Next workout is ready", style = MaterialTheme.typography.titleSmall)
+                    Text("${choices.done} of ${choices.total} done ›", style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
                 }
-                stepsCard()
-                ValueRow("Plan", "${choices.done} of ${choices.total} done ›", onPlan)
+                SecondaryButton("Do another", { sheet = MoreSheet.CHOOSE })
             }
         }
-        SecondaryButton(
-            "Get another workout in",
-            { sheet = MoreSheet.CHOOSE },
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-        )
-    }
+    )
     when (sheet) {
         MoreSheet.CHOOSE -> MenuSheet("Another workout", { sheet = null }) {
             MenuRow("Next from your plan", { sheet = null; onMore() })
@@ -347,7 +329,7 @@ private fun DoneForToday(
                         TypeDot(extra.kind.type)
                         Text(extra.kind.type.label, style = MaterialTheme.typography.titleSmall)
                     }
-                    RecoveryBars(extra.recovery)
+                    MuscleRecovery(extra.recovery, Modifier.padding(top = 8.dp))
                 }
                 HorizontalDivider(color = Warm.colors.line)
             }

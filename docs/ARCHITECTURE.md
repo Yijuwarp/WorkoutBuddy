@@ -98,7 +98,7 @@ and updated after each completed workout.
 - **Draft pattern**: A workout starts as `isCompleted = false` (a draft). It is marked `isCompleted = true` only when the user taps "Complete Workout". This allows mid-session state to survive app restarts.
 - **Recommended vs actual values**: Each set stores both `recommendedWeight/Reps/Time/Distance` (pre-calculated suggestions) and the actual logged values. This supports displaying "suggested" alongside logged values.
 - **PR flag**: `isPR` on `WorkoutSetEntity` is recalculated dynamically every time a set is updated, by comparing against all historical sets for that exercise.
-- **Session snapshotting**: `WorkoutEntity` stores `startingStrengthScore`/`startingStaminaScore` (the user's scores at session start) alongside `strengthGain`/`staminaGain`, so historical sessions retain the score context they were generated under even as the live profile score changes.
+- **Session snapshotting**: `WorkoutEntity` stores `startingStrengthScore`/`startingStaminaScore` (the user's scores at session start) alongside `strengthGain`/`staminaGain`, so historical sessions retain the score context they were generated under even as the live profile score changes. When the live score changes mid-workout for another reason (personal details edited, an old workout deleted), the open workout's starting scores move along. Unticking or removing a set takes back what it added.
 
 ---
 

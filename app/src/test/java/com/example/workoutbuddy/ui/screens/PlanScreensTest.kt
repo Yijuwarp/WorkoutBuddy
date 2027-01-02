@@ -29,6 +29,7 @@ import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.SetRecommendation
 import com.example.workoutbuddy.viewmodel.TargetReason
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
+import com.example.workoutbuddy.viewmodel.stop
 import com.example.workoutbuddy.viewmodel.categoryForNewExercise
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -105,6 +106,7 @@ class PlanScreensTest {
         tap("Workout 1 of 24")
         waitForText("About 6 weeks to go at 4 a week")
         assertEquals(24, runBlocking { repository.getActivePlan() }!!.totalWorkouts)
+        viewModel.stop()
         db.close()
     }
 

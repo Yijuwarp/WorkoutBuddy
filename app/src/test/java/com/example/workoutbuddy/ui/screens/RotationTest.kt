@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
-import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,7 +20,7 @@ import com.example.workoutbuddy.data.database.UserProfileEntity
 import com.example.workoutbuddy.data.database.WorkoutDatabase
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import kotlinx.coroutines.cancel
+import com.example.workoutbuddy.viewmodel.stop
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,17 +41,17 @@ class RotationTest {
 
     private val app = ApplicationProvider.getApplicationContext<WorkoutApplication>()
     private lateinit var db: WorkoutDatabase
-    private var viewModel: WorkoutViewModel? = null
+    private lateinit var viewModel: WorkoutViewModel
 
     @Before
     fun setUp() {
         db = Room.inMemoryDatabaseBuilder(app, WorkoutDatabase::class.java).build()
     }
 
-    // The app may still be loading something when the test is done.
+    // The app may still be saving something when a test is done.
     @After
     fun tearDown() {
-        viewModel?.viewModelScope?.cancel()
+        viewModel.stop()
         db.close()
     }
 
@@ -68,7 +67,7 @@ class RotationTest {
                 )
             )
         }
-        val viewModel = WorkoutViewModel(app, repository).also { viewModel = it }
+        viewModel = WorkoutViewModel(app, repository)
         var orientation = Configuration.ORIENTATION_PORTRAIT
         val tester = StateRestorationTester(composeRule)
         tester.setContent {

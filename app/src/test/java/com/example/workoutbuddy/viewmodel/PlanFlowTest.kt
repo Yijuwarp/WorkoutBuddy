@@ -65,8 +65,12 @@ class PlanFlowTest {
         waitUntil("the profile loads") { vm.userProfile.value != null && vm.planState.value != null }
     }
 
+    // The app may still be saving something when a test is done.
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        vm.stop()
+        db.close()
+    }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
@@ -116,7 +120,7 @@ class PlanFlowTest {
         vm.completeWorkout()
         waitUntil("the next workout is ready, if there is one") {
             val next = runBlocking { vm.plans.next() }?.id
-            runBlocking { repository.getWorkoutById(id) }!!.isCompleted && vm.workoutSummary.value?.workoutId == id &&
+            runBlocking { repository.getWorkoutById(id) }!!.isCompleted && vm.workoutSummary.value?.workout?.id == id &&
                 vm.activeWorkout.value?.planWorkoutId == next && vm.activeWorkout.value?.id != id &&
                 (next == null || vm.activeExerciseStates.value.isNotEmpty())
         }
@@ -284,7 +288,7 @@ class PlanFlowTest {
         waitUntil("today is done") { page() == WorkoutPage.DONE_TODAY }
         val today = vm.planState.value!!.today!!
         assertEquals(PlanKind.FULL_PUSH, today.kind)
-        assertEquals(2, today.sets)
+        assertEquals(2, runBlocking { vm.workoutDetail(today.workout.id) }!!.setCount)
         assertFalse("the next workout isn't ready", runBlocking { vm.plans.shouldRemind() })
 
         vm.openExtraWorkout("CARDIO")
@@ -318,6 +322,7 @@ class PlanFlowTest {
         val restarted = WorkoutViewModel(app, repository)
         waitUntil("it loads") { restarted.activeExerciseStates.value.size == before.size }
         assertEquals(before, restarted.activeExerciseStates.value.map { it.target })
+        restarted.stop()
     }
 
     @Test
