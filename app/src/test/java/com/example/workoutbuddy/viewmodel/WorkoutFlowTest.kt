@@ -90,6 +90,9 @@ class WorkoutFlowTest {
     fun pickedDumbbellsChangeTheTargetsButNotTheExercises() {
         seedWith(profile.copy(equipmentOwned = "DUMBBELL,WEIGHT_BENCH", strengthScore = 200.0))
         val vm = startViewModel()
+        // Exercises are picked at random, so make sure that one of them uses dumbbells.
+        if ("Dumbbell Bench Press" !in vm.names()) vm.addExerciseToWorkout(exercise("Dumbbell Bench Press").id)
+        waitUntil("there is a dumbbell exercise") { "Dumbbell Bench Press" in vm.names() }
         val before = vm.names()
         fun weights() = vm.activeExerciseStates.value.filter { it.exercise.equipment.contains("DUMBBELL") }
             .flatMap { state -> state.sets.map { it.recommendedWeight } }.toSet()

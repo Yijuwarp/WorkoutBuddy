@@ -225,11 +225,12 @@ class WorkoutViewModel(
         .map { it.filterValues { freq -> freq != null }.mapValues { (_, freq) -> freq!! } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    // How tired each muscle was when last trained; the Body tab's Recovery view computes the live
-    // percentage from these at render time.
-    val muscleGroupRecovery = repository.getLoggedSetsSinceFlow(Recovery.historyStart(System.currentTimeMillis()))
-        .map { Recovery.fatigueByMuscle(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    // How tired each muscle was when last trained, and by what; the Body tab's Recovery view computes
+    // the live percentage from these at render time. Null until it has been read.
+    val recoveryOverview = repository.getLoggedSetsSinceFlow(0)
+        .map { Recovery.overview(it, RECOVERY_MUSCLE_GROUPS) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     // Body tab "Results" list: only exercises logged at least once, refreshed on demand
     // when the Body screen is opened rather than continuously observed.

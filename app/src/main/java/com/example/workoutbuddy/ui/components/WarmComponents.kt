@@ -546,9 +546,18 @@ fun FullScreenDialog(onDismissRequest: () -> Unit, onHeader: Boolean = false, co
 }
 
 /** Sheet with a title and a list of things to choose from. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ContentSheet(onDismiss) {
+        Text(title, Modifier.padding(bottom = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        content()
+    }
+}
+
+/** Sheet that is as tall as what it shows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContentSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -557,10 +566,10 @@ fun MenuSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnS
         contentColor = Warm.colors.ink,
         dragHandle = null
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp)) {
-            Text(title, Modifier.padding(bottom = 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            content()
-        }
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp),
+            content = content
+        )
     }
 }
 

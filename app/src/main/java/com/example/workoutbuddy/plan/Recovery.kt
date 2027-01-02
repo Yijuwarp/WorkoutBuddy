@@ -10,6 +10,15 @@ import com.example.workoutbuddy.viewmodel.WorkoutProgressionHelper.RECOVERY_PCT_
 /** How tired a muscle was (0 to 100) right after it was last trained. It recovers from there. */
 data class MuscleFatigue(val fatiguePct: Double, val lastUpdatedAt: Long)
 
+/** What one workout did for a muscle: how many sets of each exercise. */
+data class MuscleTraining(val workoutId: Long, val category: String, val at: Long, val sets: Map<String, Int>)
+
+/** How tired a muscle is and why: [causes] are the workouts since it was last fully rested, newest first. */
+data class MuscleStatus(val fatigue: MuscleFatigue, val causes: List<MuscleTraining>)
+
+/** What the Recovery screen shows. [leftOut] has the muscles that other workouts keep passing by, the longest first. */
+data class RecoveryOverview(val muscles: Map<String, MuscleStatus> = emptyMap(), val leftOut: List<String> = emptyList())
+
 /** How recovered a muscle was (0 to 100) before a workout and right after it. */
 data class Drain(val beforePct: Double, val afterPct: Double)
 
@@ -24,6 +33,10 @@ object Recovery {
     /** Tired enough to count as ready to train again. */
     const val READY_FATIGUE_PCT = 20.0
 
+    /** Left out means over a week and several workouts without it, so that a break doesn't count. */
+    private const val LEFT_OUT_DAYS = 7
+    private const val LEFT_OUT_WORKOUTS = 3
+
     private const val MAIN_MUSCLE_PER_SET = 10.0
     private const val HELPER_MUSCLE_PER_SET = 5.0
     private const val CARDIO_PER_MINUTE = 1.0
@@ -33,18 +46,46 @@ object Recovery {
 
     fun historyStart(now: Long): Long = now - (HISTORY_DAYS * MS_PER_DAY).toLong()
 
-    fun fatigueByMuscle(sets: List<LoggedSet>): Map<String, MuscleFatigue> {
-        val fatigue = mutableMapOf<String, MuscleFatigue>()
-        val workouts = sets.groupBy { it.set.workoutId }.values.sortedBy { it.first().workoutDate }
+    fun fatigueByMuscle(sets: List<LoggedSet>): Map<String, MuscleFatigue> =
+        statusByMuscle(byWorkout(sets)).mapValues { it.value.fatigue }
+
+    /** [sets] has to be the whole history, or a muscle trained long ago looks like one never trained. */
+    fun overview(sets: List<LoggedSet>, muscles: List<String>): RecoveryOverview {
+        val workouts = byWorkout(sets)
+        val status = statusByMuscle(workouts)
+        val dates = workouts.map { it.first().workoutDate }
+        val leftOut = muscles.filter { muscle ->
+            val last = status[muscle]?.fatigue?.lastUpdatedAt
+            val without = if (last == null) dates else dates.filter { it > last }
+            without.size >= LEFT_OUT_WORKOUTS && dates.last() - (last ?: dates.first()) > LEFT_OUT_DAYS * MS_PER_DAY
+        }
+        return RecoveryOverview(status, leftOut.sortedBy { status[it]?.fatigue?.lastUpdatedAt ?: 0L })
+    }
+
+    private fun byWorkout(sets: List<LoggedSet>): List<List<LoggedSet>> =
+        sets.groupBy { it.set.workoutId }.values.sortedBy { it.first().workoutDate }
+
+    private fun statusByMuscle(workouts: List<List<LoggedSet>>): Map<String, MuscleStatus> {
+        val status = mutableMapOf<String, MuscleStatus>()
         for (workout in workouts) {
-            val at = workout.first().workoutDate
+            val (at, category) = workout.first().let { it.workoutDate to it.workoutCategory }
             for ((muscle, added) in fatigueFromWorkout(workout)) {
-                val left = fatigue[muscle]?.let { remaining(it, at) } ?: 0.0
-                fatigue[muscle] = MuscleFatigue((left + added).coerceAtMost(100.0), at)
+                if (added <= 0) continue
+                val before = status[muscle]
+                val left = before?.let { remaining(it.fatigue, at) } ?: 0.0
+                val training = MuscleTraining(workout.first().set.workoutId, category, at, setsFor(muscle, workout))
+                status[muscle] = MuscleStatus(
+                    MuscleFatigue((left + added).coerceAtMost(100.0), at),
+                    listOf(training) + before?.causes.orEmpty().takeIf { left > 0 }.orEmpty()
+                )
             }
         }
-        return fatigue
+        return status
     }
+
+    private fun setsFor(muscle: String, workout: List<LoggedSet>): Map<String, Int> =
+        workout.filter { logged -> logged.exercise?.let { fatigueFromSet(it, logged.set)[muscle] ?: 0.0 > 0 } ?: false }
+            .groupingBy { it.exercise!!.name }.eachCount()
 
     /** What one workout did to the muscles it used, the most tired ones first. [sets] also has the workouts before it. */
     fun drain(sets: List<LoggedSet>, workoutId: Long): Map<String, Drain> {

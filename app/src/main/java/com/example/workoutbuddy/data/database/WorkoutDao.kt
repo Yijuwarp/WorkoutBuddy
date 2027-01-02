@@ -164,11 +164,11 @@ interface WorkoutDao {
 
     // Recovery: completed sets of recent workouts, including the one in progress
     @Transaction
-    @Query("SELECT s.*, w.date AS workoutDate FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.date >= :since")
+    @Query("SELECT s.*, w.date AS workoutDate, w.category AS workoutCategory FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.date >= :since")
     fun getLoggedSetsSince(since: Long): List<LoggedSet>
 
     @Transaction
-    @Query("SELECT s.*, w.date AS workoutDate FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.date >= :since")
+    @Query("SELECT s.*, w.date AS workoutDate, w.category AS workoutCategory FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.isCompleted = 1 AND w.date >= :since")
     fun getLoggedSetsSinceFlow(since: Long): Flow<List<LoggedSet>>
 
     // Every planned set of the last two workouts the exercise was done in, newest workout first
@@ -267,6 +267,6 @@ interface WorkoutDao {
 
     // The same with the date of each workout, for the exercise's history page
     @Transaction
-    @Query("SELECT s.*, w.date AS workoutDate FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY w.date ASC, w.id ASC, s.setNumber ASC, s.id ASC")
+    @Query("SELECT s.*, w.date AS workoutDate, w.category AS workoutCategory FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY w.date ASC, w.id ASC, s.setNumber ASC, s.id ASC")
     fun getLoggedSetsForExercise(exerciseId: Int): List<LoggedSet>
 }
