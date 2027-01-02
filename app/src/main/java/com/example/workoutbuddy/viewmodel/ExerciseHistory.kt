@@ -7,6 +7,7 @@ import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.LoggedSet
 import com.example.workoutbuddy.data.describeField
 import com.example.workoutbuddy.data.describeSet
+import com.example.workoutbuddy.data.estimatedMax
 import com.example.workoutbuddy.data.formatField
 import com.example.workoutbuddy.data.setFields
 import com.example.workoutbuddy.data.valuesFor
@@ -31,6 +32,16 @@ data class ExerciseHistory(val exercise: ExerciseEntity, val workouts: List<Hist
         hasAny(SetField.DISTANCE) -> SetField.DISTANCE
         else -> SetField.TIME
     }
+
+    /** Lifts with a weight are charted by what their best set is estimated to be worth for one rep. */
+    val chartsEstimate: Boolean = chartField == SetField.WEIGHT
+
+    /** The set of [workout] that the chart shows. */
+    fun chartSet(workout: HistoryWorkout): SetValues =
+        if (chartsEstimate) workout.sets.maxWith(compareBy<SetValues> { it.estimatedMax() }.then { a, b -> compareSets(exercise, a, b) })
+        else workout.best
+
+    fun chartValue(workout: HistoryWorkout): Double = chartSet(workout).let { if (chartsEstimate) it.estimatedMax() else it[chartField] ?: 0.0 }
 
     private fun hasAny(field: SetField) = field in exercise.setFields && workouts.any { (it.best[field] ?: 0.0) > 0 }
 }
