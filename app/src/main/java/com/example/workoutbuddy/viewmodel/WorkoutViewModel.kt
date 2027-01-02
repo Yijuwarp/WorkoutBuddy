@@ -1,5 +1,11 @@
 package com.example.workoutbuddy.viewmodel
 
+import android.net.Uri
+import android.widget.Toast
+import java.io.IOException
+import com.example.workoutbuddy.data.Backup
+import com.example.workoutbuddy.data.BackupContents
+import com.example.workoutbuddy.data.BackupException
 import com.example.workoutbuddy.TimerAlarm
 import com.example.workoutbuddy.widget.HomeWidgets
 import com.example.workoutbuddy.widget.WidgetButton
@@ -694,7 +700,9 @@ class WorkoutViewModel(
     ) {
         // Logged by hand, so the timer must not log it again.
         if (isCompleted && walk == null && (walks.walk.value?.setId == setId || countdownSetId.value == setId)) cancelCountdown()
+        if (isCompleted) setsToLog++
         launchSetEdit {
+            if (isCompleted) setsToLog--
             val activeId = activeWorkout.value?.id ?: return@launchSetEdit
             val states = activeExerciseStates.value
             
@@ -908,7 +916,9 @@ class WorkoutViewModel(
 
                     // Trigger Cooldown Timer if set is marked complete
                     if (isCompleted) {
-                        triggerCooldown(state.exercise)
+                        if (isEverySetDone(activeId)) skipCooldown()
+                        // "Log all sets" rests once, after the last of them.
+                        else if (setsToLog == 0) triggerCooldown(state.exercise)
                     }
                     recalculateActiveWorkoutIntensity()
                     break
@@ -1035,6 +1045,12 @@ class WorkoutViewModel(
             cooldownExerciseName.value = null
         }
     }
+
+    /** Sets that were ticked and are still waiting to be saved. */
+    private var setsToLog = 0
+
+    /** Then there is nothing left to rest for. */
+    private suspend fun isEverySetDone(workoutId: Long): Boolean = repository.getSetsForWorkout(workoutId).all { it.isCompleted }
 
     private fun triggerCooldown(exercise: ExerciseEntity) {
         if (_userProfile.value?.restTimerEnabled == false) return
@@ -1526,6 +1542,7 @@ class WorkoutViewModel(
     /** Logged sets can be removed too, so this takes back what they did to timers, records, scores and totals. */
     private suspend fun onSetsRemoved(workoutId: Long, exerciseId: Int, setIds: List<Long>) {
         if (countdownSetId.value in setIds || walks.walk.value?.setId in setIds) cancelCountdown()
+        if (isEverySetDone(workoutId)) skipCooldown()
         setIds.forEach { undoScoreGain(it) }
         reevaluatePRsForExercise(workoutId, exerciseId)
         loadExerciseStatesForWorkout(workoutId)
@@ -2129,6 +2146,75 @@ class WorkoutViewModel(
     fun dismissRecordCelebration() {
         recordBrokenCelebration.value = null
     }
+
+    // --- Export and import ---
+
+    private val backup = Backup(application, settings)
+
+    /** The file the user picked to import, until they confirm or cancel. */
+    val importContents = MutableStateFlow<BackupContents?>(null)
+
+    fun exportData(to: Uri) {
+        viewModelScope.launch {
+            val isSaved = try {
+                withContext(Dispatchers.IO) {
+                    // "wt" also empties a file that is being replaced.
+                    val out = getApplication<Application>().contentResolver.openOutputStream(to, "wt") ?: throw IOException("No file")
+                    out.use { backup.export(getApplication<WorkoutApplication>().database, it) }
+                }
+                true
+            } catch (e: IOException) {
+                false
+            } catch (e: SecurityException) {
+                false
+            }
+            tell(if (isSaved) "Your data was exported." else "Your data couldn't be exported. Try saving it somewhere else.")
+        }
+    }
+
+    fun checkImport(from: Uri) {
+        viewModelScope.launch {
+            try {
+                importContents.value = withContext(Dispatchers.IO) {
+                    val input = getApplication<Application>().contentResolver.openInputStream(from) ?: throw IOException("No file")
+                    input.use { backup.check(it) }
+                }
+            } catch (e: BackupException) {
+                tell(
+                    when (e) {
+                        is BackupException.NotABackup -> "This isn't a file exported from Workout Buddy."
+                        is BackupException.FromNewerApp -> "This file is from a newer version. Update the app first."
+                        is BackupException.BadLine -> "Line ${e.line} of this file can't be read. Nothing was changed."
+                    }
+                )
+            } catch (e: IOException) {
+                tell("This file couldn't be opened.")
+            } catch (e: SecurityException) {
+                tell("This file couldn't be opened.")
+            }
+        }
+    }
+
+    fun cancelImport() {
+        importContents.value = null
+        viewModelScope.launch { backup.cancelImport() }
+    }
+
+    /** Replaces everything in the app, then calls [restart], without which the old data stays loaded. */
+    fun confirmImport(restart: () -> Unit) {
+        importContents.value = null
+        viewModelScope.launch {
+            try {
+                backup.import()
+            } catch (e: IOException) {
+                tell("Your data couldn't be imported. Nothing was changed.")
+                return@launch
+            }
+            restart()
+        }
+    }
+
+    private fun tell(text: String) = Toast.makeText(getApplication(), text, Toast.LENGTH_LONG).show()
 
     // --- Background/Foreground Timer Management & Alarms ---
     private var backgroundTimestamp: Long = 0L

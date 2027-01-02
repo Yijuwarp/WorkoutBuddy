@@ -1,5 +1,16 @@
 package com.example.workoutbuddy.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.example.workoutbuddy.data.BackupContents
+import com.example.workoutbuddy.ui.components.SecondaryButton
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
@@ -77,6 +88,16 @@ fun ProfileScreen(
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     val steps by viewModel.steps.state.collectAsState()
     val setUpSteps = rememberStepsSetup(viewModel)
+    val isWorkoutStarted by viewModel.isWorkoutStarted.collectAsState()
+    val importContents by viewModel.importContents.collectAsState()
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(viewModel::exportData) }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::checkImport) }
+
+    fun openFiles(open: () -> Unit) = try {
+        open()
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No app on this phone can open files.", Toast.LENGTH_SHORT).show()
+    }
 
     // Filled in when the form is opened, and left alone after that. The profile also changes when
     // a score does, which must not overwrite what the user is typing.
@@ -241,6 +262,21 @@ fun ProfileScreen(
                     }
                     SettingRow("Appearance", value = appearance.label, onClick = { showAppearance = true }, isLast = true)
                 }
+
+                SettingGroup("Your data") {
+                    SettingRow("Export to CSV", onClick = {
+                        openFiles { exportFile.launch("workout-buddy-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv") }
+                    })
+                    SettingRow(
+                        "Import from CSV",
+                        onClick = {
+                            if (isWorkoutStarted) Toast.makeText(context, "Finish your workout first.", Toast.LENGTH_SHORT).show()
+                            // Phones don't agree on the type of a CSV file, so all files can be picked.
+                            else openFiles { importFile.launch(arrayOf("*/*")) }
+                        },
+                        isLast = true
+                    )
+                }
             }
         } ?: Box(
             modifier = Modifier.fillMaxWidth().height(200.dp),
@@ -248,6 +284,14 @@ fun ProfileScreen(
         ) {
             CircularProgressIndicator(color = Warm.colors.ink)
         }
+    }
+
+    importContents?.let { contents ->
+        ImportDialog(
+            contents,
+            onConfirm = { viewModel.confirmImport { restartApp(context) } },
+            onCancel = viewModel::cancelImport
+        )
     }
 
     if (showSteps) {
@@ -361,6 +405,36 @@ fun ProfileScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun ImportDialog(contents: BackupContents, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    val workouts = if (contents.workouts == 1) "1 workout" else "${contents.workouts} workouts"
+    val last = contents.lastWorkoutAt?.let { ", the last on ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}" }.orEmpty()
+    Dialog(onDismissRequest = onCancel) {
+        DialogPanel(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Text("Replace your data?", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "This file has ${contents.nickname}'s data, with $workouts$last. It replaces every workout, plan, step count and setting " +
+                    "in the app. This can't be undone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Warm.colors.muted
+            )
+            Spacer(Modifier.height(16.dp))
+            PrimaryButton("Replace and restart", onClick = onConfirm, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Cancel", onClick = onCancel, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Starts the app from scratch, so that nothing from before an import is left in memory. */
+private fun restartApp(context: Context) {
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.component?.let {
+        context.startActivity(Intent.makeRestartActivityTask(it))
+    }
+    Runtime.getRuntime().exit(0)
 }
 
 @Composable

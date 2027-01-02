@@ -163,6 +163,10 @@ Two plain `RemoteViews` widgets, `WorkoutWidget` and `StepsWidget`. `WidgetFaces
 
 `OwnedWeights` (empty = any weight) is saved on the profile and in each equipment preset. `WorkoutProgressionHelper.recommendSet` only suggests these for exercises that use dumbbells.
 
+## Export and import
+
+`Backup` writes every table and the lasting settings to one CSV file, a section per table. Exercises are written by name, since ids differ between phones. An import fills a new database first, and `WorkoutDatabase.getDatabase` puts it in place when the app restarts, so a bad file changes nothing. A new table has to be added to `Backup.TABLES`, and a new column with a time to `Backup.TIMES`.
+
 ## Steps (`steps/`)
 
 Optional and off by default. The rules are in `prds/issue-10-step-tracking.md`.

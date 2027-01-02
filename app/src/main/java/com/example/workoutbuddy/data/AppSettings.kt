@@ -89,6 +89,23 @@ class AppSettings(context: Context) {
 
     fun setStepRefusals(permission: String, count: Int) = prefs.edit { putInt("steps_refused_$permission", count) }
 
+    /** What is worth keeping when the app moves to another phone. The rest is about this phone or this moment. */
+    fun forBackup(): Map<String, String> = prefs.all.filterKeys(::isBackedUp).mapValues { it.value.toString() }
+
+    fun replaceFromBackup(values: Map<String, String>) = prefs.edit(commit = true) {
+        prefs.all.keys.filter { isBackedUp(it) || it == KEY_WALK || it == KEY_WIDGET_TIMER || it == KEY_WIDGET_STEPS }.forEach(::remove)
+        values.filterKeys(::isBackedUp).forEach { (key, value) ->
+            when (key) {
+                KEY_APPEARANCE, KEY_STEPS -> putString(key, value)
+                KEY_STEPS_SINCE, KEY_STEPS_READ -> value.toLongOrNull()?.let { putLong(key, it) }
+                else -> value.toFloatOrNull()?.let { putFloat(key, it) }
+            }
+        }
+    }
+
+    private fun isBackedUp(key: String) =
+        key == KEY_APPEARANCE || key == KEY_STEPS || key == KEY_STEPS_SINCE || key == KEY_STEPS_READ || key.startsWith("step_")
+
     private fun stepKey(exerciseId: Int, field: SetField) = "step_${exerciseId}_${field.name}"
 
     private companion object {

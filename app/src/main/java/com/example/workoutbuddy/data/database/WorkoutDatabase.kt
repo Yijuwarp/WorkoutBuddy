@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.data.database
 
+import com.example.workoutbuddy.data.Backup
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -21,13 +22,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanMainLiftEntity::class,
         StepDayEntity::class
     ],
-    version = 26,
+    version = WorkoutDatabase.VERSION,
     exportSchema = true
 )
 abstract class WorkoutDatabase : RoomDatabase() {
     abstract fun workoutDao(): WorkoutDao
 
     companion object {
+        const val VERSION = 26
+        private const val NAME = "workout_database"
+
         @Volatile
         private var INSTANCE: WorkoutDatabase? = null
 
@@ -205,17 +209,16 @@ abstract class WorkoutDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): WorkoutDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    WorkoutDatabase::class.java,
-                    "workout_database"
-                )
-                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
-                .build()
+                Backup.finishImport(context, NAME)
+                val instance = builder(context, NAME).build()
                 INSTANCE = instance
                 instance
             }
         }
+
+        fun builder(context: Context, name: String): RoomDatabase.Builder<WorkoutDatabase> =
+            Room.databaseBuilder(context.applicationContext, WorkoutDatabase::class.java, name)
+                .addMigrations(MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26)
     }
 }
 
