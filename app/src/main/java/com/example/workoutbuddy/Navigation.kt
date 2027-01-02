@@ -37,7 +37,7 @@ import com.example.workoutbuddy.ui.screens.ProfileScreen
 import com.example.workoutbuddy.ui.screens.PlanScreen
 import com.example.workoutbuddy.ui.screens.WorkoutPage
 import com.example.workoutbuddy.ui.screens.WorkoutScreen
-import com.example.workoutbuddy.ui.screens.WorkoutSummary
+import com.example.workoutbuddy.ui.screens.FinishedWorkout
 import com.example.workoutbuddy.ui.screens.WorkoutTabTheme
 import com.example.workoutbuddy.ui.screens.workoutPage
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
@@ -205,6 +205,6 @@ fun MainNavigation(viewModel: WorkoutViewModel) {
         } else {
             WorkoutBuddyTheme(isDark = Warm.colors.isDark, content = tabContent)
         }
-        WorkoutSummary(viewModel)
+        FinishedWorkout(viewModel)
     }
 }

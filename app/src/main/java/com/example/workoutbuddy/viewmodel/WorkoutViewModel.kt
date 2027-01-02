@@ -230,50 +230,7 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val loggedIds = repository.getLoggedExerciseIds()
             val summaries = loggedIds.mapNotNull { exerciseId ->
-                val exercise = repository.getExerciseById(exerciseId) ?: return@mapNotNull null
-                val sets = repository.getCompletedSetsForExerciseOrdered(exerciseId)
-                if (sets.isEmpty()) return@mapNotNull null
-
-                // Determine best set per session according to exercise type priorities:
-                // LIFT: Primary = Weight, Secondary = Reps
-                // CARDIO: Primary = Distance, Secondary = Time
-                // HOLDS / OTHER: Primary = Duration (Time), Secondary = Weight
-                val setComparator = when (exercise.type) {
-                    "LIFT" -> liftComparator(exercise)
-                    "CARDIO" -> compareBy<WorkoutSetEntity> { it.distance ?: 0.0 }.thenBy { it.time ?: 0 }
-                    else -> compareBy<WorkoutSetEntity> { it.time ?: 0 }.thenBy { it.weight ?: 0.0 }
-                }
-
-                val bestSetPerSession = sets.groupBy { it.workoutId }
-                    .mapNotNull { (_, sessionSets) -> sessionSets.maxWithOrNull(setComparator) }
-
-                val bestOverall = sets.maxWithOrNull(setComparator)
-                val prLabel = when (exercise.type) {
-                    "LIFT" -> {
-                        val w = bestOverall?.weight ?: 0.0
-                        val r = bestOverall?.reps ?: 0
-                        if (w == 0.0 || !exercise.usesWeight) "$r reps" else "${formatNumber(w)} kg × $r"
-                    }
-                    "CARDIO" -> {
-                        if ((bestOverall?.distance ?: 0.0) > 0.0) "${formatNumber(bestOverall?.distance ?: 0.0)} km"
-                        else formatTime(bestOverall?.time ?: 0)
-                    }
-                    else -> formatTime(bestOverall?.time ?: 0)
-                }
-
-                val recent = bestSetPerSession.takeLast(3)
-                val trend = if (recent.size < 2) {
-                    ExerciseTrend.FLAT
-                } else {
-                    val comp = setComparator.compare(recent.last(), recent.first())
-                    when {
-                        comp > 0 -> ExerciseTrend.UP
-                        comp < 0 -> ExerciseTrend.DOWN
-                        else -> ExerciseTrend.FLAT
-                    }
-                }
-
-                ExerciseResultSummary(exerciseId, exercise.name, prLabel, trend)
+                repository.getExerciseById(exerciseId)?.let { exerciseResult(it, repository.getCompletedSetsForExerciseOrdered(exerciseId)) }
             }
             exerciseResultSummaries.value = summaries
         }
@@ -296,8 +253,8 @@ class WorkoutViewModel(
     val workoutsForSelectedDate = MutableStateFlow<List<WorkoutEntity>>(emptyList())
     val selectedWorkoutDetail = MutableStateFlow<WorkoutDetailState?>(null)
 
-    // Completion Dialog Summary
-    val workoutSummary = MutableStateFlow<WorkoutSummaryState?>(null)
+    /** The workout just finished, until its summary is dismissed. */
+    val workoutSummary = MutableStateFlow<WorkoutDetailState?>(null)
 
     init {
         viewModelScope.launch {
@@ -676,7 +633,7 @@ class WorkoutViewModel(
                 workoutDuration.value += 1
                 // Periodically save duration in draft
                 activeWorkout.value?.let {
-                    repository.updateWorkout(it.copy(durationInSeconds = workoutDuration.value))
+                    repository.saveDraftDuration(it.id, workoutDuration.value)
                 }
             }
         }
@@ -977,7 +934,7 @@ class WorkoutViewModel(
 
     private fun recalculateActiveWorkoutIntensity() {
         val activeId = activeWorkout.value?.id ?: return
-        viewModelScope.launch {
+        launchSetEdit {
             val profile = repository.getUserProfile()
             val userBodyWeight = profile?.weight ?: 70.0
             updateWorkoutIntensity(activeId, userBodyWeight)
@@ -1304,7 +1261,7 @@ class WorkoutViewModel(
             // Calculations
             var totalCalories = 0.0
             var totalSteps = 0
-            val records = mutableListOf<Pair<String, String>>()
+            var records = 0
             var totalVolumeKg = 0.0
 
             for (state in states) {
@@ -1312,7 +1269,7 @@ class WorkoutViewModel(
                 val exerciseSets = state.sets.filter { it.isCompleted }
                 
                 for (set in exerciseSets) {
-                    if (set.isPR) records += exercise.name to describeSet(exercise, set.valuesFor(exercise))
+                    if (set.isPR) records++
 
                     // Calorie calculations
                     when (exercise.type) {
@@ -1402,7 +1359,7 @@ class WorkoutViewModel(
                 isCompleted = true,
                 totalCalories = totalCalories,
                 totalSteps = totalSteps,
-                prCount = records.size,
+                prCount = records,
                 durationInSeconds = workoutDuration.value,
                 totalVolumeKg = totalVolumeKg,
                 date = System.currentTimeMillis(), // save completion date
@@ -1413,18 +1370,7 @@ class WorkoutViewModel(
             repository.updateWorkout(finalWorkout)
             plans.onWorkoutCompleted(finalWorkout)
 
-            // Trigger summary overlay
-            workoutSummary.value = WorkoutSummaryState(
-                workoutId = finalWorkout.id,
-                category = finalWorkout.category,
-                totalCalories = totalCalories,
-                totalSteps = totalSteps,
-                records = records,
-                durationInSeconds = workoutDuration.value,
-                totalVolumeKg = totalVolumeKg,
-                strengthScoreDelta = strengthDelta,
-                staminaScoreDelta = staminaDelta
-            )
+            workoutSummary.value = workoutDetail(finalWorkout.id)
 
             // Clear state and prep next. The plan goes first, so the tab never offers this workout again.
             updatePlanState()
@@ -1444,17 +1390,13 @@ class WorkoutViewModel(
 
     fun updateCompletedWorkoutDuration(workoutId: Long, durationSeconds: Long) {
         viewModelScope.launch {
-            val workout = repository.getWorkoutById(workoutId)
-            if (workout != null) {
-                val updated = workout.copy(durationInSeconds = durationSeconds)
-                repository.updateWorkout(updated)
-                // Refresh summary state if currently displayed
-                workoutSummary.value?.let { currentSummary ->
-                    if (currentSummary.workoutId == workoutId) {
-                        workoutSummary.value = currentSummary.copy(durationInSeconds = durationSeconds)
-                    }
-                }
+            val workout = repository.getWorkoutById(workoutId) ?: return@launch
+            val updated = workout.copy(durationInSeconds = durationSeconds)
+            repository.updateWorkout(updated)
+            listOf(workoutSummary, selectedWorkoutDetail).forEach { shown ->
+                shown.update { if (it?.workout?.id == workoutId) it.copy(workout = updated) else it }
             }
+            updatePlanState()
         }
     }
 
@@ -1491,69 +1433,17 @@ class WorkoutViewModel(
         }
     }
 
-    fun loadWorkoutDetail(workoutId: Long) {
-        viewModelScope.launch {
-            val workout = repository.getAllCompletedWorkouts().first().find { it.id == workoutId } ?: return@launch
-            val sets = repository.getSetsForWorkout(workoutId)
-            
-            val detailsList = mutableListOf<ExerciseDetailState>()
-            val exerciseIds = sets.map { it.exerciseId }.distinct()
-            for (exerciseId in exerciseIds) {
-                val exercise = repository.getExerciseById(exerciseId) ?: continue
-                val exerciseSets = sets.filter { it.exerciseId == exerciseId }
-                detailsList.add(ExerciseDetailState(exercise, exerciseSets))
-            }
-            
-            // Calculate muscle group impacts
-            val muscleImpacts = mutableMapOf<String, Double>()
-            for (detail in detailsList) {
-                val exercise = detail.exercise
-                val completedCount = detail.sets.filter { it.isCompleted }.size.toDouble()
-                if (completedCount == 0.0) continue
-                
-                // Primary muscle group gets 1.0 points per set, secondary groups get fractional
-                val bodyPart = exercise.bodyPart
-                muscleImpacts[bodyPart] = (muscleImpacts[bodyPart] ?: 0.0) + (completedCount * 1.0)
-                
-                // Add secondary targets based on standard splits
-                when (exercise.name) {
-                    "Barbell Bench Press", "Dumbbell Bench Press" -> {
-                        muscleImpacts["Triceps"] = (muscleImpacts["Triceps"] ?: 0.0) + (completedCount * 0.5)
-                        muscleImpacts["Shoulders"] = (muscleImpacts["Shoulders"] ?: 0.0) + (completedCount * 0.3)
-                    }
-                    "Barbell Overhead Press", "Dumbbell Shoulder Press" -> {
-                        muscleImpacts["Triceps"] = (muscleImpacts["Triceps"] ?: 0.0) + (completedCount * 0.4)
-                        muscleImpacts["Core"] = (muscleImpacts["Core"] ?: 0.0) + (completedCount * 0.2)
-                    }
-                    "Barbell Deadlift" -> {
-                        muscleImpacts["Legs"] = (muscleImpacts["Legs"] ?: 0.0) + (completedCount * 0.8) // hamstrings
-                        muscleImpacts["Core"] = (muscleImpacts["Core"] ?: 0.0) + (completedCount * 0.3)
-                    }
-                    "Barbell Row", "Dumbbell Row" -> {
-                        muscleImpacts["Arms"] = (muscleImpacts["Arms"] ?: 0.0) + (completedCount * 0.5) // biceps
-                    }
-                    "Pull-ups", "Chin-ups" -> {
-                        muscleImpacts["Arms"] = (muscleImpacts["Arms"] ?: 0.0) + (completedCount * 0.6) // biceps
-                    }
-                    else -> {
-                        // Catches all squat variants (the seeded name is "Barbell Back Squat",
-                        // not "Barbell Squat" - exact-match would silently never fire).
-                        if (exercise.name.contains("Squat", ignoreCase = true)) {
-                            muscleImpacts["Core"] = (muscleImpacts["Core"] ?: 0.0) + (completedCount * 0.3)
-                        }
-                        if (exercise.name == "Running" || exercise.name == "Walking" || exercise.name == "Cycling") {
-                            muscleImpacts["Cardio"] = (muscleImpacts["Cardio"] ?: 0.0) + (completedCount * 1.0)
-                        }
-                    }
-                }
-            }
+    /** Null when the workout is gone. */
+    suspend fun workoutDetail(workoutId: Long): WorkoutDetailState? {
+        val workout = repository.getWorkoutById(workoutId) ?: return null
+        val sets = repository.getSetsForWorkout(workoutId).filter { it.isCompleted }
+        return WorkoutDetailState(workout, sets.groupBy { it.exerciseId }.mapNotNull { (exerciseId, exerciseSets) ->
+            repository.getExerciseById(exerciseId)?.let { ExerciseDetailState(it, exerciseSets) }
+        })
+    }
 
-            selectedWorkoutDetail.value = WorkoutDetailState(
-                workout = workout,
-                exerciseDetails = detailsList,
-                muscleImpacts = muscleImpacts.toList().sortedByDescending { it.second }
-            )
-        }
+    fun loadWorkoutDetail(workoutId: Long) {
+        viewModelScope.launch { selectedWorkoutDetail.value = workoutDetail(workoutId) }
     }
 
     fun closeWorkoutDetail() {
@@ -2277,7 +2167,7 @@ class WorkoutViewModel(
             workoutDuration.value += elapsedSeconds
             activeWorkout.value?.let {
                 viewModelScope.launch {
-                    repository.updateWorkout(it.copy(durationInSeconds = workoutDuration.value))
+                    repository.saveDraftDuration(it.id, workoutDuration.value)
                 }
             }
             startWorkoutTimer()
@@ -2391,17 +2281,6 @@ data class RecordBrokenState(
     val newRecord: String
 )
 
-enum class ExerciseTrend { UP, FLAT, DOWN }
-
-// Body tab "Results" row: an exercise the user has logged at least once, with its current
-// PR and a trend across the last few sessions.
-data class ExerciseResultSummary(
-    val exerciseId: Int,
-    val name: String,
-    val prLabel: String,
-    val trend: ExerciseTrend
-)
-
 // State classes
 
 data class ActiveExerciseState(
@@ -2414,27 +2293,3 @@ data class ActiveExerciseState(
 )
 
 data class ExerciseTarget(val isMainLift: Boolean, val note: TargetNote)
-
-data class WorkoutSummaryState(
-    val workoutId: Long,
-    val category: String,
-    val totalCalories: Double,
-    val totalSteps: Int,
-    /** Exercise name and winning set of every record broken. */
-    val records: List<Pair<String, String>>,
-    val durationInSeconds: Long,
-    val totalVolumeKg: Double = 0.0,
-    val strengthScoreDelta: Double = 0.0,
-    val staminaScoreDelta: Double = 0.0
-)
-
-data class ExerciseDetailState(
-    val exercise: ExerciseEntity,
-    val sets: List<WorkoutSetEntity>
-)
-
-data class WorkoutDetailState(
-    val workout: WorkoutEntity,
-    val exerciseDetails: List<ExerciseDetailState>,
-    val muscleImpacts: List<Pair<String, Double>> // body part to load score
-)

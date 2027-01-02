@@ -34,6 +34,10 @@ interface WorkoutDao {
     @Update
     fun updateWorkout(workout: WorkoutEntity)
 
+    // The timer may still be saving when the workout is finished, which must not undo that.
+    @Query("UPDATE workouts SET durationInSeconds = :seconds WHERE id = :workoutId AND isCompleted = 0")
+    fun saveDraftDuration(workoutId: Long, seconds: Long)
+
     @Query("DELETE FROM workouts WHERE id = :workoutId")
     fun deleteWorkout(workoutId: Long)
 

@@ -22,8 +22,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.workoutbuddy.data.Appearance
@@ -32,6 +35,7 @@ import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.steps.HealthConnectStatus
 import com.example.workoutbuddy.steps.StepsStatus
 import com.example.workoutbuddy.theme.*
+import com.example.workoutbuddy.ui.components.CheckMark
 import com.example.workoutbuddy.ui.components.ChoiceChip
 import com.example.workoutbuddy.ui.components.DialogPanel
 import com.example.workoutbuddy.ui.components.DifficultySlider
@@ -70,6 +74,7 @@ fun ProfileScreen(
     var showPermissionsScreen by rememberSaveable { mutableStateOf(false) }
     var showPersonalDetails by rememberSaveable { mutableStateOf(false) }
     var showSteps by rememberSaveable { mutableStateOf(false) }
+    var showAppearance by rememberSaveable { mutableStateOf(false) }
     val steps by viewModel.steps.state.collectAsState()
     val setUpSteps = rememberStepsSetup(viewModel)
 
@@ -187,75 +192,60 @@ fun ProfileScreen(
         profileState?.let { p ->
             val rank = WorkoutViewModel.deriveRankTier(p.strengthScore, p.staminaScore)
 
-            ScreenTitle(p.nickname) {
-                Text(
-                    rank,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Warm.colors.ink
-                )
-                RankBadge(rank, size = 48.dp)
-            }
+            ScreenTitle(p.nickname)
 
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScoreCard("Strength", p.strengthScore, rank, Warm.colors.type(WorkoutType.PUSH).mark, Modifier.weight(1f))
-                    ScoreCard("Stamina", p.staminaScore, rank, Warm.colors.type(WorkoutType.PULL).mark, Modifier.weight(1f))
+                RankCard(rank, p.strengthScore, p.staminaScore)
+
+                SettingGroup("You") {
+                    SettingRow("Personal details", onClick = { showPersonalDetails = true })
+                    SettingRow("App permissions", onClick = { showPermissionsScreen = true }, isLast = true)
                 }
 
-                Text(
-                    "Appearance",
-                    modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Warm.colors.ink
-                )
-                SegmentedPills(
-                    options = Appearance.entries.map { it.label },
-                    selectedIndex = appearance.ordinal,
-                    onSelect = { viewModel.settings.setAppearance(Appearance.entries[it]) }
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                SettingRow("Personal details", onClick = { showPersonalDetails = true })
-                SettingRow(
-                    "Rest timers",
-                    value = if (p.restTimerEnabled) "On" else "Off",
-                    modifier = Modifier.toggleable(
-                        value = p.restTimerEnabled,
-                        role = Role.Switch,
-                        onValueChange = { viewModel.setRestTimerEnabled(it) }
-                    )
-                )
-                steps?.takeIf { it.status != StepsStatus.UNSUPPORTED }?.let {
-                    val isOn = it.status == StepsStatus.ON || it.status == StepsStatus.PAUSED
+                SettingGroup("Workouts") {
                     SettingRow(
-                        "Count steps",
-                        value = when (it.status) {
-                            StepsStatus.ON -> "On"
-                            StepsStatus.PAUSED -> "Paused"
-                            else -> "Off"
-                        },
-                        onClick = { if (isOn) showSteps = true else setUpSteps() }
+                        "Workout length",
+                        value = WORKOUT_LENGTH_OPTIONS.firstOrNull { it.first == p.workoutLengthMinutes }?.second ?: "45 min",
+                        onClick = { showWorkoutLengthDialog = true }
+                    )
+                    SettingRow(
+                        "Difficulty",
+                        value = p.difficultyCeiling?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Easy",
+                        onClick = { showDifficultyDialog = true }
+                    )
+                    SettingRow(
+                        "Equipment",
+                        value = "${Equipment.parseCsv(p.equipmentOwned).size} of ${Equipment.entries.size}",
+                        onClick = { showEquipmentScreen = true }
+                    )
+                    SettingRow("Exercises", onClick = { showManageExercises = true })
+                    SettingRow(
+                        "Rest timers",
+                        value = if (p.restTimerEnabled) "On" else "Off",
+                        modifier = Modifier.toggleable(
+                            value = p.restTimerEnabled,
+                            role = Role.Switch,
+                            onValueChange = { viewModel.setRestTimerEnabled(it) }
+                        ),
+                        isLast = true
                     )
                 }
-                SettingRow(
-                    "Equipment",
-                    value = "${Equipment.parseCsv(p.equipmentOwned).size} of ${Equipment.entries.size}",
-                    onClick = { showEquipmentScreen = true }
-                )
-                SettingRow(
-                    "Difficulty",
-                    value = p.difficultyCeiling?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Easy",
-                    onClick = { showDifficultyDialog = true }
-                )
-                SettingRow(
-                    "Workout length",
-                    value = WORKOUT_LENGTH_OPTIONS.firstOrNull { it.first == p.workoutLengthMinutes }?.second ?: "45 min",
-                    onClick = { showWorkoutLengthDialog = true }
-                )
-                SettingRow("Manage exercises", onClick = { showManageExercises = true })
-                SettingRow("App permissions", onClick = { showPermissionsScreen = true })
+
+                SettingGroup("App") {
+                    steps?.takeIf { it.status != StepsStatus.UNSUPPORTED }?.let {
+                        val isOn = it.status == StepsStatus.ON || it.status == StepsStatus.PAUSED
+                        SettingRow(
+                            "Count steps",
+                            value = when (it.status) {
+                                StepsStatus.ON -> "On"
+                                StepsStatus.PAUSED -> "Paused"
+                                else -> "Off"
+                            },
+                            onClick = { if (isOn) showSteps = true else setUpSteps() }
+                        )
+                    }
+                    SettingRow("Appearance", value = appearance.label, onClick = { showAppearance = true }, isLast = true)
+                }
             }
         } ?: Box(
             modifier = Modifier.fillMaxWidth().height(200.dp),
@@ -275,6 +265,23 @@ fun ProfileScreen(
             }
             MenuRow("Turn off and keep past steps", { viewModel.turnStepsOff(); showSteps = false })
             MenuRow("Turn off and delete past steps", { viewModel.turnStepsOff(deleteDays = true); showSteps = false }, color = Warm.colors.bad)
+        }
+    }
+
+    if (showAppearance) {
+        MenuSheet("Appearance", onDismiss = { showAppearance = false }) {
+            Appearance.entries.forEach { option ->
+                MenuRow(
+                    option.label,
+                    onClick = {
+                        viewModel.settings.setAppearance(option)
+                        showAppearance = false
+                    },
+                    trailing = {
+                        if (option == appearance) CheckMark(checked = true, modifier = Modifier.semantics { contentDescription = "Selected" })
+                    }
+                )
+            }
         }
     }
 
@@ -384,7 +391,7 @@ private fun FormField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, keyboardType = keyboardType),
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
             colors = warmTextFieldColors()
@@ -392,61 +399,11 @@ private fun FormField(
     }
 }
 
-@Composable
-private fun ScoreCard(label: String, score: Double, rank: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
-    WarmCard(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
-            Text("${score.toInt()}", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        WarmProgressBar(WorkoutProgressionHelper.progressThroughRank(rank, score), color = color)
-    }
-}
-
-/** A setting with its current [value], or an arrow if it has none. Pass [onClick], or make [modifier] clickable. */
-@Composable
-private fun SettingRow(
-    label: String,
-    modifier: Modifier = Modifier,
-    value: String? = null,
-    onClick: (() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 4.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-        if (value != null) {
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
-        } else {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
-        }
-    }
-    HorizontalDivider(color = Warm.colors.line)
-}
-
-/**
- * Rank badge, nickname, and strength/stamina scores. Shared by the Body tab's Results view and
- * onboarding so both show the same "who am I" header.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfileScoresCard(
-    nickname: String,
-    strengthScore: Double,
-    staminaScore: Double,
-    modifier: Modifier = Modifier
-) {
-    val rank = WorkoutViewModel.deriveRankTier(strengthScore, staminaScore)
-
-    WarmCard(modifier = modifier) {
-        // The scores drop to a second line when large text leaves no room beside the name.
+private fun RankCard(rank: String, strengthScore: Double, staminaScore: Double) {
+    WarmCard {
+        // The next rank drops to a second line when large text leaves no room beside the name.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -457,29 +414,68 @@ fun ProfileScoresCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                RankBadge(rank, size = 48.dp)
-                Column(modifier = Modifier.widthIn(max = 160.dp)) {
-                    Text(
-                        nickname,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Warm.colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(rank, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
-                }
+                RankBadge(rank, size = 44.dp)
+                Text(rank, style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
             }
-            Row(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                listOf("Strength" to strengthScore, "Stamina" to staminaScore).forEach { (label, score) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("${score.toInt()}", style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
-                    }
+            WorkoutProgressionHelper.nextRank(rank)?.let {
+                Text(
+                    "Next: $it",
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Warm.colors.muted
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        WarmProgressBar(WorkoutProgressionHelper.progressThroughRank(strengthScore, staminaScore), height = 10.dp)
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("Strength" to strengthScore, "Stamina" to staminaScore).forEach { (label, score) ->
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${score.toInt()}", style = MaterialTheme.typography.headlineSmall, color = Warm.colors.ink)
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
                 }
             }
         }
     }
+}
+
+/** A heading over one card of [SettingRow]s. */
+@Composable
+private fun SettingGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(
+        title,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = Warm.colors.muted
+    )
+    WarmCard(contentPadding = PaddingValues(0.dp), content = content)
+}
+
+/** A setting with its current [value], or an arrow if it has none. Pass [onClick], or make [modifier] clickable. */
+@Composable
+private fun SettingRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    onClick: (() -> Unit)? = null,
+    isLast: Boolean = false
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+        if (value != null) {
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = Warm.colors.muted)
+        } else {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Warm.colors.muted)
+        }
+    }
+    if (!isLast) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = Warm.colors.line)
 }

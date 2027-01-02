@@ -1,6 +1,5 @@
 package com.example.workoutbuddy.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,21 +15,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.workoutbuddy.data.database.WorkoutEntity
-import com.example.workoutbuddy.data.database.WorkoutSetEntity
-import com.example.workoutbuddy.data.formatNumber
 import com.example.workoutbuddy.theme.*
 import com.example.workoutbuddy.ui.components.CalendarWidget
-import com.example.workoutbuddy.ui.components.FullScreenDialog
 import com.example.workoutbuddy.ui.components.ScreenTitle
-import com.example.workoutbuddy.ui.components.SecondaryButton
 import com.example.workoutbuddy.ui.components.WarmCard
 import com.example.workoutbuddy.ui.components.WorkoutTypeTag
-import com.example.workoutbuddy.viewmodel.ExerciseDetailState
-import com.example.workoutbuddy.viewmodel.WorkoutDetailState
-import com.example.workoutbuddy.viewmodel.WorkoutPerformanceCalculator
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
-import java.text.SimpleDateFormat
-import java.util.*
 import kotlin.math.roundToInt
 
 @Composable
@@ -129,9 +119,10 @@ fun LogScreen(
         }
 
         selectedWorkoutDetail?.let { detail ->
-            WorkoutDetailDialog(
+            LoggedWorkout(
                 detail = detail,
-                onDismiss = { viewModel.closeWorkoutDetail() },
+                onBack = { viewModel.closeWorkoutDetail() },
+                onDuration = { viewModel.updateCompletedWorkoutDuration(detail.workout.id, it) },
                 onDelete = { viewModel.deleteCompletedWorkout(detail.workout.id) }
             )
         }
@@ -155,12 +146,7 @@ private fun CompletedWorkoutItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dateText = remember(workout.date) {
-        val thisYear = Calendar.getInstance().get(Calendar.YEAR)
-        val year = Calendar.getInstance().apply { timeInMillis = workout.date }.get(Calendar.YEAR)
-        SimpleDateFormat(if (year == thisYear) "EEE d MMM" else "EEE d MMM yyyy", Locale.getDefault())
-            .format(Date(workout.date))
-    }
+    val dateText = remember(workout.date) { formatDay(workout.date) }
     val type = WorkoutType.from(workout.category)
     val duration = formatMinutes(workout.durationInSeconds)
     val summary = if (workout.totalVolumeKg > 0) "${formatVolume(workout.totalVolumeKg)} · $duration" else duration
@@ -195,160 +181,4 @@ private fun CompletedWorkoutItem(
     }
 }
 
-// --- Workout Detail Dialog ---
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WorkoutDetailDialog(
-    detail: WorkoutDetailState,
-    onDismiss: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val workout = detail.workout
-    val dateText = remember(workout.date) {
-        SimpleDateFormat("d MMMM yyyy, h:mm a", Locale.getDefault()).format(Date(workout.date))
-    }
-    val stats = buildList {
-        add(formatMinutes(workout.durationInSeconds) to "duration")
-        if (workout.totalVolumeKg > 0) add(formatVolume(workout.totalVolumeKg) to "lifted")
-        add("${workout.totalCalories.toInt()} kcal" to "burned")
-        if (workout.totalSteps > 0) add(String.format("%,d", workout.totalSteps) to "steps")
-        if (workout.strengthGain > 0.0) add("+${String.format("%.1f", workout.strengthGain)}" to "strength")
-        if (workout.staminaGain > 0.0) add("+${String.format("%.1f", workout.staminaGain)}" to "stamina")
-    }
-
-    FullScreenDialog(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.safeDrawingPadding()) {
-            ScreenTitle(
-                text = WorkoutType.from(workout.category)?.label ?: workout.category.replace("_", " "),
-                onBack = onDismiss,
-                backDescription = "Close"
-            )
-
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    Text(dateText, style = MaterialTheme.typography.bodySmall, color = Warm.colors.muted)
-                }
-
-                items(stats.chunked(2)) { pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { (value, label) ->
-                            WarmCard(modifier = Modifier.weight(1f)) {
-                                Text(value, style = MaterialTheme.typography.titleLarge, color = Warm.colors.ink)
-                                Text(label, style = MaterialTheme.typography.labelSmall, color = Warm.colors.muted)
-                            }
-                        }
-                    }
-                }
-
-                if (detail.muscleImpacts.isNotEmpty()) {
-                    item {
-                        Text(
-                            "Muscles worked",
-                            modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Warm.colors.ink
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            detail.muscleImpacts.forEach { (muscle, score) ->
-                                val impact = when {
-                                    score >= 3.0 -> "heavy"
-                                    score >= 1.5 -> "medium"
-                                    else -> "light"
-                                }
-                                Surface(
-                                    shape = PillShape,
-                                    color = Warm.colors.page,
-                                    contentColor = Warm.colors.ink,
-                                    border = BorderStroke(1.5.dp, Warm.colors.outline)
-                                ) {
-                                    Text(
-                                        "$muscle: $impact",
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                items(detail.exerciseDetails) { exerciseDetail ->
-                    ExerciseSetsCard(exerciseDetail)
-                }
-            }
-
-            SecondaryButton(
-                text = "Delete workout",
-                onClick = onDelete,
-                color = Warm.colors.bad,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExerciseSetsCard(detail: ExerciseDetailState) {
-    WarmCard {
-        Text(detail.exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-        detail.sets.forEach { set ->
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    "Set ${set.setNumber}",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Warm.colors.muted
-                )
-                if (set.isPR) {
-                    Text("Record", style = MaterialTheme.typography.labelMedium, color = Warm.colors.record)
-                }
-                Text(setText(detail, set), style = MaterialTheme.typography.labelMedium, color = Warm.colors.ink)
-            }
-        }
-    }
-}
-
-private fun setText(detail: ExerciseDetailState, set: WorkoutSetEntity): String = when (detail.exercise.type) {
-    "LIFT" -> {
-        val weight = set.weight ?: 0.0
-        if (weight > 0.0) "${formatNumber(weight)} kg × ${set.reps ?: 0}" else "${set.reps ?: 0} reps"
-    }
-    "CARDIO" -> {
-        val isTimeOnly = WorkoutPerformanceCalculator.isTimeOnlyCardio(detail.exercise.name, detail.exercise.category)
-        val distance = set.distance ?: 0.0
-        if (isTimeOnly || distance <= 0.0) {
-            formatTime(set.time ?: 0)
-        } else {
-            "${formatTime(set.time ?: 0)} (${formatNumber(distance)} km)"
-        }
-    }
-    "HOLD" -> formatTime(set.time ?: 0)
-    else -> ""
-}
-
 private fun formatVolume(kg: Double): String = String.format("%,d kg", kg.roundToInt())
-
-private fun formatMinutes(seconds: Long): String =
-    if (seconds < 60) "<1 min" else "${(seconds + 30) / 60} min"
-
-private fun formatTime(seconds: Int): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    val s = seconds % 60
-    return if (h > 0) {
-        String.format("%d:%02d:%02d", h, m, s)
-    } else {
-        String.format("%d:%02d", m, s)
-    }
-}
