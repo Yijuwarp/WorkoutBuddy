@@ -1,5 +1,11 @@
 package com.example.workoutbuddy.viewmodel
 
+import android.net.Uri
+import android.widget.Toast
+import java.io.IOException
+import com.example.workoutbuddy.data.Backup
+import com.example.workoutbuddy.data.BackupContents
+import com.example.workoutbuddy.data.BackupException
 import com.example.workoutbuddy.TimerAlarm
 import com.example.workoutbuddy.widget.HomeWidgets
 import com.example.workoutbuddy.widget.WidgetButton
@@ -2140,6 +2146,75 @@ class WorkoutViewModel(
     fun dismissRecordCelebration() {
         recordBrokenCelebration.value = null
     }
+
+    // --- Export and import ---
+
+    private val backup = Backup(application, settings)
+
+    /** The file the user picked to import, until they confirm or cancel. */
+    val importContents = MutableStateFlow<BackupContents?>(null)
+
+    fun exportData(to: Uri) {
+        viewModelScope.launch {
+            val isSaved = try {
+                withContext(Dispatchers.IO) {
+                    // "wt" also empties a file that is being replaced.
+                    val out = getApplication<Application>().contentResolver.openOutputStream(to, "wt") ?: throw IOException("No file")
+                    out.use { backup.export(getApplication<WorkoutApplication>().database, it) }
+                }
+                true
+            } catch (e: IOException) {
+                false
+            } catch (e: SecurityException) {
+                false
+            }
+            tell(if (isSaved) "Your data was exported." else "Your data couldn't be exported. Try saving it somewhere else.")
+        }
+    }
+
+    fun checkImport(from: Uri) {
+        viewModelScope.launch {
+            try {
+                importContents.value = withContext(Dispatchers.IO) {
+                    val input = getApplication<Application>().contentResolver.openInputStream(from) ?: throw IOException("No file")
+                    input.use { backup.check(it) }
+                }
+            } catch (e: BackupException) {
+                tell(
+                    when (e) {
+                        is BackupException.NotABackup -> "This isn't a file exported from Workout Buddy."
+                        is BackupException.FromNewerApp -> "This file is from a newer version. Update the app first."
+                        is BackupException.BadLine -> "Line ${e.line} of this file can't be read. Nothing was changed."
+                    }
+                )
+            } catch (e: IOException) {
+                tell("This file couldn't be opened.")
+            } catch (e: SecurityException) {
+                tell("This file couldn't be opened.")
+            }
+        }
+    }
+
+    fun cancelImport() {
+        importContents.value = null
+        viewModelScope.launch { backup.cancelImport() }
+    }
+
+    /** Replaces everything in the app, then calls [restart], without which the old data stays loaded. */
+    fun confirmImport(restart: () -> Unit) {
+        importContents.value = null
+        viewModelScope.launch {
+            try {
+                backup.import()
+            } catch (e: IOException) {
+                tell("Your data couldn't be imported. Nothing was changed.")
+                return@launch
+            }
+            restart()
+        }
+    }
+
+    private fun tell(text: String) = Toast.makeText(getApplication(), text, Toast.LENGTH_LONG).show()
 
     // --- Background/Foreground Timer Management & Alarms ---
     private var backgroundTimestamp: Long = 0L

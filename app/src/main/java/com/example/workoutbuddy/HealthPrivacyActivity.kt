@@ -36,7 +36,7 @@ private val StepsPrivacy = listOf(
     "What is read" to "Your step counts, and only after you turn on step counting. They come from Health Connect or from your phone's own step counter. No other health data is read, and nothing is written to Health Connect.",
     "When it is read" to "While you use the app. If you add the steps widget to your home screen and allow it, also now and then while the app is closed, to keep the widget up to date.",
     "What it is for" to "Showing your steps and daily goal, filling in the steps and distance of walks and runs you time, and raising your stamina score when you reach the goal. Never for advertising or analytics.",
-    "Where it is kept" to "Only in this app on your phone. Workout Buddy has no internet access and shares your steps with no one. If backup is turned on in your phone's settings, Android may include the app's data in your own Google backup.",
+    "Where it is kept" to "Only in this app on your phone. Workout Buddy has no internet access and shares your steps with no one. If you export your data, the file you save includes your steps. If backup is turned on in your phone's settings, Android may include the app's data in your own Google backup.",
     "How to remove it" to "Turn off Count steps in Profile and choose to delete past steps, or uninstall the app. Steps logged with a walk or run are deleted with that workout. You can take the permission back at any time in Health Connect or your phone's settings."
 )
 
