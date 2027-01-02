@@ -10,6 +10,9 @@ import com.example.workoutbuddy.viewmodel.WorkoutProgressionHelper.RECOVERY_PCT_
 /** How tired a muscle was (0 to 100) right after it was last trained. It recovers from there. */
 data class MuscleFatigue(val fatiguePct: Double, val lastUpdatedAt: Long)
 
+/** How recovered a muscle was (0 to 100) before a workout and right after it. */
+data class Drain(val beforePct: Double, val afterPct: Double)
+
 /**
  * Works out how tired each muscle is from the sets actually logged, so undoing a set or deleting a
  * workout also undoes its effect.
@@ -41,6 +44,17 @@ object Recovery {
             }
         }
         return fatigue
+    }
+
+    /** What one workout did to the muscles it used, the most tired ones first. [sets] also has the workouts before it. */
+    fun drain(sets: List<LoggedSet>, workoutId: Long): Map<String, Drain> {
+        val (workout, others) = sets.partition { it.set.workoutId == workoutId }
+        val at = workout.firstOrNull()?.workoutDate ?: return emptyMap()
+        val earlier = fatigueByMuscle(others.filter { it.workoutDate <= at })
+        return fatigueFromWorkout(workout).filterValues { it > 0 }.toList().sortedByDescending { it.second }.associate { (muscle, added) ->
+            val left = earlier[muscle]?.let { remaining(it, at) } ?: 0.0
+            muscle to Drain(100 - left, 100 - (left + added).coerceAtMost(100.0))
+        }
     }
 
     fun remaining(fatigue: MuscleFatigue, now: Long): Double {

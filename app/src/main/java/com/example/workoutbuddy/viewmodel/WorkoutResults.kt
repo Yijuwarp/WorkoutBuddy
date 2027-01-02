@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.viewmodel
 
+import com.example.workoutbuddy.plan.Drain
 import com.example.workoutbuddy.data.SetField
 import com.example.workoutbuddy.data.SetValues
 import com.example.workoutbuddy.data.compareSets
@@ -14,7 +15,12 @@ import com.example.workoutbuddy.data.valuesFor
 data class ExerciseDetailState(val exercise: ExerciseEntity, val sets: List<WorkoutSetEntity>)
 
 /** A finished workout with the sets that were logged, as every summary shows it. */
-data class WorkoutDetailState(val workout: WorkoutEntity, val exerciseDetails: List<ExerciseDetailState>) {
+data class WorkoutDetailState(
+    val workout: WorkoutEntity,
+    val exerciseDetails: List<ExerciseDetailState>,
+    /** What it did to each muscle, the most tired one first. */
+    val drain: Map<String, Drain> = emptyMap()
+) {
     val setCount: Int = exerciseDetails.sumOf { it.sets.size }
 
     /** Exercise name and winning set of every record broken. */
@@ -22,11 +28,11 @@ data class WorkoutDetailState(val workout: WorkoutEntity, val exerciseDetails: L
         sets.filter { it.isPR }.map { exercise.name to describeSet(exercise, it.valuesFor(exercise)) }
     }
 
-    /** The muscles trained, those with the most sets first. */
-    val muscles: List<String> = exerciseDetails
+    /** The muscles trained, the most tired or else those with the most sets first. */
+    val muscles: List<String> = drain.keys.toList().ifEmpty { exerciseDetails
         .flatMap { (exercise, sets) -> musclesShownFor(exercise).map { it to sets.size } }
         .groupBy({ it.first }, { it.second })
-        .toList().sortedByDescending { (_, sets) -> sets.sum() }.map { it.first }
+        .toList().sortedByDescending { (_, sets) -> sets.sum() }.map { it.first } }
 }
 
 // Cardio and whole-body exercises name no single muscle, but have a picture of their own.

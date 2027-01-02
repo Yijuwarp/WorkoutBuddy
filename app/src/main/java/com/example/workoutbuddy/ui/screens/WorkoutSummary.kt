@@ -1,5 +1,15 @@
 package com.example.workoutbuddy.ui.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import com.example.workoutbuddy.plan.Drain
+import com.example.workoutbuddy.theme.PillShape
+import com.example.workoutbuddy.ui.components.recoveryColor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -227,14 +237,46 @@ private fun Highlights(detail: WorkoutDetailState, countsUp: Boolean) {
         val muscles = detail.muscles.take(if (LocalDensity.current.fontScale > 1.2f) 3 else 4)
         if (muscles.isEmpty()) return@WarmCard
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Warm.colors.line)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             muscles.forEach { muscle ->
-                Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
                     MuscleGroupAnatomicalIcon(muscle, size = 60.dp)
-                    Text(muscle, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                    detail.drain[muscle]?.let { DrainBar(it, countsUp, Modifier.padding(top = 8.dp).widthIn(max = 84.dp)) }
+                    Text(muscle, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                 }
             }
         }
+    }
+}
+
+/** What is left of a muscle, with the part this workout used in stripes behind it. Empties at first when [animates]. */
+@Composable
+private fun DrainBar(drain: Drain, animates: Boolean, modifier: Modifier = Modifier) {
+    val before = drain.beforePct.toFloat() / 100
+    val after = drain.afterPct.toFloat() / 100
+    val left = remember { Animatable(if (animates) before else after) }
+    LaunchedEffect(after) { left.animateTo(after, tween(900, delayMillis = 350, easing = FastOutSlowInEasing)) }
+
+    val track = Warm.colors.track
+    val surface = Warm.colors.surface
+    val used = Warm.colors.bad
+    val color = recoveryColor(drain.afterPct.roundToInt())
+    val description = "${drain.beforePct.roundToInt()}% recovered before, ${drain.afterPct.roundToInt()}% after"
+    Canvas(modifier.fillMaxWidth().height(7.dp).clip(PillShape).semantics { contentDescription = description }) {
+        drawRect(track)
+        clipRect(right = size.width * before) {
+            drawRect(lerp(used, surface, 0.55f))
+            val stripe = 3.dp.toPx()
+            var x = -size.height
+            while (x < size.width) {
+                drawLine(used, Offset(x, size.height + stripe), Offset(x + size.height / 2, -stripe), stripe)
+                x += stripe * 2.2f
+            }
+        }
+        // A thin gap keeps a red rest apart from the red stripes.
+        val width = size.width * left.value
+        if (left.value < before) drawRect(surface, size = Size(width + 1.5.dp.toPx(), size.height))
+        drawRoundRect(color, Offset(width - size.width, 0f), size, cornerRadius = CornerRadius(size.height / 2))
     }
 }
 

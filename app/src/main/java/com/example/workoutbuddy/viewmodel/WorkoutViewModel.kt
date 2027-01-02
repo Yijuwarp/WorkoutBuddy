@@ -1463,9 +1463,11 @@ class WorkoutViewModel(
     suspend fun workoutDetail(workoutId: Long): WorkoutDetailState? {
         val workout = repository.getWorkoutById(workoutId) ?: return null
         val sets = repository.getSetsForWorkout(workoutId).filter { it.isCompleted }
-        return WorkoutDetailState(workout, sets.groupBy { it.exerciseId }.mapNotNull { (exerciseId, exerciseSets) ->
+        val exercises = sets.groupBy { it.exerciseId }.mapNotNull { (exerciseId, exerciseSets) ->
             repository.getExerciseById(exerciseId)?.let { ExerciseDetailState(it, exerciseSets) }
-        })
+        }
+        val drain = Recovery.drain(repository.getLoggedSetsSince(Recovery.historyStart(workout.date)), workoutId)
+        return WorkoutDetailState(workout, exercises, drain)
     }
 
     fun loadWorkoutDetail(workoutId: Long) {

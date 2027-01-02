@@ -58,6 +58,17 @@ class RecoveryTest {
     }
 
     @Test
+    fun drainIsWhatOneWorkoutTookFromWhatWasLeft() {
+        // 60 two days ago leaves 20, and what came later doesn't count.
+        val all = sets("Barbell Row", at = now) + sets("Barbell Row", count = 6, at = now - 2 * day) + sets("Barbell Row", at = now + day)
+        val drain = Recovery.drain(all, now)
+        assertEquals(listOf("Back", "Biceps"), drain.keys.toList())
+        assertEquals(80.0, drain.getValue("Back").beforePct, 0.001)
+        assertEquals(50.0, drain.getValue("Back").afterPct, 0.001)
+        assertEquals(emptyMap<String, Drain>(), Recovery.drain(all, 5L))
+    }
+
+    @Test
     fun cardioTiresLegsByHowLongItLasted() {
         assertEquals(20.0, fatigue(sets("Cycling", count = 1, minutes = 20)).pct("Quads"), 0.001)
         assertEquals(40.0, fatigue(sets("Running", count = 1, minutes = 90)).pct("Calves"), 0.001)
