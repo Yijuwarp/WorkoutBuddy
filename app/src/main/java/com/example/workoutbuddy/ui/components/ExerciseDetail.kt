@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.example.workoutbuddy.audio.AppSound
+import com.example.workoutbuddy.data.OwnedWeights
 import com.example.workoutbuddy.data.SetField
 import com.example.workoutbuddy.data.SetValues
 import com.example.workoutbuddy.data.compareSets
@@ -51,6 +52,7 @@ import com.example.workoutbuddy.data.setFields
 import com.example.workoutbuddy.data.stepValue
 import com.example.workoutbuddy.data.valuesFor
 import com.example.workoutbuddy.theme.Warm
+import com.example.workoutbuddy.ui.util.LocalOpenHistory
 import com.example.workoutbuddy.ui.util.LocalSoundPlayer
 import com.example.workoutbuddy.viewmodel.ActiveExerciseState
 
@@ -78,6 +80,7 @@ fun ExerciseDetailScreen(
     onAdjustRest: (Int) -> Unit,
     stepFor: (SetField) -> Double,
     onStepChange: (SetField, Double) -> Unit,
+    ownedWeights: OwnedWeights,
     onDismissRequest: () -> Unit,
     onReplaceExercise: () -> Unit,
     onRemoveExercise: () -> Unit,
@@ -98,6 +101,12 @@ fun ExerciseDetailScreen(
     val saved = current?.valuesFor(exercise)
     LaunchedEffect(saved) { if (draft == saved) draft = null }
     val values = draft ?: saved ?: SetValues()
+    // With dumbbells, plus and minus go to the next one the user owns.
+    fun stepped(field: SetField, value: Double?, direction: Int): Double {
+        if (field != SetField.WEIGHT || ownedWeights.isAny) return stepValue(field, value, direction * stepFor(field))
+        val now = value ?: 0.0
+        return (if (direction > 0) ownedWeights.above(now) else ownedWeights.below(now)) ?: now
+    }
     fun save(setId: Long) { draft?.let { actions.save(setId, it) } }
 
     val steppers: @Composable (WorkoutSetEntity) -> Unit = { set ->
@@ -107,7 +116,7 @@ fun ExerciseDetailScreen(
                 value = values[field],
                 onStep = { direction ->
                     val now = draft ?: saved ?: SetValues()
-                    draft = now.with(field, stepValue(field, now[field], direction * stepFor(field)))
+                    draft = now.with(field, stepped(field, now[field], direction))
                 },
                 onStepsDone = { save(set.id) },
                 onEdit = { padField = field },
@@ -223,7 +232,7 @@ fun ExerciseDetailScreen(
             onDismiss = { padField = null },
             last = exerciseState.last?.get(field),
             best = exerciseState.best?.get(field),
-            step = step,
+            step = step.takeIf { field != SetField.WEIGHT || ownedWeights.isAny },
             onStepChange = { step = it; onStepChange(field, it) }
         )
     }
@@ -259,9 +268,13 @@ private fun ExerciseTitle(
         }
     }
     Row(Modifier.padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val openHistory = LocalOpenHistory.current
         Text(
-            text = state.exercise.bodyPart + last,
-            modifier = Modifier.weight(1f),
+            text = state.exercise.bodyPart + last + if (state.last != null) " ›" else "",
+            modifier = Modifier
+                .weight(1f)
+                .then(if (state.last != null) Modifier.clickable(onClickLabel = "Show history") { openHistory(state.exercise.id) } else Modifier)
+                .padding(vertical = 12.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = Warm.colors.muted
         )

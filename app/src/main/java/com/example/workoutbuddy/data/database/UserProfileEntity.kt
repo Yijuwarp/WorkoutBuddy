@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.data.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.workoutbuddy.data.Equipment
@@ -23,5 +24,6 @@ data class UserProfileEntity(
     val lastStrengthActivityAt: Long = 0L, // epoch ms of last completed LIFT activity (or onboarding)
     val lastStaminaActivityAt: Long = 0L, // epoch ms of last completed CARDIO/HOLD activity (or onboarding)
     val lastStrengthDecayAt: Long = 0L, // epoch ms when strength decay was last evaluated
-    val lastStaminaDecayAt: Long = 0L // epoch ms when stamina decay was last evaluated
+    val lastStaminaDecayAt: Long = 0L, // epoch ms when stamina decay was last evaluated
+    @ColumnInfo(defaultValue = "") val dumbbellWeights: String = "" // CSV of the dumbbells owned in kg, see OwnedWeights; empty = any weight
 )

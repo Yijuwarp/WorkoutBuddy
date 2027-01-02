@@ -1,5 +1,6 @@
 package com.example.workoutbuddy.viewmodel
 
+import com.example.workoutbuddy.data.OwnedWeights
 import android.app.Application
 import android.os.Looper
 import androidx.room.Room
@@ -81,6 +82,26 @@ class WorkoutFlowTest {
     }
 
     private fun WorkoutViewModel.names() = activeExerciseStates.value.map { it.exercise.name }
+
+    @Test
+    fun pickedDumbbellsChangeTheTargetsButNotTheExercises() {
+        seedWith(profile.copy(equipmentOwned = "DUMBBELL,WEIGHT_BENCH", strengthScore = 200.0))
+        val vm = startViewModel()
+        val before = vm.names()
+        fun weights() = vm.activeExerciseStates.value.filter { it.exercise.equipment.contains("DUMBBELL") }
+            .flatMap { state -> state.sets.map { it.recommendedWeight } }.toSet()
+        assertTrue("there is something to change: ${weights()}", weights().any { it!! > 7.5 })
+        vm.setDumbbellWeights(OwnedWeights.parse("5,7.5"))
+        waitUntil("the targets use them") { weights().all { it == 5.0 || it == 7.5 } }
+        assertEquals(before, vm.names())
+
+        vm.saveEquipmentPreset("Home")
+        waitUntil("the preset is saved") { runBlocking { repository.getAllEquipmentPresets().first() }.size == 1 }
+        vm.setDumbbellWeights(OwnedWeights.Any)
+        waitUntil("any weight goes") { vm.userProfile.value?.dumbbellWeights == "" }
+        vm.applyEquipmentPreset(runBlocking { repository.getAllEquipmentPresets().first() }.single())
+        waitUntil("the preset brings them back") { vm.userProfile.value?.dumbbellWeights == "5,7.5" }
+    }
 
     @Test
     fun alwaysPullUpsJoinTodaysPullWorkoutForAnEasyUser() {

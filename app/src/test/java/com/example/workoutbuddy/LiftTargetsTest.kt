@@ -1,5 +1,7 @@
 package com.example.workoutbuddy
 
+import com.example.workoutbuddy.data.OwnedWeights
+import com.example.workoutbuddy.data.ownedWeights
 import com.example.workoutbuddy.data.database.DatabaseInitializer
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
 import com.example.workoutbuddy.viewmodel.SetRecommendation
@@ -13,9 +15,9 @@ class LiftTargetsTest {
 
     private val seeds = DatabaseInitializer.getSeedExercises().associateBy { it.name }
 
-    private fun target(name: String, vararg sessions: List<WorkoutSetEntity>, main: Boolean = false): SetRecommendation =
+    private fun target(name: String, vararg sessions: List<WorkoutSetEntity>, main: Boolean = false, owned: OwnedWeights = OwnedWeights.Any): SetRecommendation =
         WorkoutProgressionHelper.recommendSet(
-            seeds.getValue(name), sessions.toList(), 100.0, 100.0, 100.0, 100.0, bodyWeight = 75.0, isMainLift = main
+            seeds.getValue(name), sessions.toList(), 100.0, 100.0, 100.0, 100.0, bodyWeight = 75.0, isMainLift = main, owned = owned
         )
 
     private fun sets(weight: Double, vararg reps: Int, target: Int? = null) =
@@ -78,6 +80,41 @@ class LiftTargetsTest {
         expect(0.0, 11, TargetReason.REP_UP, target("Pull-ups", sets(0.0, 10, 10, 11, target = 10), main = true))
         expect(0.0, 10, TargetReason.KEEP_GOING, target("Pull-ups", sets(0.0, 10, 9, 8, target = 10), main = true))
         expect(0.0, 4, TargetReason.KEEP_GOING, target("Pull-ups", sets(0.0, 4, 3, 2, target = 10), main = true))
+    }
+
+    private val home = OwnedWeights.parse("5,7.5")
+
+    @Test
+    fun onlyOwnedDumbbellsAreSuggested() {
+        val curls = "Hammer Curls"
+        assertEquals("the nearest to an estimate of 12.5", 7.5, target("Dumbbell Bench Press", owned = home).weight!!, 0.0)
+        val full = sets(5.0, 12, 12, 12)
+        expect(7.5, 8, TargetReason.WEIGHT_UP, target(curls, full, full, owned = home))
+        expect(15.0, 8, TargetReason.WEIGHT_UP, target(curls, full, full, owned = OwnedWeights.parse("5,15")))
+        val short = sets(7.5, 7, 6, 5)
+        expect(5.0, 8, TargetReason.WEIGHT_DOWN, target(curls, short, short, owned = home))
+        expect(5.0, 8, TargetReason.KEEP_GOING, target(curls, sets(5.0, 5), sets(5.0, 5), owned = home))
+    }
+
+    @Test
+    fun theHeaviestDumbbellGetsMoreReps() {
+        expect(7.5, 13, TargetReason.REP_UP, target("Hammer Curls", sets(7.5, 12, 12, 12), owned = home))
+        expect(7.5, 15, TargetReason.REP_UP, target("Hammer Curls", sets(7.5, 15, 14, 14), sets(7.5, 13, 13, 13), owned = home))
+    }
+
+    @Test
+    fun aWeightThatIsGoneMovesToTheNearestOwned() {
+        val full = sets(10.0, 12, 12, 12)
+        expect(7.5, 12, TargetReason.KEEP_GOING, target("Hammer Curls", full, full, owned = home))
+        expect(5.0, 8, TargetReason.KEEP_GOING, target("Hammer Curls", sets(2.5, 12, 12), owned = home))
+    }
+
+    @Test
+    fun ownedWeightsOnlyLimitDumbbells() {
+        assertEquals(home, seeds.getValue("Goblet Squat").ownedWeights(home))
+        assertEquals(OwnedWeights.Any, seeds.getValue("Barbell Row").ownedWeights(home))
+        assertEquals("5 and 7.5 kg", home.describe())
+        assertEquals(OwnedWeights.parse("7.5"), home.toggle(5.0))
     }
 
     private fun run(time: Int, distance: Double) = listOf(

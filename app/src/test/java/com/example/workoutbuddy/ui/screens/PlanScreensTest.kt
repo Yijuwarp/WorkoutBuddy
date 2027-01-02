@@ -138,9 +138,9 @@ class PlanScreensTest {
 
     @Test
     fun targetNotesMatchTheRules() {
-        val up = targetNote(lift, SetRecommendation(62.5, 5, reason = TargetReason.WEIGHT_UP), isMainLift = true, isFinisher = false)
+        val up = targetNote(lift, SetRecommendation(62.5, 5, reason = TargetReason.WEIGHT_UP), isMainLift = true, isFinisher = false, lastWeight = 60.0)
         assertEquals(TargetChange.UP to "+2.5 kg", up.change to up.label)
-        assertNull(targetNote(lift, SetRecommendation(reason = TargetReason.FIRST_TIME), isMainLift = true, isFinisher = false).label)
+        assertNull(targetNote(lift, SetRecommendation(reason = TargetReason.FIRST_TIME), isMainLift = true, isFinisher = false, lastWeight = null).label)
     }
 
     @Test

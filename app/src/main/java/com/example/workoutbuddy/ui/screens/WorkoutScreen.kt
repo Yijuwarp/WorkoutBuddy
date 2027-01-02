@@ -297,9 +297,18 @@ fun WorkoutScreen(
             }
         }
 
+        // The steps widget can open its page during a workout. A dialog that is added later would end up
+        // on top of it, so those wait until it is closed.
+        val isStepsPageOpen by viewModel.isStepsPageOpen.collectAsState()
+        var isExerciseShown by remember { mutableStateOf(false) }
+
         // The exercise screen. Must stay ahead of the other dialogs: when the activity is recreated
         // they stack in this order, and the timers and Replace picker have to end up on top of it.
-        selectedExerciseState?.let { exerciseState ->
+        selectedExerciseState?.takeIf { isExerciseShown || !isStepsPageOpen }?.let { exerciseState ->
+            DisposableEffect(Unit) {
+                isExerciseShown = true
+                onDispose { isExerciseShown = false }
+            }
             val exercise = exerciseState.exercise
             val close = {
                 viewModel.onExerciseScreenClosed(exercise.id)
@@ -318,6 +327,9 @@ fun WorkoutScreen(
                     viewModel.settings.stepFor(exercise.id, field, default)
                 },
                 onStepChange = { field, step -> viewModel.settings.setStep(exercise.id, field, step) },
+                ownedWeights = remember(userProfileForEquipment, exercise) {
+                    exercise.ownedWeights(OwnedWeights.parse(userProfileForEquipment?.dumbbellWeights.orEmpty()))
+                },
                 onDismissRequest = close,
                 onReplaceExercise = { showReplaceDialogForExerciseId = exercise.id },
                 onRemoveExercise = {
@@ -329,7 +341,7 @@ fun WorkoutScreen(
             )
         }
 
-        cooldownExercise?.takeIf { showRestModal }?.let { name ->
+        cooldownExercise?.takeIf { showRestModal && !isStepsPageOpen }?.let { name ->
             RestTimerScreen(
                 exerciseName = name,
                 remainingSeconds = cooldownRemaining,
@@ -361,7 +373,7 @@ fun WorkoutScreen(
             }
         }
 
-        countdownExercise?.takeIf { isCountdownActive && showCountdownModal }?.let { name ->
+        countdownExercise?.takeIf { isCountdownActive && showCountdownModal && !isStepsPageOpen }?.let { name ->
             CountdownTimerScreen(
                 exerciseName = name,
                 remainingSeconds = countdownRemaining,

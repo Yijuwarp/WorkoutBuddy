@@ -1,5 +1,7 @@
 package com.example.workoutbuddy.steps
 
+import androidx.health.connect.client.HealthConnectFeatures
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -49,6 +51,21 @@ class HealthConnectSteps(private val context: Context) : StepSource {
     companion object {
         val ReadSteps: String by lazy { HealthPermission.getReadPermission(StepsRecord::class) }
 
+        /** Reading while the app is closed needs a permission of its own. Only the steps widget asks for it. */
+        const val READ_IN_BACKGROUND = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+        /** Whether this phone has that permission and it wasn't given yet. Call only when [status] is ready. */
+        suspend fun canAskForBackground(context: Context): Boolean = try {
+            val client = HealthConnectClient.getOrCreate(context)
+            val granted = client.permissionController.getGrantedPermissions()
+            ReadSteps in granted && READ_IN_BACKGROUND !in granted &&
+                client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+
         fun status(context: Context): HealthConnectStatus {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return HealthConnectStatus.UNAVAILABLE
             return when (HealthConnectClient.getSdkStatus(context)) {
@@ -78,11 +95,15 @@ class HealthConnectSteps(private val context: Context) : StepSource {
     }
 }
 
-/** Asks to read steps. The library is only touched once this is launched, which needs Health Connect to be there. */
-class AskHealthConnect : ActivityResultContract<Unit, Boolean>() {
+/** Asks Health Connect for a permission. The library is only touched once this is launched, which needs Health Connect to be there. */
+abstract class AskHealthPermission(private val permission: () -> String) : ActivityResultContract<Unit, Boolean>() {
     private val contract by lazy { PermissionController.createRequestPermissionResultContract() }
 
-    override fun createIntent(context: Context, input: Unit): Intent = contract.createIntent(context, setOf(HealthConnectSteps.ReadSteps))
+    override fun createIntent(context: Context, input: Unit): Intent = contract.createIntent(context, setOf(permission()))
 
-    override fun parseResult(resultCode: Int, intent: Intent?): Boolean = HealthConnectSteps.ReadSteps in contract.parseResult(resultCode, intent)
+    override fun parseResult(resultCode: Int, intent: Intent?): Boolean = permission() in contract.parseResult(resultCode, intent)
 }
+
+class AskHealthConnect : AskHealthPermission({ HealthConnectSteps.ReadSteps })
+
+class AskBackgroundSteps : AskHealthPermission({ HealthConnectSteps.READ_IN_BACKGROUND })

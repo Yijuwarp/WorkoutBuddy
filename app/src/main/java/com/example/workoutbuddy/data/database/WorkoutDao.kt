@@ -264,4 +264,9 @@ interface WorkoutDao {
     // (best-per-session across the last few sessions) for the Body tab's Results list.
     @Query("SELECT s.* FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY w.date ASC, s.id ASC")
     fun getCompletedSetsForExerciseOrdered(exerciseId: Int): List<WorkoutSetEntity>
+
+    // The same with the date of each workout, for the exercise's history page
+    @Transaction
+    @Query("SELECT s.*, w.date AS workoutDate FROM workout_sets s INNER JOIN workouts w ON s.workoutId = w.id WHERE s.exerciseId = :exerciseId AND s.isCompleted = 1 AND w.isCompleted = 1 ORDER BY w.date ASC, w.id ASC, s.setNumber ASC, s.id ASC")
+    fun getLoggedSetsForExercise(exerciseId: Int): List<LoggedSet>
 }

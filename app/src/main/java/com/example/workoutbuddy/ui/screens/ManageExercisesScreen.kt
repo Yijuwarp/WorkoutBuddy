@@ -21,6 +21,7 @@ import com.example.workoutbuddy.data.Frequency
 import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.theme.Warm
 import com.example.workoutbuddy.ui.components.*
+import com.example.workoutbuddy.ui.util.LocalOpenHistory
 import com.example.workoutbuddy.viewmodel.WorkoutViewModel
 
 private val MUSCLE_GROUPS = listOf(
@@ -184,31 +185,39 @@ private fun ManageExerciseRow(
     var shape = MaterialTheme.shapes.medium
     if (!isFirst) shape = shape.copy(topStart = square, topEnd = square)
     if (!isLast) shape = shape.copy(bottomStart = square, bottomEnd = square)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Warm.colors.surface).clickable(onClick = onClick)) {
+    val openHistory = LocalOpenHistory.current
+    Column(Modifier.fillMaxWidth().clip(shape).background(Warm.colors.surface)) {
         Row(
             modifier = Modifier
                 .alpha(if (isAvailable || isBlockedAlways) 1f else 0.5f)
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .heightIn(min = 64.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(42.dp))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
-                Text(
-                    text = when {
-                        isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
-                        !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
-                        else -> exercise.bodyPart
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted
-                )
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clickable(onClickLabel = "Show history") { openHistory(exercise.id) }
+                    .padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExerciseThumbnail(exerciseName = exercise.name, modifier = Modifier.size(42.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(exercise.name, style = MaterialTheme.typography.titleSmall, color = Warm.colors.ink)
+                    Text(
+                        text = when {
+                            isBlockedAlways -> "Won't appear yet: tick ${missingEquipment.joinToString(" and ") { it.displayName }} in your equipment"
+                            !isAvailable -> "Needs ${missingEquipment.joinToString(" and ") { it.displayName }}"
+                            else -> exercise.bodyPart
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isBlockedAlways) Warm.colors.record else Warm.colors.muted
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 "${currentFrequency.label} ›",
+                Modifier.clickable(onClickLabel = "Change how often it is picked", onClick = onClick).padding(horizontal = 14.dp, vertical = 22.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (currentFrequency == null) Warm.colors.muted else Warm.colors.ink
             )

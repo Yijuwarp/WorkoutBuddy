@@ -1,5 +1,6 @@
 package com.example.workoutbuddy
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -42,6 +43,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
 
+        if (savedInstanceState == null) openFrom(intent)
+
         // Notification and battery-optimization permissions are requested during onboarding
         // (OnboardingPermissionsStep) instead of on every launch.
         DailyReminderScheduler.scheduleNext(this)
@@ -61,6 +64,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    // The steps widget leads to the Steps page.
+    private fun openFrom(intent: Intent?) {
+        if (intent?.action == SHOW_STEPS) workoutViewModel.isStepsPageOpen.value = true
+    }
+
     override fun onStart() {
         super.onStart()
         workoutViewModel.onAppForegrounded()
@@ -69,5 +82,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         workoutViewModel.onAppBackgrounded()
+    }
+
+    companion object {
+        const val SHOW_STEPS = "com.example.workoutbuddy.SHOW_STEPS"
     }
 }

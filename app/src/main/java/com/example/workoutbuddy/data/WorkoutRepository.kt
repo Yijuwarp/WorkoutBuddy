@@ -295,4 +295,8 @@ class WorkoutRepository(private val workoutDao: WorkoutDao) {
     suspend fun getCompletedSetsForExerciseOrdered(exerciseId: Int): List<WorkoutSetEntity> = withContext(Dispatchers.IO) {
         workoutDao.getCompletedSetsForExerciseOrdered(exerciseId)
     }
+
+    suspend fun getLoggedSetsForExercise(exerciseId: Int): List<LoggedSet> = withContext(Dispatchers.IO) {
+        workoutDao.getLoggedSetsForExercise(exerciseId)
+    }
 }

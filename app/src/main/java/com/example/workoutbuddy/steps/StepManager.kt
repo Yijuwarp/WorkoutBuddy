@@ -95,8 +95,7 @@ class StepManager(
                 val walks = async { stepsOnlyFromWalks(recent..today) }
                 sources.read(from..today) to walks.await()
             }
-            // All of them since counting was turned on: a day left out here would be saved as a blank new one.
-            val saved = repository.getStepDaysSince(minOf(settings.stepsSince, today - HISTORY_DAYS - StepGoal.WINDOW_DAYS))
+            val saved = savedDays(today)
             // Without any steps the first goal would be a guess, so wait for a read that works.
             if (counts != null || saved.any { it.day >= settings.stepsSince }) {
                 val days = StepRules.updateDays(saved, counts.orEmpty(), settings.stepsSince, today, fromWalks)
@@ -165,15 +164,31 @@ class StepManager(
         updateState(now)
     }
 
+    suspend fun status(): StepsStatus = when {
+        !sources.isSupported -> StepsStatus.UNSUPPORTED
+        settings.stepsChoice == StepsChoice.NOT_ASKED -> StepsStatus.NOT_ASKED
+        settings.stepsChoice == StepsChoice.OFF -> StepsStatus.OFF
+        sources.allowed().isEmpty() -> StepsStatus.PAUSED
+        else -> StepsStatus.ON
+    }
+
+    /**
+     * Reads today's steps without saving anything, so that it can't undo what the app saves at the
+     * same time. Null when they can't be read now.
+     */
+    suspend fun peekToday(now: Long): StepDayEntity? {
+        if (!isOn) return null
+        val today = StepCalendar.dayOf(now)
+        val counts = sources.read(today..today) ?: return null
+        return StepRules.updateDays(savedDays(today), counts, settings.stepsSince, today, stepsOnlyFromWalks(today..today)).find { it.day == today }
+    }
+
+    // All of them since counting was turned on: a day left out here would be taken for a blank new one.
+    private suspend fun savedDays(today: Long) = repository.getStepDaysSince(minOf(settings.stepsSince, today - HISTORY_DAYS - StepGoal.WINDOW_DAYS))
+
     private suspend fun updateState(now: Long) {
         val device = sources.device
-        val status = when {
-            !sources.isSupported -> StepsStatus.UNSUPPORTED
-            settings.stepsChoice == StepsChoice.NOT_ASKED -> StepsStatus.NOT_ASKED
-            settings.stepsChoice == StepsChoice.OFF -> StepsStatus.OFF
-            sources.allowed().isEmpty() -> StepsStatus.PAUSED
-            else -> StepsStatus.ON
-        }
+        val status = status()
         if (status != StepsStatus.ON && status != StepsStatus.PAUSED) {
             saved = StepsState(status, healthConnect = device.healthConnect)
             publish()

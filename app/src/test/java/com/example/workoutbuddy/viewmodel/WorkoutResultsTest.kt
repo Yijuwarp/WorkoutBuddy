@@ -1,5 +1,7 @@
 package com.example.workoutbuddy.viewmodel
 
+import com.example.workoutbuddy.data.SetField
+import com.example.workoutbuddy.data.database.LoggedSet
 import com.example.workoutbuddy.data.database.ExerciseEntity
 import com.example.workoutbuddy.data.database.WorkoutEntity
 import com.example.workoutbuddy.data.database.WorkoutSetEntity
@@ -26,9 +28,39 @@ class WorkoutResultsTest {
 
     @Test
     fun gainIsMeasuredFromTheFirstWorkout() {
-        assertEquals(ExerciseResultSummary("Barbell Row", "60 kg × 8 reps", "+10 kg", ExerciseTrend.UP), lifts(50.0 to 8, 55.0 to 8, 60.0 to 8))
+        assertEquals(ExerciseResultSummary(1, "Barbell Row", "60 kg × 8 reps", "+10 kg", ExerciseTrend.UP), lifts(50.0 to 8, 55.0 to 8, 60.0 to 8))
         assertEquals("+2 reps", lifts(50.0 to 8, 50.0 to 9, 50.0 to 10).gain)
         assertEquals("more weight with fewer reps is a gain", "+5 kg", lifts(50.0 to 10, 55.0 to 6).gain)
+    }
+
+    @Test
+    fun historyGroupsSetsByWorkout() {
+        fun on(date: Long, set: WorkoutSetEntity) = LoggedSet(set, date, row)
+        val history = exerciseHistory(row, listOf(
+            on(100, lift(1, 20.0, 8)), on(100, lift(1, 20.0, 7)), on(100, lift(1, 22.5, 6)),
+            on(200, lift(2, 25.0, 6, isPR = true)),
+            on(300, lift(3, 20.0, 8)), on(400, lift(4, 20.0, 8)), on(500, lift(5, 20.0, 8))
+        ))
+        assertEquals(listOf(100L, 200L, 300L, 400L, 500L), history.workouts.map { it.date })
+        assertEquals("20 kg × 8, 7 · 22.5 kg × 6", describeSets(row, history.workouts.first().sets))
+        assertEquals(25.0, history.best!!.weight!!, 0.0)
+        assertEquals("+2.5 kg", history.gain)
+        assertEquals(3, history.workoutsSinceRecord)
+        assertEquals(SetField.WEIGHT, history.chartField)
+    }
+
+    @Test
+    fun historyOfOtherKindsOfExercise() {
+        fun set(time: Int, km: Double? = null) = LoggedSet(WorkoutSetEntity(workoutId = 1, exerciseId = 1, setNumber = 1, time = time, distance = km, isCompleted = true), 0, null)
+        val run = exerciseHistory(running, listOf(set(720, 2.1), set(600, 1.8)))
+        assertEquals("12:00 · 2.1 km\n10:00 · 1.8 km", describeSets(running, run.workouts.single().sets))
+        assertEquals(SetField.DISTANCE, run.chartField)
+        assertEquals("without a distance", SetField.TIME, exerciseHistory(running, listOf(set(720))).chartField)
+        assertEquals("1:15, 1:05", describeSets(plank, exerciseHistory(plank, listOf(set(75), set(65))).workouts.single().sets))
+        val none = exerciseHistory(plank, emptyList())
+        assertNull(none.best)
+        assertNull(none.gain)
+        assertEquals(0, none.workoutsSinceRecord)
     }
 
     @Test

@@ -1,5 +1,10 @@
 package com.example.workoutbuddy
 
+import com.example.workoutbuddy.steps.SensorLiveSteps
+import com.example.workoutbuddy.steps.StepManager
+import com.example.workoutbuddy.steps.stepSources
+import com.example.workoutbuddy.widget.WidgetButton
+import kotlinx.coroutines.Job
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,6 +23,12 @@ class WorkoutApplication : Application() {
     val repository by lazy { WorkoutRepository(database.workoutDao()) }
 
     val settings by lazy { AppSettings(this) }
+
+    /** Only looks things up for the widgets. The one that saves steps belongs to the view model. */
+    val widgetStepManager by lazy { StepManager(repository, settings, stepSources(this), SensorLiveSteps(this)) }
+
+    /** Handles the buttons of the workout widget. Null while the app isn't running. */
+    var onWidgetButton: ((WidgetButton) -> Job)? = null
 
     override fun onCreate() {
         super.onCreate()
